@@ -5,8 +5,8 @@ This directory is the maintained source for the user-facing behavior of Crea. Re
 ## Baseline preconditions
 
 - Start the server with `node .cursor/skills/verify-crea/verify.mjs launch` from the repository root.
-- The server loads `data/seed.json` into memory. The seed is one pending proposal, Winter screening, for Film Club.
-- Run `node .cursor/skills/verify-crea/verify.mjs doctor` and require pid running, proposal status 200, and a Publish button.
+- The server loads `data/seed.json` into memory. The seed is one pending proposal, Winter screening, for Film Club. Film Club has two members, `film-club-member` and `film-club-lead`.
+- Run `node .cursor/skills/verify-crea/verify.mjs doctor`. Doctor signs in as the lead with the password from `data/seed.json` and sends that cookie with the proposal request. Require pid running, proposal status 200, and a Publish button.
 - Do not drive a process that this launch did not start. Port 4317 cannot be shared.
 
 ## Driving conventions
@@ -35,5 +35,6 @@ Each feature file has one H1, one opening paragraph, and these four H2 sections 
 
 ## Features
 
+- [Sign in](./sign-in.md) covers the sign-in page, a correct lead sign-in, and a wrong password.
 - [Publish a proposal](./publish.md) covers the proposal page, the Publish button, and the public page that appears after it.
 - [Read the public page](./public-page.md) covers the guest link before and after Publish.
