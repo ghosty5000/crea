@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ID = /^[a-z0-9-]+$/;
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/;
+const ROLES = ["member", "lead"];
 const seedFile = join(dirname(fileURLToPath(import.meta.url)), "../data/seed.json");
 
 function fail(message) {
@@ -29,6 +30,27 @@ function idField(object, key) {
   const value = stringField(object, key);
   if (!ID.test(value)) fail(`bad id ${value}`);
   return value;
+}
+
+function nonEmptyField(object, key) {
+  const value = stringField(object, key);
+  if (value.length === 0) fail(`empty ${key}`);
+  return value;
+}
+
+function parseMembers(value) {
+  if (!Array.isArray(value)) fail("bad members");
+  const seen = new Set();
+  return value.map((entry) => {
+    const id = idField(entry, "id");
+    if (seen.has(id)) fail(`duplicate member ${id}`);
+    seen.add(id);
+    const name = nonEmptyField(entry, "name");
+    const role = stringField(entry, "role");
+    if (!ROLES.includes(role)) fail(`bad role ${role}`);
+    const password = nonEmptyField(entry, "password");
+    return { id, name, role, password };
+  });
 }
 
 export function loadSeed(path) {
@@ -73,6 +95,7 @@ export function loadSeed(path) {
         whoMustApprove,
         minimumLeadTimeDays,
       },
+      members: parseMembers(field(organization, "members")),
     },
     proposal: {
       id: idField(proposal, "id"),
@@ -88,6 +111,14 @@ export function loadSeed(path) {
 export function publicPath(proposal) {
   if (proposal.status === "pending_approval") return null;
   return `/events/${proposal.id}`;
+}
+
+export function mayFile(member) {
+  return ROLES.includes(member.role);
+}
+
+export function mayApprove(member) {
+  return member.role === "lead";
 }
 
 function ms(n) {
@@ -130,6 +161,9 @@ function printRecord(record) {
   console.log(`proposal: ${record.proposal.title}`);
   console.log(`status: ${record.proposal.status}`);
   console.log(`public: ${path ?? "none"}`);
+  for (const member of record.organization.members) {
+    console.log(`member: ${member.name} role=${member.role}`);
+  }
 }
 
 const invoked =

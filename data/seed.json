@@ -6,7 +6,21 @@
       "whoMayPropose": "members",
       "whoMustApprove": "lead",
       "minimumLeadTimeDays": 10
-    }
+    },
+    "members": [
+      {
+        "id": "film-club-member",
+        "name": "Film Club member",
+        "role": "member",
+        "password": "member-secret"
+      },
+      {
+        "id": "film-club-lead",
+        "name": "Film Club lead",
+        "role": "lead",
+        "password": "lead-secret"
+      }
+    ]
   },
   "proposal": {
     "id": "winter-screening",
