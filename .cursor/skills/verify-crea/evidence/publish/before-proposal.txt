@@ -1,0 +1,30 @@
+200 /proposals/winter-screening
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winter screening</title>
+<style>
+  body { margin: 0; background: #fff; color: #111; font: 1.125rem/1.5 system-ui, sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 3.5rem 1.25rem; }
+  .host { margin: 0; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  h1 { margin: 0.4rem 0 1.25rem; font-size: 2.5rem; line-height: 1.1; font-weight: 600; }
+  .meta { margin: 0.15rem 0; }
+  .summary { margin: 1.25rem 0 0; }
+</style>
+</head>
+<body>
+<main>
+<p class="host">Film Club</p>
+<h1>Winter screening</h1>
+<p class="meta"><time datetime="2026-12-20T19:00:00-05:00">December 20, 2026, 7:00 PM</time></p>
+<p class="meta">Student center room 1</p>
+<p class="summary">One public screening of a student film.</p>
+<form method="post" action="/proposals/winter-screening/approve">
+<button type="submit">Publish</button>
+</form>
+</main>
+</body>
+</html>
+
