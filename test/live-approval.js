@@ -2,12 +2,17 @@ import { spawn } from "node:child_process";
 import { request } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSeed } from "../src/records.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const seedPath = join(root, "data/seed.json");
 const serverJs = join(root, "src/server.js");
 const proposalPath = "/proposals/winter-screening/approve";
 const publicPath = "/events/winter-screening";
+const LEAD = "film-club-lead";
+const leadPassword = loadSeed(seedPath).organization.members.find(
+  (member) => member.id === LEAD,
+).password;
 
 let current = null;
 
@@ -17,10 +22,17 @@ process.on("exit", () => {
   }
 });
 
-function call(method, path) {
+function call(method, path, { cookie, form } = {}) {
+  const headers = {};
+  const body = form === undefined ? "" : new URLSearchParams(form).toString();
+  if (form !== undefined) {
+    headers["content-type"] = "application/x-www-form-urlencoded";
+    headers["content-length"] = Buffer.byteLength(body);
+  }
+  if (cookie !== undefined) headers.cookie = cookie;
   return new Promise((resolve, reject) => {
     const req = request(
-      { hostname: "127.0.0.1", port: 4317, path, method },
+      { hostname: "127.0.0.1", port: 4317, path, method, headers },
       (res) => {
         const chunks = [];
         res.on("data", (chunk) => chunks.push(chunk));
@@ -28,14 +40,26 @@ function call(method, path) {
           resolve({
             status: res.statusCode,
             location: res.headers.location,
+            setCookie: res.headers["set-cookie"] ?? [],
             body: Buffer.concat(chunks).toString("utf8"),
           }),
         );
       },
     );
     req.on("error", reject);
-    req.end();
+    req.end(body);
   });
+}
+
+async function signInLead() {
+  const res = await call("POST", "/sign-in", { form: { member: LEAD, password: leadPassword } });
+  const cookie = res.setCookie
+    .map((line) => line.split(";")[0])
+    .find((pair) => pair.startsWith("crea-session="));
+  if (res.status !== 303 || cookie === undefined) {
+    throw new Error(`lead sign-in returned ${res.status}`);
+  }
+  return { status: res.status, cookie };
 }
 
 function stop(child) {
@@ -111,11 +135,13 @@ async function runLive() {
     print(rootRes.status, "/");
     const hidden = await call("GET", publicPath);
     print(hidden.status, publicPath);
-    const first = await call("POST", proposalPath);
+    const lead = await signInLead();
+    print(lead.status, "/sign-in");
+    const first = await call("POST", proposalPath, { cookie: lead.cookie });
     print(first.status, proposalPath);
     const page = await call("GET", publicPath);
     print(page.status, publicPath);
-    const second = await call("POST", proposalPath);
+    const second = await call("POST", proposalPath, { cookie: lead.cookie });
     print(second.status, proposalPath);
 
     const problems = [];
@@ -130,8 +156,9 @@ async function runLive() {
 
 async function once() {
   return withServer(async () => {
+    const { cookie } = await signInLead();
     const start = performance.now();
-    const posted = await call("POST", proposalPath);
+    const posted = await call("POST", proposalPath, { cookie });
     const page = await call("GET", publicPath);
     return {
       elapsed: performance.now() - start,

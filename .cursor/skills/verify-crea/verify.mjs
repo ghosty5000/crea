@@ -54,9 +54,13 @@ async function postSignIn(member, password) {
   return { ...res, cookie: pair?.[1] ?? null };
 }
 
-function leadPassword() {
+function seedPassword(memberId) {
   const seed = JSON.parse(readFileSync(join(repo, "data/seed.json"), "utf8"));
-  return seed.organization.members.find((member) => member.id === LEAD).password;
+  return seed.organization.members.find((member) => member.id === memberId)?.password;
+}
+
+function leadPassword() {
+  return seedPassword(LEAD);
 }
 
 function option(name) {
@@ -115,9 +119,14 @@ async function launch() {
   throw new Error("server did not listen");
 }
 
-async function doctor() {
+function launchedPid() {
   const pid = readPid();
   if (!alive(pid)) throw new Error(`pid ${pid} is not running`);
+  return pid;
+}
+
+async function doctor() {
+  const pid = launchedPid();
   const lead = await postSignIn(LEAD, leadPassword());
   if (lead.status !== 303 || lead.cookie === null) {
     throw new Error(`lead sign-in returned ${lead.status}`);
@@ -130,11 +139,16 @@ async function doctor() {
 }
 
 async function drivePublish() {
-  await doctor();
+  launchedPid();
   mkdirSync(evidenceDir, { recursive: true });
+  const unsigned = await http("POST", approvePath);
   const beforePublic = await http("GET", publicPath);
-  const beforeProposal = await http("GET", proposalPath);
-  const posted = await http("POST", approvePath);
+  const lead = await postSignIn(LEAD, leadPassword());
+  if (lead.status !== 303 || lead.cookie === null) {
+    throw new Error(`lead sign-in returned ${lead.status}`);
+  }
+  const beforeProposal = await http("GET", proposalPath, { cookie: lead.cookie });
+  const posted = await http("POST", approvePath, { cookie: lead.cookie });
   const afterPublic = await http("GET", publicPath);
   writeFileSync(
     join(evidenceDir, "before-public.txt"),
@@ -152,7 +166,18 @@ async function drivePublish() {
     join(evidenceDir, "after-public.txt"),
     `${afterPublic.status} ${publicPath}\n${afterPublic.body}\n`,
   );
+  const statuses = {
+    unsigned: unsigned.status,
+    beforePublic: beforePublic.status,
+    signIn: lead.status,
+    proposal: beforeProposal.status,
+    post: posted.status,
+    afterPublic: afterPublic.status,
+  };
   const problems = [];
+  if (unsigned.status !== 303 || unsigned.location !== "/sign-in") {
+    problems.push(`POST with no cookie returned ${unsigned.status} location=${unsigned.location}`);
+  }
   if (beforePublic.status !== 404 || beforePublic.body.includes("Winter screening")) {
     problems.push("public page was visible before Publish");
   }
@@ -168,8 +193,40 @@ async function drivePublish() {
   if (afterPublic.body.includes(">Publish</button>")) {
     problems.push("public page included Publish");
   }
-  if (problems.length > 0) throw new Error(problems.join(", "));
-  console.log("drive-publish pass");
+  if (problems.length === 0) return { ok: true, ...statuses };
+  return {
+    ok: false,
+    error: `${problems.join(", ")}, run ${VERIFY} cleanup and then ${VERIFY} launch`,
+    ...statuses,
+  };
+}
+
+async function approveAs() {
+  const member = option("member");
+  const password = member === undefined ? undefined : seedPassword(member);
+  if (password === undefined) {
+    return {
+      ok: false,
+      error: `approve-as needs --member with a member id from data/seed.json, run ${VERIFY} approve-as --member ${LEAD}`,
+    };
+  }
+  launchedPid();
+  const signedIn = await postSignIn(member, password);
+  if (signedIn.status !== 303 || signedIn.cookie === null) {
+    throw new Error(`sign-in for ${member} returned ${signedIn.status}`);
+  }
+  const posted = await http("POST", approvePath, { cookie: signedIn.cookie });
+  const page = await http("GET", publicPath);
+  const result = { member, status: posted.status, public: page.status };
+  if (posted.status === 303 && posted.location === publicPath && page.status === 200) {
+    return { ok: true, ...result };
+  }
+  const next = posted.status === 403 ? `approve-as --member ${LEAD}` : "doctor";
+  return {
+    ok: false,
+    ...result,
+    error: `${member} got ${posted.status} from POST ${approvePath} and ${page.status} from GET ${publicPath}, run ${VERIFY} ${next}`,
+  };
 }
 
 async function signIn() {
@@ -232,12 +289,121 @@ async function benchSignIn() {
   };
 }
 
+let benchServer = null;
+
+process.on("exit", () => {
+  if (benchServer && benchServer.exitCode === null && benchServer.signalCode === null) {
+    benchServer.kill("SIGKILL");
+  }
+});
+
+function startServer() {
+  const child = spawn(process.execPath, ["src/server.js"], {
+    cwd: repo,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  benchServer = child;
+  return new Promise((resolve, reject) => {
+    let stdout = "";
+    const timer = setTimeout(() => finish(new Error("server did not listen")), 2000);
+    function finish(err) {
+      clearTimeout(timer);
+      child.stdout.off("data", onData);
+      child.off("exit", onExit);
+      if (err) reject(err);
+      else resolve(child);
+    }
+    function onData(chunk) {
+      stdout += chunk;
+      if (stdout.includes("listening\n")) finish();
+    }
+    function onExit(code) {
+      finish(new Error(`server exited ${code} before listening`));
+    }
+    child.stdout.on("data", onData);
+    child.on("exit", onExit);
+  });
+}
+
+function stopServer(child) {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(() => child.kill("SIGKILL"), 1000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    child.kill("SIGTERM");
+  });
+}
+
+async function leadSequence(password) {
+  const child = await startServer();
+  try {
+    const lead = await postSignIn(LEAD, password);
+    if (lead.status !== 303 || lead.cookie === null) {
+      throw new Error(`lead sign-in returned ${lead.status}`);
+    }
+    const start = performance.now();
+    const posted = await http("POST", approvePath, { cookie: lead.cookie });
+    const page = await http("GET", publicPath);
+    return {
+      elapsed: performance.now() - start,
+      error: posted.status !== 303 || posted.location !== publicPath || page.status !== 200,
+    };
+  } finally {
+    await stopServer(child);
+  }
+}
+
+async function benchApprove() {
+  if (await portOpen()) {
+    return { ok: false, error: `port 4317 is already open, run ${VERIFY} cleanup` };
+  }
+  const password = leadPassword();
+  await leadSequence(password).catch(() => null);
+  const times = [];
+  let errors = 0;
+  for (let i = 0; i < 10; i++) {
+    try {
+      const sample = await leadSequence(password);
+      times.push(sample.elapsed);
+      if (sample.error) errors += 1;
+    } catch {
+      errors += 1;
+    }
+  }
+  times.sort((a, b) => a - b);
+  const mid = Math.floor(times.length / 2);
+  const median =
+    times.length === 0
+      ? 0
+      : times.length % 2 === 1
+        ? times[mid]
+        : (times[mid - 1] + times[mid]) / 2;
+  const numbers = {
+    median: ms(median),
+    range: ms(times.length === 0 ? 0 : times.at(-1) - times[0]),
+    errors,
+    n: 10,
+  };
+  if (errors === 0) return { ok: true, ...numbers };
+  return {
+    ok: false,
+    error: `${errors} of 10 lead sequences were not a 303 to ${publicPath} and a 200 public page, run ${VERIFY} launch and then ${VERIFY} drive-publish`,
+    ...numbers,
+  };
+}
+
 async function printJson(run) {
   let result;
   try {
     result = await run();
   } catch (err) {
-    const next = err.code === "ECONNREFUSED" ? "launch" : "doctor";
+    const next = err.code === "ECONNREFUSED" || err.code === "ENOENT" ? "launch" : "doctor";
     result = { ok: false, error: `${err.message}, run ${VERIFY} ${next}` };
   }
   console.log(JSON.stringify(result));
@@ -266,11 +432,17 @@ try {
   } else if (command === "bench-sign-in") {
     await printJson(benchSignIn);
   } else if (command === "drive-publish") {
-    await drivePublish();
+    await printJson(drivePublish);
+  } else if (command === "approve-as") {
+    await printJson(approveAs);
+  } else if (command === "bench-approve") {
+    await printJson(benchApprove);
   } else if (command === "cleanup") {
     cleanup();
   } else {
-    throw new Error("use launch, doctor, sign-in, bench-sign-in, drive-publish, or cleanup");
+    throw new Error(
+      "use launch, doctor, sign-in, bench-sign-in, drive-publish, approve-as, bench-approve, or cleanup",
+    );
   }
 } catch (err) {
   console.error(err.message);

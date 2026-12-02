@@ -3,8 +3,8 @@ import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { approve } from "./publish.js";
-import { loadSeed, publicPath } from "./records.js";
-import { openSession } from "./session.js";
+import { loadSeed, mayApprove, publicPath } from "./records.js";
+import { memberFor, openSession } from "./session.js";
 
 const TEXT = { "content-type": "text/plain; charset=utf-8" };
 const HTML = { "content-type": "text/html; charset=utf-8" };
@@ -120,12 +120,27 @@ function signInPage(state, attempt) {
   );
 }
 
+function sessionMember(cookie = "") {
+  const pair = cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("crea-session="));
+  return memberFor(pair?.slice("crea-session=".length));
+}
+
+function toSignIn(state) {
+  return { status: 303, headers: { location: "/sign-in" }, body: "", state };
+}
+
 export function handle(method, path, state, request = {}) {
   const id = state.proposal.id;
   const proposalPath = `/proposals/${id}`;
 
   if (method === "GET" && path === proposalPath) {
-    return { status: 200, headers: HTML, body: proposalPage(state), state };
+    const member = sessionMember(request.cookie);
+    if (member === null) return toSignIn(state);
+    const body = mayApprove(member) ? proposalPage(state) : document(state, "");
+    return { status: 200, headers: HTML, body, state };
   }
 
   if (method === "GET" && path === "/sign-in") {
@@ -154,6 +169,11 @@ export function handle(method, path, state, request = {}) {
   }
 
   if (method === "POST" && path === `${proposalPath}/approve`) {
+    const member = sessionMember(request.cookie);
+    if (member === null) return toSignIn(state);
+    if (!mayApprove(member)) {
+      return { status: 403, headers: TEXT, body: "Only the lead can publish", state };
+    }
     const proposal = approve(state.proposal);
     const next = proposal === state.proposal ? state : { organization: state.organization, proposal };
     return {
@@ -177,9 +197,9 @@ function main() {
     process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), "../data/seed.json");
   let state = loadSeed(seedPath);
 
-  function respond(req, res, request) {
+  function respond(req, res, body) {
     const path = new URL(req.url, "http://127.0.0.1").pathname;
-    const result = handle(req.method, path, state, request);
+    const result = handle(req.method, path, state, { cookie: req.headers.cookie, body });
     state = result.state;
     res.writeHead(result.status, result.headers);
     res.end(result.body);
@@ -204,7 +224,7 @@ function main() {
     });
     req.on("end", () => {
       if (size <= MAX_BODY_BYTES) {
-        respond(req, res, { body: Buffer.concat(chunks).toString("utf8") });
+        respond(req, res, Buffer.concat(chunks).toString("utf8"));
       }
     });
   });
