@@ -13,11 +13,22 @@ const pidFile = join(runDir, "server.pid");
 const logFile = join(runDir, "server.log");
 const cookieFile = join(runDir, "session.cookie");
 const evidenceDir = join(here, "evidence/publish");
+const fileEvidenceDir = join(here, "evidence/file");
 const proposalPath = "/proposals/winter-screening";
 const approvePath = "/proposals/winter-screening/approve";
 const publicPath = "/events/winter-screening";
+const springPath = "/proposals/spring-screening";
+const springApprovePath = "/proposals/spring-screening/approve";
+const springPublicPath = "/events/spring-screening";
 const VERIFY = "node .cursor/skills/verify-crea/verify.mjs";
 const LEAD = "film-club-lead";
+const MEMBER = "film-club-member";
+const SPRING = {
+  title: "Spring screening",
+  startsAt: "2026-04-12T19:00",
+  place: "Student center room 1",
+  summary: "One public screening of a student film.",
+};
 
 function http(method, path, { form, cookie } = {}) {
   const headers = {};
@@ -201,6 +212,86 @@ async function drivePublish() {
   };
 }
 
+async function fileProposal() {
+  launchedPid();
+  mkdirSync(fileEvidenceDir, { recursive: true });
+  const member = await postSignIn(MEMBER, seedPassword(MEMBER));
+  if (member.status !== 303 || member.cookie === null) {
+    throw new Error(`member sign-in returned ${member.status}`);
+  }
+  const form = await http("GET", "/proposals/new", { cookie: member.cookie });
+  const posted = await http("POST", "/proposals/new", { cookie: member.cookie, form: SPRING });
+  const again = await http("POST", "/proposals/new", { cookie: member.cookie, form: SPRING });
+  const beforePublic = await http("GET", springPublicPath);
+  const lead = await postSignIn(LEAD, leadPassword());
+  if (lead.status !== 303 || lead.cookie === null) {
+    throw new Error(`lead sign-in returned ${lead.status}`);
+  }
+  const approved = await http("POST", springApprovePath, { cookie: lead.cookie });
+  const afterPublic = await http("GET", springPublicPath);
+  const winter = await http("GET", publicPath);
+  writeFileSync(
+    join(fileEvidenceDir, "before-public.txt"),
+    `${beforePublic.status} ${springPublicPath}\n${beforePublic.body}\n`,
+  );
+  writeFileSync(
+    join(fileEvidenceDir, "post.txt"),
+    `${posted.status} location=${posted.location}\n`,
+  );
+  writeFileSync(
+    join(fileEvidenceDir, "after-public.txt"),
+    `${afterPublic.status} ${springPublicPath}\n${afterPublic.body}\n`,
+  );
+  const result = {
+    id: posted.location.replace(/^\/proposals\//, ""),
+    memberSignIn: member.status,
+    form: form.status,
+    post: posted.status,
+    again: again.status,
+    beforePublic: beforePublic.status,
+    leadSignIn: lead.status,
+    approve: approved.status,
+    publicStatus: afterPublic.status,
+    winterStatus: winter.status,
+  };
+  const problems = [];
+  if (form.status !== 200 || !form.body.includes(">File</button>")) {
+    problems.push(`form returned ${form.status} without a File button`);
+  }
+  if (posted.status !== 303 || posted.location !== springPath) {
+    problems.push(`POST returned ${posted.status} location=${posted.location}`);
+  }
+  if (again.status !== 303 || again.location !== springPath) {
+    problems.push(`second POST returned ${again.status} location=${again.location}`);
+  }
+  if (beforePublic.status !== 404 || beforePublic.body.includes("Spring screening")) {
+    problems.push("public page was visible before Publish");
+  }
+  if (approved.status !== 303 || approved.location !== springPublicPath) {
+    problems.push(`Publish returned ${approved.status} location=${approved.location}`);
+  }
+  const shown = [
+    "<h1>Spring screening</h1>",
+    'datetime="2026-04-12T19:00:00-04:00"',
+    "April 12, 2026, 7:00 PM",
+  ];
+  if (afterPublic.status !== 200 || !shown.every((text) => afterPublic.body.includes(text))) {
+    problems.push("public page did not show the screening");
+  }
+  if (afterPublic.body.includes(">Publish</button>")) {
+    problems.push("public page included Publish");
+  }
+  if (winter.status !== 404) {
+    problems.push(`GET ${publicPath} returned ${winter.status}`);
+  }
+  if (problems.length === 0) return { ok: true, ...result };
+  return {
+    ok: false,
+    error: `${problems.join(", ")}, run ${VERIFY} cleanup and then ${VERIFY} launch`,
+    ...result,
+  };
+}
+
 async function approveAs() {
   const member = option("member");
   const password = member === undefined ? undefined : seedPassword(member);
@@ -340,36 +431,25 @@ function stopServer(child) {
   });
 }
 
-async function leadSequence(password) {
+async function onFreshServer(sequence) {
   const child = await startServer();
   try {
-    const lead = await postSignIn(LEAD, password);
-    if (lead.status !== 303 || lead.cookie === null) {
-      throw new Error(`lead sign-in returned ${lead.status}`);
-    }
-    const start = performance.now();
-    const posted = await http("POST", approvePath, { cookie: lead.cookie });
-    const page = await http("GET", publicPath);
-    return {
-      elapsed: performance.now() - start,
-      error: posted.status !== 303 || posted.location !== publicPath || page.status !== 200,
-    };
+    return await sequence();
   } finally {
     await stopServer(child);
   }
 }
 
-async function benchApprove() {
+async function benchFresh(sequence, failure) {
   if (await portOpen()) {
     return { ok: false, error: `port 4317 is already open, run ${VERIFY} cleanup` };
   }
-  const password = leadPassword();
-  await leadSequence(password).catch(() => null);
+  await onFreshServer(sequence).catch(() => null);
   const times = [];
   let errors = 0;
   for (let i = 0; i < 10; i++) {
     try {
-      const sample = await leadSequence(password);
+      const sample = await onFreshServer(sequence);
       times.push(sample.elapsed);
       if (sample.error) errors += 1;
     } catch {
@@ -391,11 +471,47 @@ async function benchApprove() {
     n: 10,
   };
   if (errors === 0) return { ok: true, ...numbers };
-  return {
-    ok: false,
-    error: `${errors} of 10 lead sequences were not a 303 to ${publicPath} and a 200 public page, run ${VERIFY} launch and then ${VERIFY} drive-publish`,
-    ...numbers,
-  };
+  return { ok: false, error: `${errors} of 10 ${failure}`, ...numbers };
+}
+
+async function benchApprove() {
+  const password = leadPassword();
+  return benchFresh(
+    async () => {
+      const lead = await postSignIn(LEAD, password);
+      if (lead.status !== 303 || lead.cookie === null) {
+        throw new Error(`lead sign-in returned ${lead.status}`);
+      }
+      const start = performance.now();
+      const posted = await http("POST", approvePath, { cookie: lead.cookie });
+      const page = await http("GET", publicPath);
+      return {
+        elapsed: performance.now() - start,
+        error: posted.status !== 303 || posted.location !== publicPath || page.status !== 200,
+      };
+    },
+    `lead sequences were not a 303 to ${publicPath} and a 200 public page, run ${VERIFY} launch and then ${VERIFY} drive-publish`,
+  );
+}
+
+async function benchFile() {
+  const password = seedPassword(MEMBER);
+  return benchFresh(
+    async () => {
+      const member = await postSignIn(MEMBER, password);
+      if (member.status !== 303 || member.cookie === null) {
+        throw new Error(`member sign-in returned ${member.status}`);
+      }
+      const start = performance.now();
+      const posted = await http("POST", "/proposals/new", { cookie: member.cookie, form: SPRING });
+      const page = await http("GET", springPath, { cookie: member.cookie });
+      return {
+        elapsed: performance.now() - start,
+        error: posted.status !== 303 || posted.location !== springPath || page.status !== 200,
+      };
+    },
+    `file sequences were not a 303 to ${springPath} and a 200 proposal page, run ${VERIFY} launch and then ${VERIFY} file-proposal`,
+  );
 }
 
 async function printJson(run) {
@@ -437,11 +553,15 @@ try {
     await printJson(approveAs);
   } else if (command === "bench-approve") {
     await printJson(benchApprove);
+  } else if (command === "file-proposal") {
+    await printJson(fileProposal);
+  } else if (command === "bench-file") {
+    await printJson(benchFile);
   } else if (command === "cleanup") {
     cleanup();
   } else {
     throw new Error(
-      "use launch, doctor, sign-in, bench-sign-in, drive-publish, approve-as, bench-approve, or cleanup",
+      "use launch, doctor, sign-in, bench-sign-in, drive-publish, approve-as, bench-approve, file-proposal, bench-file, or cleanup",
     );
   }
 } catch (err) {

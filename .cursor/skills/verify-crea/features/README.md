@@ -13,8 +13,8 @@ This directory is the maintained source for the user-facing behavior of Crea. Re
 
 - Start from the pending seed unless the feature file says otherwise.
 - Treat each `verify.mjs` command as literal.
-- The proposal control is the button named Publish. Its form posts to `/proposals/winter-screening/approve`.
-- The guest page is `GET /events/winter-screening`.
+- The proposal control is the button named Publish. Its form posts to `/proposals/<id>/approve`. The seeded id is `winter-screening`.
+- The guest page of a proposal is `GET /events/<id>`.
 - Cleanup stops the server this run started. Do not remove files under `evidence/`.
 
 ## Proof and skip reporting
@@ -38,3 +38,4 @@ Each feature file has one H1, one opening paragraph, and these four H2 sections 
 - [Sign in](./sign-in.md) covers the sign-in page, a correct lead sign-in, and a wrong password.
 - [Publish a proposal](./publish.md) covers the proposal page, the Publish button, and the public page that appears after it.
 - [Read the public page](./public-page.md) covers the guest link before and after Publish.
+- [File a proposal](./file.md) covers the form at `/proposals/new`, filing Spring screening, a second POST of the same title, a refused form, and the guest link after the lead publishes the filed proposal.

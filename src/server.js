@@ -2,13 +2,22 @@ import { createServer } from "node:http";
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { approve } from "./publish.js";
-import { loadSeed, mayApprove, publicPath } from "./records.js";
+import { approve, file } from "./publish.js";
+import { loadSeed, mayApprove, mayFile, publicPath } from "./records.js";
 import { memberFor, openSession } from "./session.js";
 
 const TEXT = { "content-type": "text/plain; charset=utf-8" };
 const HTML = { "content-type": "text/html; charset=utf-8" };
 const MAX_BODY_BYTES = 4096;
+// shortcut: one organization in one time zone, move the zone to the organization record when a second organization exists
+const ZONE = "America/New_York";
+const OFFSET_FORMAT = new Intl.DateTimeFormat("en-US", {
+  timeZone: ZONE,
+  timeZoneName: "longOffset",
+});
+const WALL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const OFFSET = /^[+-]\d{2}:\d{2}$/;
+const BLANK = { title: "", startsAt: "", place: "", summary: "" };
 
 function notFound(state) {
   return { status: 404, headers: TEXT, body: "Not found", state };
@@ -60,7 +69,7 @@ const STYLE = `<style>
 const FORM_STYLE = `
 <style>
   label { display: block; margin: 1rem 0 0.25rem; }
-  input { box-sizing: border-box; width: 100%; padding: 0.5rem; font: inherit; }
+  input, textarea { box-sizing: border-box; width: 100%; padding: 0.5rem; font: inherit; }
   button { margin-top: 1.5rem; padding: 0.5rem 1.25rem; font: inherit; }
   [role="alert"] { margin: 0 0 1rem; color: #a00; }
 </style>`;
@@ -84,8 +93,7 @@ ${content}
 `;
 }
 
-function document(state, tail) {
-  const { organization, proposal } = state;
+function document(organization, proposal, tail) {
   const when = visibleStart(proposal.startsAt);
   return shell(
     proposal.title,
@@ -97,10 +105,31 @@ function document(state, tail) {
   );
 }
 
-function proposalPage(state) {
-  const action = text(`/proposals/${state.proposal.id}/approve`);
+function proposalPage(organization, proposal) {
+  const action = text(`/proposals/${proposal.id}/approve`);
   const form = `\n<form method="post" action="${action}">\n<button type="submit">Publish</button>\n</form>`;
-  return document(state, form);
+  return document(organization, proposal, form);
+}
+
+function filePage(state, typed, problem) {
+  const alert = problem ? `\n<p role="alert">${text(problem)}</p>` : "";
+  return shell(
+    "File a proposal",
+    state.organization.name,
+    `<h1>File a proposal</h1>${alert}
+<form method="post" action="/proposals/new">
+<label for="title">Title</label>
+<input id="title" name="title" required value="${text(typed.title)}">
+<label for="startsAt">Start</label>
+<input id="startsAt" name="startsAt" type="datetime-local" required value="${text(typed.startsAt)}">
+<label for="place">Place</label>
+<input id="place" name="place" required value="${text(typed.place)}">
+<label for="summary">Summary</label>
+<textarea id="summary" name="summary" required>${text(typed.summary)}</textarea>
+<button type="submit">File</button>
+</form>`,
+    FORM_STYLE,
+  );
 }
 
 function signInPage(state, attempt) {
@@ -132,17 +161,110 @@ function toSignIn(state) {
   return { status: 303, headers: { location: "/sign-in" }, body: "", state };
 }
 
-export function handle(method, path, state, request = {}) {
-  const id = state.proposal.id;
-  const proposalPath = `/proposals/${id}`;
+// shortcut: the seeded proposal and the filed ones live in two fields because loadSeed returns one proposal, merge them into one list when the seed can hold many
+function proposalFor(state, id) {
+  if (state.proposal.id === id) return state.proposal;
+  return state.filed?.find((proposal) => proposal.id === id) ?? null;
+}
 
-  if (method === "GET" && path === proposalPath) {
-    const member = sessionMember(request.cookie);
-    if (member === null) return toSignIn(state);
-    const body = mayApprove(member) ? proposalPage(state) : document(state, "");
-    return { status: 200, headers: HTML, body, state };
+function withProposal(state, proposal) {
+  if (state.proposal.id === proposal.id) return { ...state, proposal };
+  const filed = state.filed.map((entry) => (entry.id === proposal.id ? proposal : entry));
+  return { ...state, filed };
+}
+
+function offsetAt(time) {
+  const zone = OFFSET_FORMAT.formatToParts(time).find((part) => part.type === "timeZoneName");
+  return zone.value.slice("GMT".length);
+}
+
+function offsetMinutes(offset) {
+  const minutes = Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6));
+  return offset.startsWith("-") ? -minutes : minutes;
+}
+
+function startsAtFrom(wallTime) {
+  if (!WALL_TIME.test(wallTime)) return null;
+  const asUtc = Date.parse(`${wallTime}:00Z`);
+  if (Number.isNaN(asUtc) || new Date(asUtc).toISOString().slice(0, 16) !== wallTime) return null;
+  const offset = offsetAt(asUtc - offsetMinutes(offsetAt(asUtc)) * 60000);
+  return OFFSET.test(offset) ? `${wallTime}:00${offset}` : null;
+}
+
+function parseFiling(typed) {
+  const title = typed.title.trim();
+  const place = typed.place.trim();
+  const summary = typed.summary.trim();
+  // shortcut: the id is the title slug, so a second proposal with the same title lands on the first, add an explicit id when titles repeat
+  const id = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const startsAt = startsAtFrom(typed.startsAt);
+  if (id === "") return { problem: "Type a title with a letter or a digit." };
+  if (id === "new") return { problem: "Type a title other than New." };
+  if (startsAt === null) return { problem: "Choose a real start date and time." };
+  if (place === "") return { problem: "Type a place." };
+  if (summary === "") return { problem: "Type a summary." };
+  return { input: { id, title, startsAt, place, summary } };
+}
+
+function fileProposal(state, body) {
+  const form = new URLSearchParams(body);
+  const typed = {
+    title: form.get("title") ?? "",
+    startsAt: form.get("startsAt") ?? "",
+    place: form.get("place") ?? "",
+    summary: form.get("summary") ?? "",
+  };
+  const { problem, input } = parseFiling(typed);
+  if (problem) {
+    return { status: 400, headers: HTML, body: filePage(state, typed, problem), state };
+  }
+  const next =
+    proposalFor(state, input.id) === null
+      ? { ...state, filed: [...(state.filed ?? []), file(state.organization, input)] }
+      : state;
+  return { status: 303, headers: { location: `/proposals/${input.id}` }, body: "", state: next };
+}
+
+function proposalRoute(method, rest, state, member, body) {
+  if (rest === "new") {
+    if (!mayFile(member)) {
+      return { status: 403, headers: TEXT, body: "Only a member can file", state };
+    }
+    if (method === "GET") {
+      return { status: 200, headers: HTML, body: filePage(state, BLANK), state };
+    }
+    if (method === "POST") return fileProposal(state, body);
+    return notFound(state);
   }
 
+  const approving = rest.endsWith("/approve");
+  const proposal = proposalFor(state, approving ? rest.slice(0, -"/approve".length) : rest);
+  if (proposal === null) return notFound(state);
+
+  if (method === "GET" && !approving) {
+    const page = mayApprove(member)
+      ? proposalPage(state.organization, proposal)
+      : document(state.organization, proposal, "");
+    return { status: 200, headers: HTML, body: page, state };
+  }
+
+  if (method === "POST" && approving) {
+    if (!mayApprove(member)) {
+      return { status: 403, headers: TEXT, body: "Only the lead can publish", state };
+    }
+    const published = approve(proposal);
+    return {
+      status: 303,
+      headers: { location: publicPath(published) },
+      body: "",
+      state: published === proposal ? state : withProposal(state, published),
+    };
+  }
+
+  return notFound(state);
+}
+
+export function handle(method, path, state, request = {}) {
   if (method === "GET" && path === "/sign-in") {
     return { status: 200, headers: HTML, body: signInPage(state), state };
   }
@@ -156,7 +278,7 @@ export function handle(method, path, state, request = {}) {
       return {
         status: 303,
         headers: {
-          location: proposalPath,
+          location: `/proposals/${state.proposal.id}`,
           // shortcut: the cookie is not Secure because the server is plain http on 127.0.0.1, add Secure when it serves https
           "set-cookie": `crea-session=${token}; HttpOnly; SameSite=Lax; Path=/`,
         },
@@ -168,25 +290,18 @@ export function handle(method, path, state, request = {}) {
     }
   }
 
-  if (method === "POST" && path === `${proposalPath}/approve`) {
+  if (path.startsWith("/proposals/")) {
     const member = sessionMember(request.cookie);
     if (member === null) return toSignIn(state);
-    if (!mayApprove(member)) {
-      return { status: 403, headers: TEXT, body: "Only the lead can publish", state };
-    }
-    const proposal = approve(state.proposal);
-    const next = proposal === state.proposal ? state : { organization: state.organization, proposal };
-    return {
-      status: 303,
-      headers: { location: publicPath(proposal) },
-      body: "",
-      state: next,
-    };
+    return proposalRoute(method, path.slice("/proposals/".length), state, member, request.body);
   }
 
-  const eventPath = publicPath(state.proposal);
-  if (method === "GET" && eventPath !== null && path === eventPath) {
-    return { status: 200, headers: HTML, body: document(state, ""), state };
+  if (method === "GET" && path.startsWith("/events/")) {
+    const proposal = proposalFor(state, path.slice("/events/".length));
+    if (proposal !== null && publicPath(proposal) === path) {
+      const body = document(state.organization, proposal, "");
+      return { status: 200, headers: HTML, body, state };
+    }
   }
 
   return notFound(state);
