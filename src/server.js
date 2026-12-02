@@ -10,11 +10,38 @@ const missing = {
   body: "Not found",
 };
 
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
 function visibleStart(startsAt) {
-  const date = startsAt.slice(0, 10);
-  const time = startsAt.slice(11, 16);
-  const offset = startsAt.slice(19);
-  return `${date} ${time} ${offset}`;
+  const month = MONTHS[Number(startsAt.slice(5, 7)) - 1];
+  const day = Number(startsAt.slice(8, 10));
+  const year = startsAt.slice(0, 4);
+  const hour = Number(startsAt.slice(11, 13));
+  const minute = startsAt.slice(14, 16);
+  const clockHour = hour % 12 === 0 ? 12 : hour % 12;
+  const suffix = hour < 12 ? "AM" : "PM";
+  return `${month} ${day}, ${year}, ${clockHour}:${minute} ${suffix}`;
+}
+
+function text(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
 export function handle(method, path, state) {
@@ -27,14 +54,25 @@ export function handle(method, path, state) {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${organization.name}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${text(proposal.title)}</title>
+<style>
+  body { margin: 0; background: #fff; color: #111; font: 1.125rem/1.5 system-ui, sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 3.5rem 1.25rem; }
+  .host { margin: 0; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  h1 { margin: 0.4rem 0 1.25rem; font-size: 2.5rem; line-height: 1.1; font-weight: 600; }
+  .meta { margin: 0.15rem 0; }
+  .summary { margin: 1.25rem 0 0; }
+</style>
 </head>
 <body>
-<h1>${organization.name}</h1>
-<p>${proposal.title}</p>
-<p>${proposal.place}</p>
-<p>${proposal.summary}</p>
-<time datetime="${proposal.startsAt}">${when}</time>
+<main>
+<p class="host">${text(organization.name)}</p>
+<h1>${text(proposal.title)}</h1>
+<p class="meta"><time datetime="${text(proposal.startsAt)}">${text(when)}</time></p>
+<p class="meta">${text(proposal.place)}</p>
+<p class="summary">${text(proposal.summary)}</p>
+</main>
 </body>
 </html>
 `;

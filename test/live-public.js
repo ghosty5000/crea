@@ -18,7 +18,7 @@ const guest = [
   "Student center room 1",
   "One public screening of a student film.",
   'datetime="2026-12-20T19:00:00-05:00"',
-  "2026-12-20 19:00 -05:00",
+  "December 20, 2026, 7:00 PM",
 ];
 
 let current = null;

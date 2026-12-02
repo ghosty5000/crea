@@ -19,7 +19,7 @@ const guest = [
   "Student center room 1",
   "One public screening of a student film.",
   'datetime="2026-12-20T19:00:00-05:00"',
-  "2026-12-20 19:00 -05:00",
+  "December 20, 2026, 7:00 PM",
 ];
 
 test("GET / returns 404", () => {
@@ -39,6 +39,7 @@ test("approved public page returns the guest fields", () => {
   assert.equal(res.status, 200);
   assert.equal(res.body.startsWith("<!DOCTYPE html>"), true);
   for (const text of guest) assert.equal(res.body.includes(text), true);
+  assert.equal(res.body.includes("<h1>Winter screening</h1>"), true);
   assert.equal(res.body.includes("Publish"), false);
 });
 

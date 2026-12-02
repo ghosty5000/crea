@@ -185,7 +185,7 @@ Unit
 - [ ] `handle('GET', '/', state)` returns 404.
 - [ ] `handle('GET', '/events/winter-screening', seededState)` returns 404, and the body does not contain `Winter screening`.
 - [ ] `handle('GET', '/events/winter-screening', approvedState)` returns 200.
-- [ ] The 200 body contains `Film Club`, `Winter screening`, `Student center room 1`, `One public screening of a student film.`, `datetime="2026-12-20T19:00:00-05:00"`, and `2026-12-20 19:00 -05:00`.
+- [ ] The 200 body contains `Film Club`, `Winter screening`, `Student center room 1`, `One public screening of a student film.`, `datetime="2026-12-20T19:00:00-05:00"`, and `December 20, 2026, 7:00 PM`. The event title is the heading.
 - [ ] The 200 body does not contain `Publish`.
 
 Live
