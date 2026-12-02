@@ -2,13 +2,15 @@ import { createServer } from "node:http";
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { approve } from "./publish.js";
 import { loadSeed, publicPath } from "./records.js";
 
-const missing = {
-  status: 404,
-  headers: { "content-type": "text/plain; charset=utf-8" },
-  body: "Not found",
-};
+const TEXT = { "content-type": "text/plain; charset=utf-8" };
+const HTML = { "content-type": "text/html; charset=utf-8" };
+
+function notFound(state) {
+  return { status: 404, headers: TEXT, body: "Not found", state };
+}
 
 const MONTHS = [
   "January",
@@ -44,13 +46,10 @@ function text(value) {
     .replaceAll('"', "&quot;");
 }
 
-export function handle(method, path, state) {
-  const eventPath = publicPath(state.proposal);
-  if (method !== "GET" || eventPath === null || path !== eventPath) return missing;
-
+function document(state, tail) {
   const { organization, proposal } = state;
   const when = visibleStart(proposal.startsAt);
-  const body = `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -71,26 +70,54 @@ export function handle(method, path, state) {
 <h1>${text(proposal.title)}</h1>
 <p class="meta"><time datetime="${text(proposal.startsAt)}">${text(when)}</time></p>
 <p class="meta">${text(proposal.place)}</p>
-<p class="summary">${text(proposal.summary)}</p>
+<p class="summary">${text(proposal.summary)}</p>${tail}
 </main>
 </body>
 </html>
 `;
+}
 
-  return {
-    status: 200,
-    headers: { "content-type": "text/html; charset=utf-8" },
-    body,
-  };
+function proposalPage(state) {
+  const action = text(`/proposals/${state.proposal.id}/approve`);
+  const form = `\n<form method="post" action="${action}">\n<button type="submit">Publish</button>\n</form>`;
+  return document(state, form);
+}
+
+export function handle(method, path, state) {
+  const id = state.proposal.id;
+  const proposalPath = `/proposals/${id}`;
+
+  if (method === "GET" && path === proposalPath) {
+    return { status: 200, headers: HTML, body: proposalPage(state), state };
+  }
+
+  if (method === "POST" && path === `${proposalPath}/approve`) {
+    const proposal = approve(state.proposal);
+    const next = proposal === state.proposal ? state : { organization: state.organization, proposal };
+    return {
+      status: 303,
+      headers: { location: publicPath(proposal) },
+      body: "",
+      state: next,
+    };
+  }
+
+  const eventPath = publicPath(state.proposal);
+  if (method === "GET" && eventPath !== null && path === eventPath) {
+    return { status: 200, headers: HTML, body: document(state, ""), state };
+  }
+
+  return notFound(state);
 }
 
 function main() {
   const seedPath =
     process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), "../data/seed.json");
-  const state = loadSeed(seedPath);
+  let state = loadSeed(seedPath);
   const server = createServer((req, res) => {
     const path = new URL(req.url, "http://127.0.0.1").pathname;
     const result = handle(req.method, path, state);
+    state = result.state;
     res.writeHead(result.status, result.headers);
     res.end(result.body);
   });
