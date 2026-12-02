@@ -1,0 +1,19 @@
+{
+  "organization": {
+    "id": "film-club",
+    "name": "Film Club",
+    "publishPolicy": {
+      "whoMayPropose": "members",
+      "whoMustApprove": "lead",
+      "minimumLeadTimeDays": 10
+    }
+  },
+  "proposal": {
+    "id": "winter-screening",
+    "title": "Winter screening",
+    "startsAt": "2026-12-20T19:00:00-05:00",
+    "place": "Student center room 1",
+    "summary": "One public screening of a student film.",
+    "status": "pending_approval"
+  }
+}
