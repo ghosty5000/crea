@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "publish": "node src/publish.js"
+    "publish": "node src/publish.js",
+    "start": "node src/server.js"
   }
 }
