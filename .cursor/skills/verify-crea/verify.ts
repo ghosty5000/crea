@@ -69,9 +69,15 @@ async function drive(feature: string | undefined): Promise<LiveResult> {
 
 async function driveScripts(feature: string, text: string, evidence: string): Promise<LiveResult> {
   const scripts = liveScripts(feature, text);
+  if (scripts.length === 0) {
+    return {
+      ok: false,
+      error: `the Live scripts: line in features/${feature}.md names no script as \`test/live/<name>.ts\` in backticks, fix that line and run ${VERIFY} drive ${feature}`,
+    };
+  }
   const missing = scripts.find((script) => !existsSync(join(repo, "test/live", `${script}.ts`)));
-  if (scripts.length === 0 || missing !== undefined) {
-    return { ok: false, error: `${feature} has no test/live/${missing ?? feature}.ts, so it has no drive command; run ${VERIFY} features` };
+  if (missing !== undefined) {
+    return { ok: false, error: `${feature} has no test/live/${missing}.ts, so it has no drive command; run ${VERIFY} features` };
   }
   const runner = launched();
   const results = [];
