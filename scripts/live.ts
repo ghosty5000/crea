@@ -2,7 +2,7 @@
 // Runs each test/live/<name>.ts against its own local runner on its own free port.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,19 @@ export type Runner = { pid: number; url: string; stateDir: string };
 // The slowest planned script, m1-19's design-all.ts, opens every page in a real browser at two
 // widths and scans each; five minutes leaves room for that on a slow machine and still ends a hang.
 const SCRIPT_LIMIT_MINUTES = 5;
+
+// Each runner has its own process group, which Ctrl-C in the terminal does not reach,
+// so this process stops the runners it started before it exits. It loops because main()
+// can start the next script's runner while the first stop is under way. It uses on, not
+// once: npm forwards the signal, so it arrives twice, and an unhandled second one kills
+// this process before the runners stop.
+const started = new Set<Runner>();
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, async () => {
+    while (started.size > 0) await Promise.all([...started].map(stopRunner));
+    process.exit(128 + constants.signals[signal]);
+  });
+}
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -45,14 +58,16 @@ export function alive(pid: number): boolean {
 }
 
 // Stops the runner and the workerd processes it started (they share its process group),
-// then deletes its state folder.
+// then deletes its state folder. It waits for the whole group, -pid, not only the leader,
+// because a runner stopped while starting up still writes into its state folder.
 export async function stopRunner(runner: Runner): Promise<void> {
   try {
     process.kill(-runner.pid, "SIGTERM");
-    for (let i = 0; i < 50 && alive(runner.pid); i++) await new Promise((r) => setTimeout(r, 100));
-    if (alive(runner.pid)) process.kill(-runner.pid, "SIGKILL");
+    for (let i = 0; i < 50 && alive(-runner.pid); i++) await new Promise((r) => setTimeout(r, 100));
+    if (alive(-runner.pid)) process.kill(-runner.pid, "SIGKILL");
   } catch {}
   rmSync(runner.stateDir, { recursive: true, force: true });
+  started.delete(runner);
 }
 
 // Starts Cloudflare's local runner (react-router dev) on a free port, with its own empty
@@ -74,6 +89,7 @@ export async function startRunner(output: number | "ignore"): Promise<Runner> {
   );
   if (child.pid === undefined) throw new Error("the local runner did not start");
   const runner: Runner = { pid: child.pid, url, stateDir };
+  started.add(runner);
   let exited = false;
   child.once("exit", () => {
     exited = true;

@@ -54,7 +54,7 @@ A pass is `ok: true` in `result.json`, together with the saved pages that the fe
 node .cursor/skills/verify-crea/verify.ts cleanup
 ```
 
-Cleanup sends SIGTERM to the runner's process group, which also holds its `workerd` processes, and SIGKILL after 5 seconds. It deletes the state folder, `run/runner.json`, and `run/runner.log`. It prints `{"ok":true,"stopped":<pid>}`, or `"stopped":null` when nothing was launched. If the pid is still running, it prints `ok: false` with the kill command.
+Cleanup sends SIGTERM to the runner's process group, which also holds its `workerd` processes, waits for every process in the group to exit, and sends SIGKILL after 5 seconds. It deletes the state folder, `run/runner.json`, and `run/runner.log`. It prints `{"ok":true,"stopped":<pid>}`, or `"stopped":null` when nothing was launched. If the pid is still running, it prints `ok: false` with the kill command.
 
 ## Helpers
 
