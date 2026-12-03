@@ -26,5 +26,5 @@ Preconditions:
 ## Gotchas
 
 - `release` is the commit that was checked out when the runner started. A commit made after `launch` does not change it, so relaunch to see the new one. Uncommitted edits are served but `release` does not show them.
-- `npm run dev` keeps its state in `.wrangler/state` and opens the debugger port 9229, so a second `npm run dev` on the same machine fails. `launch` and `npm run live` use a fresh temporary state folder and no debugger port, so they run beside `npm run dev` and beside each other.
+- `npm run dev` keeps its state in `.wrangler/state` and opens the debugger port 9229. A second `npm run dev` beside it prints `Default inspector port 9229 not available, using 9230 instead` and serves on the next free port, such as 5174, so check which address it printed. `launch` and `npm run live` use a fresh temporary state folder and no debugger port, so they never share local state with `npm run dev` or with each other.
 - `/health` does not check the database yet. `m1-22-health-and-logs` adds that.
