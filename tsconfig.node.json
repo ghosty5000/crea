@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  // Tests import app/ code, so this project lists the Worker files too. tsconfig.cloudflare.json is the check that keeps Node out of them.
+  "include": [
+    ".react-router/types/**/*",
+    "app/**/*",
+    "workers/**/*",
+    "worker-configuration.d.ts",
+    "vite.config.ts",
+    "react-router.config.ts",
+    "scripts/**/*.ts",
+    "test/**/*.ts",
+    ".cursor/skills/verify-crea/verify.ts"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "types": ["node", "vite/client"]
+  }
+}

@@ -1,15 +1,6 @@
 {
-  "include": [
-    ".react-router/types/**/*",
-    "app/**/*",
-    "workers/**/*",
-    "worker-configuration.d.ts",
-    "vite.config.ts",
-    "react-router.config.ts",
-    "scripts/**/*.ts",
-    "test/**/*.ts",
-    ".cursor/skills/verify-crea/verify.ts"
-  ],
+  "files": [],
+  "references": [{ "path": "./tsconfig.cloudflare.json" }, { "path": "./tsconfig.node.json" }],
   "compilerOptions": {
     "strict": true,
     "noEmit": true,
@@ -18,7 +9,6 @@
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
-    "types": ["node", "vite/client"],
     "target": "ES2022",
     "module": "ES2022",
     "moduleResolution": "bundler",

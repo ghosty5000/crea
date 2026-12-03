@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "react-router dev",
     "build": "react-router build",
-    "typecheck": "wrangler types && react-router typegen && tsc",
+    "typecheck": "wrangler types && react-router typegen && tsc -b",
     "test": "node --test --test-concurrency=1 test/*.test.js test/live-*.js test/*.test.ts",
     "live": "node scripts/live.ts",
     "publish": "node src/publish.js",
