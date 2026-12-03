@@ -45,7 +45,7 @@ async function doctor(): Promise<LiveResult> {
 }
 
 function liveScripts(feature: string, text: string): string[] {
-  const line = text.split("\n").find((l) => l.startsWith("Live scripts:"));
+  const line = text.split("\n").find((l) => /^(- )?Live scripts:/.test(l));
   if (!line) return [feature];
   return [...line.matchAll(/`test\/live\/([\w-]+)\.ts`/g)].map((match) => match[1]);
 }
