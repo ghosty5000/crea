@@ -115,7 +115,7 @@ async function cleanup(): Promise<LiveResult> {
   }
   const runner: Runner = JSON.parse(readFileSync(runnerFile, "utf8"));
   await stopRunner(runner);
-  if (alive(runner.pid)) return { ok: false, error: `pid ${runner.pid} still runs, run kill -KILL -${runner.pid}` };
+  if (alive(-runner.pid)) return { ok: false, error: `the process group of pid ${runner.pid} still runs, run kill -KILL -${runner.pid}` };
   rmSync(runnerFile);
   rmSync(logFile, { force: true });
   return { ok: true, stopped: runner.pid };

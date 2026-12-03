@@ -53,9 +53,11 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
 }
 
 async function stopGroup(pid: number, signal: NodeJS.Signals): Promise<void> {
-  signalGroup(pid, signal);
-  for (let i = 0; i < 50 && alive(-pid); i++) await new Promise((r) => setTimeout(r, 100));
-  if (alive(-pid)) signalGroup(pid, "SIGKILL");
+  for (const sent of [signal, "SIGKILL"] as const) {
+    signalGroup(pid, sent);
+    for (let i = 0; i < 50 && alive(-pid); i++) await new Promise((r) => setTimeout(r, 100));
+    if (!alive(-pid)) return;
+  }
 }
 
 function freePort(): Promise<number> {
