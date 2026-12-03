@@ -28,7 +28,7 @@ This directory is the maintained source for what a person can see and do in Crea
 
 ## Feature entry contract
 
-Each feature file has one H1 and one opening paragraph, whose first sentence `features` prints. Then come these four H2 sections, in this order.
+Each feature file is `features/<feature>.md`, where `<feature>` is made of letters, digits, `-` and `_`, because `drive` accepts no other name. It has one H1 and one opening paragraph, whose first sentence `features` prints. Then come these four H2 sections, in this order.
 
 1. `Sub-features` lists short ids, one line per behavior.
 2. `How to get to it (user POV)` lists every way a person reaches the feature.

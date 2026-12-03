@@ -59,7 +59,9 @@ function failure(err: unknown): LiveResult {
 // result.json says the drive has not finished until it has, so a drive cut short by Ctrl-C or a
 // timeout never leaves an older pass there.
 async function drive(feature: string | undefined): Promise<LiveResult> {
-  if (!feature) return { ok: false, error: `drive needs a feature, run ${VERIFY} features` };
+  if (!feature || !/^[\w-]+$/.test(feature)) {
+    return { ok: false, error: `drive needs a feature name made of letters, digits, - and _, run ${VERIFY} features` };
+  }
   const featureFile = join(featuresDir, `${feature}.md`);
   if (!existsSync(featureFile)) return { ok: false, error: `there is no features/${feature}.md, run ${VERIFY} features` };
   const evidence = join(here, "evidence", feature);
