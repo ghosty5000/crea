@@ -32,28 +32,29 @@ test("a script that fails keeps its own next command", async () => {
 });
 
 // The child inherits the script's output, which used to keep the run waiting after the limit.
-test("the time limit ends the run and stops what the script started", { timeout: 5_000 }, async (t) => {
-  const pidFile = join(dir, "child.pid");
+// The after hook stops both processes itself, so a regression fails the test instead of hanging npm test.
+test("the time limit ends the run and stops the script and what it started", { timeout: 5_000 }, async (t) => {
+  const pidFile = join(dir, "hang.pids");
   const source = [
     `import { spawn } from "node:child_process";`,
     `import { writeFileSync } from "node:fs";`,
     `const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "inherit" });`,
-    `writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));`,
+    `writeFileSync(${JSON.stringify(pidFile)}, \`\${process.pid} \${child.pid}\`);`,
     `setInterval(() => {}, 1000);`,
   ].join("\n");
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const result = runScript(script("hang", source), "http://unused", []);
-  let child = 0;
-  while (!child) {
+  let pids: number[] = [];
+  while (pids.length < 2) {
     await new Promise((resolve) => setImmediate(resolve));
-    child = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
+    pids = existsSync(pidFile) ? readFileSync(pidFile, "utf8").split(" ").map(Number) : [];
   }
   t.after(() => {
-    if (alive(child)) process.kill(child, "SIGKILL");
+    for (const pid of pids) if (alive(pid)) process.kill(pid, "SIGKILL");
   });
   t.mock.timers.tick(5 * 60_000);
   assert.equal((await result).ok, false);
   t.mock.timers.reset();
-  for (let i = 0; i < 20 && alive(child); i++) await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.equal(alive(child), false);
+  for (let i = 0; i < 20 && pids.some(alive); i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(pids.filter(alive), []);
 });
