@@ -27,6 +27,8 @@ async function launch(): Promise<LiveResult> {
     const runner = await startRunner(fd);
     writeFileSync(runnerFile, `${JSON.stringify(runner)}\n`);
     return { ok: true, pid: runner.pid, url: runner.url };
+  } catch (err) {
+    return { ok: false, error: `${(err as Error).message}, read ${logFile} for why, then run ${VERIFY} launch` };
   } finally {
     closeSync(fd);
   }
