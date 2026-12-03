@@ -12,6 +12,8 @@
     "test/**/*.ts",
     ".cursor/skills/verify-crea/verify.ts"
   ],
+  // It tests the untyped old server in src/. m1-16 deletes that server and removes this exclusion.
+  "exclude": ["test/publish-rule.test.ts"],
   "compilerOptions": {
     "composite": true,
     "types": ["node", "vite/client"]
