@@ -22,17 +22,27 @@ export type Runner = { pid: number; url: string; stateDir: string };
 // widths and scans each; five minutes leaves room for that on a slow machine and still ends a hang.
 const SCRIPT_LIMIT_MINUTES = 5;
 
-// Each runner has its own process group, which Ctrl-C in the terminal does not reach,
-// so this process stops the runners it started before it exits. It loops because main()
-// can start the next script's runner while the first stop is under way. It uses on, not
-// once: npm forwards the signal, so it arrives twice, and an unhandled second one kills
-// this process before the runners stop.
+// Each runner and each running script has its own process group, which Ctrl-C in the
+// terminal does not reach, so this process stops the runners it started and passes the
+// signal on to the scripts before it exits. It loops because main() can start the next
+// script's runner while the first stop is under way, and it signals the scripts last so
+// that a script started meanwhile is reached too. It uses on, not once: npm forwards the
+// signal, so it arrives twice, and an unhandled second one kills this process before the
+// runners stop.
 const started = new Set<Runner>();
+const scripts = new Set<number>();
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
     while (started.size > 0) await Promise.all([...started].map(stopRunner));
+    for (const pid of scripts) signalGroup(pid, signal);
     process.exit(128 + constants.signals[signal]);
   });
+}
+
+function signalGroup(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pid, signal);
+  } catch {}
 }
 
 function freePort(): Promise<number> {
@@ -121,6 +131,8 @@ function parseResult(out: string): LiveResult | undefined {
 
 // A script passes only when it prints ok: true and exits 0 within the limit. When it prints
 // ok: false, its own error is kept, because it names a better next command than this one can.
+// The script leads its own process group, so the limit stops whatever it started as well,
+// including a child that holds its output open and would keep this run waiting.
 export function runScript(
   name: string,
   url: string,
@@ -132,18 +144,23 @@ export function runScript(
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [join(repo, script), ...args], {
       cwd: repo,
+      detached: true,
       env: { ...process.env, ...env, CREA_URL: url },
       stdio: ["ignore", "pipe", "inherit"],
     });
+    const { pid } = child;
+    if (pid === undefined) throw new Error(`${script} did not start`);
+    scripts.add(pid);
     let out = "";
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
+      signalGroup(pid, "SIGKILL");
     }, SCRIPT_LIMIT_MINUTES * 60_000);
     child.stdout.on("data", (chunk) => (out += chunk));
     child.once("close", (code, signal) => {
       clearTimeout(timer);
+      scripts.delete(pid);
       const printed = parseResult(out);
       if (timedOut) {
         resolve({ ok: false, error: `${script} did not finish within ${SCRIPT_LIMIT_MINUTES} minutes, ${rerun}` });
