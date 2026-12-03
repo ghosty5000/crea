@@ -23,18 +23,25 @@ export type Runner = { pid: number; url: string; stateDir: string };
 const SCRIPT_LIMIT_MINUTES = 5;
 
 // Each runner and each running script has its own process group, which Ctrl-C in the
-// terminal does not reach, so this process stops the runners it started and passes the
-// signal on to the scripts before it exits. It loops because main() can start the next
-// script's runner while the first stop is under way, and it signals the scripts last so
-// that a script started meanwhile is reached too. It uses on, not once: npm forwards the
-// signal, so it arrives twice, and an unhandled second one kills this process before the
-// runners stop.
+// terminal does not reach, so before it exits this process stops the runners it started,
+// and the scripts with the signal it received. It loops because main() can start the next
+// runner or script while a stop is under way, and it drops a stopped script itself because
+// the loop would otherwise spin before the script's close event can run. It uses on, not
+// once: npm forwards the signal, so it arrives twice, and an unhandled second one kills
+// this process before the groups stop.
 const started = new Set<Runner>();
 const scripts = new Set<number>();
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
-    while (started.size > 0) await Promise.all([...started].map(stopRunner));
-    for (const pid of scripts) signalGroup(pid, signal);
+    while (started.size > 0 || scripts.size > 0) {
+      await Promise.all([
+        ...[...started].map(stopRunner),
+        ...[...scripts].map(async (pid) => {
+          await stopGroup(pid, signal);
+          scripts.delete(pid);
+        }),
+      ]);
+    }
     process.exit(128 + constants.signals[signal]);
   });
 }
@@ -43,6 +50,12 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-pid, signal);
   } catch {}
+}
+
+async function stopGroup(pid: number, signal: NodeJS.Signals): Promise<void> {
+  signalGroup(pid, signal);
+  for (let i = 0; i < 50 && alive(-pid); i++) await new Promise((r) => setTimeout(r, 100));
+  if (alive(-pid)) signalGroup(pid, "SIGKILL");
 }
 
 function freePort(): Promise<number> {
@@ -72,11 +85,7 @@ export function alive(pid: number): boolean {
 // then deletes its state folder. It waits for the whole group, -pid, not only the leader,
 // because a runner stopped while starting up still writes into its state folder.
 export async function stopRunner(runner: Runner): Promise<void> {
-  try {
-    process.kill(-runner.pid, "SIGTERM");
-    for (let i = 0; i < 50 && alive(-runner.pid); i++) await new Promise((r) => setTimeout(r, 100));
-    if (alive(-runner.pid)) process.kill(-runner.pid, "SIGKILL");
-  } catch {}
+  await stopGroup(runner.pid, "SIGTERM");
   rmSync(runner.stateDir, { recursive: true, force: true });
   started.delete(runner);
 }
