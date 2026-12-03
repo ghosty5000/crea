@@ -22,7 +22,7 @@ Decided on 3 December 2026 from the vendors' own pages, read that day. This sett
 | | Next.js on Cloudflare | React Router on Cloudflare (chosen) |
 | --- | --- | --- |
 | What Cloudflare's docs say | The recommended route for new apps is vinext, which "reimplements the Next.js API surface" and "is in beta". The OpenNext adapter page says to use it "to maintain an existing OpenNext application". | A first-party guide with Cloudflare's own Vite plugin. The scaffold command is `npm create cloudflare@latest -- <name> --framework=react-router`. It targets React Router v8. |
-| Database access | `import { env } from "cloudflare:workers"` | `context.cloudflare.env` in every loader and action |
+| Database access | `import { env } from "cloudflare:workers"` | `import { env } from "cloudflare:workers"`, as the scaffold's own route does. The guide's text shows `context.cloudflare.env`, but the scaffold's `workers/app.ts` passes no load context (checked in `m1-01a-scaffold`). |
 | WorkOS | `authkit-nextjs` relies on Next.js proxy (middleware) for sessions. Its README makes no statement about Cloudflare. | `authkit-react-router` supports React Router `^7.2.0` and `^8.0.0` and takes its keys through `configure()`, so it does not need `process.env`. Its README calls itself an early-stage port and says non-Node environments are not extensively tested. |
 | Capstone code | The Crea Blue app is Next.js, so it would move across with the fewest edits. | Components and Tailwind tokens carry over. `next/link`, `next/font` and `proxy.ts` do not, and get swapped for React Router's equivalents. |
 
@@ -96,7 +96,7 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 | `m1-23-restore-drill` | 07 | `docs/runbook.md`, `scripts/ops/export.ts`, `scripts/ops/restore-check.ts`, `test/live/restore.ts` |
 | `m1-24-go-live` | 09, 19, 22, 23 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
 
-File names follow Cloudflare's React Router scaffold. If the scaffold names a file differently, `m1-01a-scaffold` records the real name here before anything else builds on it.
+File names follow Cloudflare's React Router scaffold. If the scaffold names a file differently, `m1-01a-scaffold` records the real name here before anything else builds on it. It found none that differ. The scaffold's three tsconfig files are merged into `tsconfig.json`, and `worker-configuration.d.ts` is made by `wrangler types` inside `npm run typecheck` and is not committed.
 
 ### What can run side by side
 
@@ -155,7 +155,8 @@ D6 and R5 replace the ban in `PLAN.md` line 81. `m1-01a-scaffold` edits that lin
 | Package | Added in | Why |
 | --- | --- | --- |
 | `react`, `react-dom`, `react-router`, `isbot` | 01 | The page framework, as Cloudflare's scaffold installs it |
-| `@react-router/dev`, `vite`, `@cloudflare/vite-plugin`, `wrangler`, `typescript`, `@cloudflare/workers-types` | 01 | Build, local runner and deploy. Development only, none ships to the browser |
+| `@react-router/dev`, `vite`, `@cloudflare/vite-plugin`, `wrangler`, `typescript` | 01 | Build, local runner and deploy. Development only, none ships to the browser. The Workers runtime types come from `wrangler types`, so `@cloudflare/workers-types` is not used |
+| `@types/react`, `@types/react-dom`, `@types/node` | 01 | Type-only and development only. React ships no types of its own, so strict TypeScript needs the two React packages to check pages, and `@types/node` types the scripts, tests and Vite config. Cloudflare's scaffold installs all three. Approved by the founder, 3 December 2026 |
 | `tailwindcss`, `@tailwindcss/vite` | 04 | Crea Blue is written in Tailwind 4 |
 | `@workos-inc/authkit-react-router`, `@workos-inc/node` | 02 | Sign-in. Dropped if the fallback in the framework decision is used |
 | `qrcode-generator` | 21 | QR error-correction maths. No dependencies of its own |
@@ -199,33 +200,33 @@ A PR is verified when its unit and live boxes are checked, and its perf box wher
 ### m1-01a-scaffold
 
 Depends on
-- [ ] Trunk is `main` at `12b94fb` or later, pushed to the private `origin`. Nothing is needed from the founder for this PR.
+- [x] Trunk is `main` at `12b94fb` or later, pushed to the private `origin`. Nothing is needed from the founder for this PR.
 
 Files
-- [ ] Only the files in the dependency table. `src/` and the old tests are not touched and still pass.
+- [x] Only the files in the dependency table. `src/` and the old tests are not touched and still pass.
 
 Change
-- [ ] Scaffold React Router on Cloudflare in strict TypeScript. Add `GET /health` returning `{"ok":true,"release":"<commit>"}`. Add `scripts/live.ts`, which gives each live script a free port. Add `npm run dev` and `npm run live`. Record React Router in the framework row of `STACK.md`, which is the one edit that file allows an agent. Edit `PLAN.md` line 81 to point at "Outside packages" here (R12). `.gitignore` lists `.dev.vars`, `.wrangler/` and `.cursor/skills/verify-crea/run/`. Start the new verification skill: `verify.ts` with its five commands, a rewritten `SKILL.md` whose old-server instructions move under one heading "Old server (deleted in m1-16)", a `features/README.md` holding the conventions, and `features/health.md`. The four old feature files move to `features/old-server/` unchanged.
+- [x] Scaffold React Router on Cloudflare in strict TypeScript. Add `GET /health` returning `{"ok":true,"release":"<commit>"}`. Add `scripts/live.ts`, which gives each live script a free port. Add `npm run dev` and `npm run live`. Record React Router in the framework row of `STACK.md`, which is the one edit that file allows an agent. Edit `PLAN.md` line 81 to point at "Outside packages" here (R12). `.gitignore` lists `.dev.vars`, `.wrangler/` and `.cursor/skills/verify-crea/run/`. Start the new verification skill: `verify.ts` with its five commands, a rewritten `SKILL.md` whose old-server instructions move under one heading "Old server (deleted in m1-16)", a `features/README.md` holding the conventions, and `features/health.md`. The four old feature files move to `features/old-server/` unchanged.
 
 Result
-- [ ] `npm run dev` on this laptop serves a page at a local address, and `/health` shows `ok`.
+- [x] `npm run dev` on this laptop serves a page at a local address, and `/health` shows `ok`.
 
 Verification
 
 Unit
-- [ ] `npm test` exits 0, including the 64 existing tests.
-- [ ] A test calls the health loader and reads `ok: true`.
-- [ ] `STACK.md`'s framework row names React Router and no other line of that file changed.
+- [x] `npm test` exits 0, including the 64 existing tests.
+- [x] A test calls the health loader and reads `ok: true`.
+- [x] `STACK.md`'s framework row names React Router and no other line of that file changed.
 
 Live
-- [ ] `npm run live` starts the local runner on a free port, requests `/health`, gets 200 and `ok: true`.
-- [ ] Two `npm run live` runs started together both pass (finding 9, H4).
-- [ ] Skill: `verify.ts launch`, `doctor`, `drive health`, `cleanup` run in that order from an empty checkout state. Afterwards no process it started is running and `evidence/health/` still holds the result.
-- [ ] The old skill still works: `node .cursor/skills/verify-crea/verify.mjs launch` and `drive-publish` pass against the old server.
-- [ ] `git check-ignore .dev.vars` prints the file name.
+- [x] `npm run live` starts the local runner on a free port, requests `/health`, gets 200 and `ok: true`.
+- [x] Two `npm run live` runs started together both pass (finding 9, H4).
+- [x] Skill: `verify.ts launch`, `doctor`, `drive health`, `cleanup` run in that order from an empty checkout state. Afterwards no process it started is running and `evidence/health/` still holds the result.
+- [x] The old skill still works: `node .cursor/skills/verify-crea/verify.mjs launch` and `drive-publish` pass against the old server.
+- [x] `git check-ignore .dev.vars` prints the file name.
 
 Perf
-- [ ] Metric: median ms of 10 `GET /health` on the local runner. Probe: `npm run live -- health --bench`. Baseline: connection refused on trunk. Fail number: median above 50.
+- [x] Metric: median ms of 10 `GET /health` on the local runner. Probe: `npm run live -- health --bench`. Baseline: connection refused on trunk. Fail number: median above 50.
 
 ### m1-01b-deploy
 
@@ -264,7 +265,7 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] Wire WorkOS through `configure()` with keys from `context.cloudflare.env`. `GET /sign-in` sends the person to WorkOS's hosted page. `GET /callback` sets the session cookie. `GET /whoami` shows the signed-in email or sends to sign-in. Record in this file's proof log: whether the helper ran unchanged in a Worker or the fallback was needed, the cookie's flags, and what WorkOS does after repeated wrong passwords.
+- [ ] Wire WorkOS through `configure()` with keys from `import { env } from "cloudflare:workers"`. `GET /sign-in` sends the person to WorkOS's hosted page. `GET /callback` sets the session cookie. `GET /whoami` shows the signed-in email or sends to sign-in. Record in this file's proof log: whether the helper ran unchanged in a Worker or the fallback was needed, the cookie's flags, and what WorkOS does after repeated wrong passwords.
 
 Result
 - [ ] On the deployed address you choose Sign in, type a staging user's password on WorkOS's page, and land on a page that shows your email.
