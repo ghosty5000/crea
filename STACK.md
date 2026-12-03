@@ -1,0 +1,66 @@
+# Crea tech stack
+
+Decided by the founder on 3 December 2026. This file is the rule for every person and agent working in this repository. The reasons are in `docs/designs/crea-team-hosting-platform.md` (ledger row R19 and the section "Change of 3 December 2026").
+
+## The rule
+
+Use only what is listed under "In use" and "Planned". Nothing outside this file goes into Crea without the founder's yes.
+
+If a task seems to need something that is not listed, stop and ask. Do not add it and explain afterwards.
+
+## In use from M1
+
+| Job | Use this | Do not use |
+|---|---|---|
+| Language | TypeScript, strict mode | Plain JavaScript for new code, any other language |
+| Pages | React, rendered on the server first | Vue, Svelte, Angular, HTMX, hand-built HTML strings for new pages |
+| Framework on React | Next.js or React Router. The first M1 PR picks one and records it here. Until then, do not start page work. | A second framework beside the chosen one |
+| Styling | Tailwind with the Crea Blue tokens (see `DESIGN.md` once it exists) | Other CSS frameworks, component kits with their own look, inline colour values that are not tokens |
+| Where it runs | Cloudflare Workers | Fly.io, Vercel, Netlify, Render, AWS, any always-on server |
+| Database | Cloudflare D1 | Supabase, Postgres, MongoDB, Firebase, files on disk, `node:sqlite` |
+| Sign-in, sessions, invites, password reset, sign-in limits | WorkOS | Hand-written passwords or sessions, Clerk, Auth0, Supabase Auth, Auth.js |
+| QR codes | `qrcode-generator` | Other QR packages |
+| Deploy tool | `wrangler` | Other deploy tools |
+| Browser tests (test-only, never shipped to users) | `@playwright/test` and `@axe-core/playwright` | Cypress, Selenium, other browser test tools |
+| Code backup and checks on every PR | GitHub, private repository, GitHub Actions | A public repository |
+| Error alerts | Sentry | Other error trackers |
+| Uptime check | Cloudflare health checks | Paid monitoring services |
+| Test copy of the site | Cloudflare preview deployments | A second hosting account |
+| Web address | Bought and managed through Cloudflare | Other registrars |
+| Secrets (keys, tokens) | Cloudflare secrets and local `.dev.vars`, never committed | Keys in code, in this repository, or in chat |
+
+Cost rule: free plans first. The WorkOS sign-in page stays on WorkOS's free address for now. Moving to a paid plan anywhere needs the founder's yes.
+
+Code review: CodeRabbit reviews every PR on GitHub (14-day trial from 3 December 2026). Judge each of its comments on its merits; it does not decide what merges.
+
+## Planned, not built yet
+
+Do not add these before their milestone. When their milestone comes, use these and not an alternative.
+
+| Job | Use this | From |
+|---|---|---|
+| Payments | Stripe | M2 |
+| Email that is not sign-in (event notices, messages to attendees) | Resend | M2 |
+| Images and flyers | Cloudflare R2 | M2 |
+| AI assistant interface | `@modelcontextprotocol/sdk` | M2 |
+| Blocking bots on public forms such as RSVP | Cloudflare Turnstile | M2 |
+| Visitor counts | Cloudflare Web Analytics | M2 or later |
+| Scheduled jobs (reminders, clean-up) | Cloudflare Cron Triggers | M3 |
+
+## Hard limits
+
+1. No AI model runs inside Crea. Outside assistants connect through the MCP interface only.
+2. No new outside package unless the milestone plan names it with a reason. Pin the exact version and commit the lockfile.
+3. No second database, second sign-in system or second host, not even "temporarily".
+4. No service that stores Crea's user data other than Cloudflare, WorkOS, Stripe, Resend and Sentry. Do not send personal data to Sentry.
+5. Every record belongs to one organization. Every signed-in request checks the person's current membership in that organization. No vendor does this for us.
+6. Only a published event's latest approved version is ever public.
+7. The repository stays private.
+
+## Accounts
+
+The founder owns every account. Agents never create accounts, enter passwords or create keys. Cloudflare and WorkOS start on the founder's personal logins and move to business logins later.
+
+## Changing this file
+
+Only the founder changes what is allowed. An agent may edit this file for one reason: to record the framework choice from the first M1 PR, or a change the founder has approved in words.
