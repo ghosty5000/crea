@@ -24,6 +24,7 @@ This directory is the maintained source for what a person can see and do in Crea
 - Record the response before an action and the response after it. A page that shows a result proves the action only when the earlier response did not show it.
 - Report an unreachable path with the command and the unmet precondition. Do not report a path as verified through a different one.
 - `cleanup` stops what `launch` started and keeps `evidence/`.
+- `evidence/` is local proof and is not committed; `.gitignore` ignores it. The old server's evidence files stay in git until m1-16.
 
 ## Feature entry contract
 

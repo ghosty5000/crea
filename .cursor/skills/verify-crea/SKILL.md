@@ -48,6 +48,8 @@ Each feature file holds the recipe and the expected output. To prove the health 
 
 A pass is `ok: true` in `result.json`, together with the saved pages that the feature file names.
 
+These files are local proof and are not committed: `.gitignore` ignores `evidence/`, because the `release` in them changes with every commit and PRs built side by side would collide on them. The old server's files under `evidence/publish/` and `evidence/file/` stay in git until m1-16.
+
 ## Cleanup
 
 ```
