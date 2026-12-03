@@ -103,7 +103,10 @@ function features(): string {
 }
 
 async function cleanup(): Promise<LiveResult> {
-  if (!existsSync(runnerFile)) return { ok: true, stopped: null };
+  if (!existsSync(runnerFile)) {
+    rmSync(logFile, { force: true });
+    return { ok: true, stopped: null };
+  }
   const runner: Runner = JSON.parse(readFileSync(runnerFile, "utf8"));
   await stopRunner(runner);
   if (alive(runner.pid)) return { ok: false, error: `pid ${runner.pid} still runs, run kill -KILL -${runner.pid}` };

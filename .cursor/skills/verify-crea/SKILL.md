@@ -21,7 +21,7 @@ From the repository root, after `npm install`:
 node .cursor/skills/verify-crea/verify.ts launch
 ```
 
-It picks a free port and starts `react-router dev --host 127.0.0.1 --port <port> --strictPort` in its own process group, with `CREA_STATE_DIR` set to a new empty folder in the system temp folder. It returns once `GET /health` answers with any status, and fails after about 30 seconds without an answer. Whether the answer is healthy is for `doctor` to say. It prints `{"ok":true,"pid":<pid>,"url":"http://127.0.0.1:<port>"}`. The pid, the address, and the state folder go to `.cursor/skills/verify-crea/run/runner.json`, and the runner's output goes to `run/runner.log`. When `runner.json` already exists, it exits 1 and names `cleanup`.
+It picks a free port and starts `react-router dev --host 127.0.0.1 --port <port> --strictPort` in its own process group, with `CREA_STATE_DIR` set to a new empty folder in the system temp folder. It returns once `GET /health` answers with any status, and fails after about 30 seconds without an answer. Whether the answer is healthy is for `doctor` to say. It prints `{"ok":true,"pid":<pid>,"url":"http://127.0.0.1:<port>"}`. The pid, the address, and the state folder go to `.cursor/skills/verify-crea/run/runner.json`, and the runner's output goes to `run/runner.log`. After a failed launch the log stays, so you can read why, until `cleanup`. When `runner.json` already exists, it exits 1 and names `cleanup`.
 
 ## Doctor
 
@@ -54,7 +54,7 @@ A pass is `ok: true` in `result.json`, together with the saved pages that the fe
 node .cursor/skills/verify-crea/verify.ts cleanup
 ```
 
-Cleanup sends SIGTERM to the runner's process group, which also holds its `workerd` processes, waits for every process in the group to exit, and sends SIGKILL after 5 seconds. It deletes the state folder, `run/runner.json`, and `run/runner.log`. It prints `{"ok":true,"stopped":<pid>}`, or `"stopped":null` when nothing was launched. If the pid is still running, it prints `ok: false` with the kill command.
+Cleanup sends SIGTERM to the runner's process group, which also holds its `workerd` processes, waits for every process in the group to exit, and sends SIGKILL after 5 seconds. It deletes the state folder, `run/runner.json`, and `run/runner.log`, including the log a failed launch left. It prints `{"ok":true,"stopped":<pid>}`, or `"stopped":null` when nothing was launched. If the pid is still running, it prints `ok: false` with the kill command.
 
 ## Helpers
 
