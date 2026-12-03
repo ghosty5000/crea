@@ -54,15 +54,19 @@ function failure(err: unknown): LiveResult {
   return { ok: false, error: `${(err as Error).message}, run ${VERIFY} cleanup and then ${VERIFY} launch` };
 }
 
-// Once the feature file exists, every outcome is written to result.json, so it never shows an older pass.
+// result.json says the drive has not finished until it has, so a drive cut short by Ctrl-C or a
+// timeout never leaves an older pass there.
 async function drive(feature: string | undefined): Promise<LiveResult> {
   if (!feature) return { ok: false, error: `drive needs a feature, run ${VERIFY} features` };
   const featureFile = join(featuresDir, `${feature}.md`);
   if (!existsSync(featureFile)) return { ok: false, error: `there is no features/${feature}.md, run ${VERIFY} features` };
   const evidence = join(here, "evidence", feature);
+  const resultFile = join(evidence, "result.json");
   mkdirSync(evidence, { recursive: true });
+  const unfinished = { ok: false, error: `drive ${feature} did not finish, run ${VERIFY} doctor and then ${VERIFY} drive ${feature}` };
+  writeFileSync(resultFile, `${JSON.stringify(unfinished)}\n`);
   const result = await driveScripts(feature, readFileSync(featureFile, "utf8"), evidence).catch(failure);
-  writeFileSync(join(evidence, "result.json"), `${JSON.stringify(result)}\n`);
+  writeFileSync(resultFile, `${JSON.stringify(result)}\n`);
   return result;
 }
 
