@@ -81,13 +81,15 @@ test("a signal to the run stops a script that ignores it, then exits with the si
   const child = spawn(process.execPath, [run], { stdio: ["ignore", "ignore", "inherit"] });
   const exited = new Promise((resolve) => child.once("exit", resolve));
   let pid = 0;
-  while (pid === 0) {
+  t.after(() => {
+    child.kill("SIGKILL");
+    if (pid !== 0 && alive(pid)) process.kill(pid, "SIGKILL");
+  });
+  while (pid === 0 && child.exitCode === null && child.signalCode === null) {
     await new Promise((resolve) => setTimeout(resolve, 50));
     pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
   }
-  t.after(() => {
-    if (alive(pid)) process.kill(pid, "SIGKILL");
-  });
+  assert.notEqual(pid, 0, "the run exited before the script wrote its pid");
   child.kill("SIGINT");
   assert.equal(await exited, 130);
   for (let i = 0; i < 20 && alive(pid); i++) await new Promise((resolve) => setTimeout(resolve, 100));
