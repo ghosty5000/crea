@@ -56,7 +56,8 @@ export async function stopRunner(runner: Runner): Promise<void> {
 }
 
 // Starts Cloudflare's local runner (react-router dev) on a free port, with its own empty
-// state folder, and waits until /health answers.
+// state folder, and waits until /health answers with any status. Whether the answer is
+// healthy is for doctor and the live scripts to say.
 export async function startRunner(output: number | "ignore"): Promise<Runner> {
   const port = await freePort();
   const stateDir = mkdtempSync(join(tmpdir(), "crea-live-"));
@@ -80,8 +81,8 @@ export async function startRunner(output: number | "ignore"): Promise<Runner> {
   child.unref();
   for (let i = 0; i < 300 && !exited; i++) {
     try {
-      const res = await fetch(`${url}/health`);
-      if (res.status === 200) return runner;
+      await fetch(`${url}/health`);
+      return runner;
     } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }

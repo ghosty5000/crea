@@ -21,7 +21,7 @@ From the repository root, after `npm install`:
 node .cursor/skills/verify-crea/verify.ts launch
 ```
 
-It picks a free port and starts `react-router dev --host 127.0.0.1 --port <port> --strictPort` in its own process group, with `CREA_STATE_DIR` set to a new empty folder in the system temp folder. It returns once `GET /health` answers 200, and fails after about 30 seconds without one. It prints `{"ok":true,"pid":<pid>,"url":"http://127.0.0.1:<port>"}`. The pid, the address, and the state folder go to `.cursor/skills/verify-crea/run/runner.json`, and the runner's output goes to `run/runner.log`. When `runner.json` already exists, it exits 1 and names `cleanup`.
+It picks a free port and starts `react-router dev --host 127.0.0.1 --port <port> --strictPort` in its own process group, with `CREA_STATE_DIR` set to a new empty folder in the system temp folder. It returns once `GET /health` answers with any status, and fails after about 30 seconds without an answer. Whether the answer is healthy is for `doctor` to say. It prints `{"ok":true,"pid":<pid>,"url":"http://127.0.0.1:<port>"}`. The pid, the address, and the state folder go to `.cursor/skills/verify-crea/run/runner.json`, and the runner's output goes to `run/runner.log`. When `runner.json` already exists, it exits 1 and names `cleanup`.
 
 ## Doctor
 
