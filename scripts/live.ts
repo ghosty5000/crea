@@ -85,7 +85,7 @@ export async function startRunner(output: number | "ignore"): Promise<Runner> {
   throw new Error(`the local runner on port ${port} did not answer /health`);
 }
 
-function parseResult(name: string, out: string): LiveResult {
+function parseResult(out: string): LiveResult | undefined {
   try {
     const value: unknown = JSON.parse(out);
     if (typeof value === "object" && value !== null) {
@@ -94,27 +94,37 @@ function parseResult(name: string, out: string): LiveResult {
       if (fields.ok === false && typeof fields.error === "string") return { ...fields, ok: false, error: fields.error };
     }
   } catch {}
-  return {
-    ok: false,
-    error: `test/live/${name}.ts did not print one JSON object with ok and error, run node test/live/${name}.ts with CREA_URL set`,
-  };
+  return undefined;
 }
 
+// A script passes only when it prints ok: true and exits 0. When it prints
+// ok: false, its own error is kept, because it names a better next command than this one can.
 export function runScript(
   name: string,
   url: string,
   args: string[],
   env: Record<string, string> = {},
 ): Promise<LiveResult> {
+  const script = `test/live/${name}.ts`;
+  const rerun = `run node ${script} with CREA_URL set`;
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [join(repo, "test/live", `${name}.ts`), ...args], {
+    const child = spawn(process.execPath, [join(repo, script), ...args], {
       cwd: repo,
       env: { ...process.env, ...env, CREA_URL: url },
       stdio: ["ignore", "pipe", "inherit"],
     });
     let out = "";
     child.stdout.on("data", (chunk) => (out += chunk));
-    child.once("close", () => resolve(parseResult(name, out)));
+    child.once("close", (code, signal) => {
+      const printed = parseResult(out);
+      if (!printed) {
+        resolve({ ok: false, error: `${script} did not print one JSON object with ok and error, ${rerun}` });
+      } else if (printed.ok && code !== 0) {
+        resolve({ ...printed, ok: false, error: `${script} printed ok: true but exited with ${signal ?? `code ${code}`}, ${rerun}` });
+      } else {
+        resolve(printed);
+      }
+    });
   });
 }
 
