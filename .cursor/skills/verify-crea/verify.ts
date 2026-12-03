@@ -44,7 +44,6 @@ async function doctor(): Promise<LiveResult> {
   return { ok: false, error: `GET /health returned ${res.status} ${body}, read ${logFile}`, health: res.status };
 }
 
-// The scripts named in backticks on the feature file's "Live scripts:" line, else test/live/<feature>.ts.
 function liveScripts(feature: string, text: string): string[] {
   const line = text.split("\n").find((l) => l.startsWith("Live scripts:"));
   if (!line) return [feature];
@@ -88,7 +87,6 @@ async function driveScripts(feature: string, text: string, evidence: string): Pr
   return failed?.ok === false ? { ok: false, error: failed.error, feature, results } : { ok: true, feature, results };
 }
 
-// One line per feature file, subfolders included: its name and the first sentence of its opening paragraph.
 function features(): string {
   const files = readdirSync(featuresDir, { recursive: true, encoding: "utf8" });
   return files
