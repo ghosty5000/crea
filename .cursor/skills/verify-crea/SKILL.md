@@ -44,7 +44,7 @@ Each feature file holds the recipe and the expected output. To prove the health 
 
 ## Evidence
 
-`drive <feature>` sets `CREA_EVIDENCE_DIR` to `.cursor/skills/verify-crea/evidence/<feature>/`. Each live script saves the pages it fetched there, and `drive` writes its own output to `result.json` in the same folder. Each drive overwrites these files, and a failed drive does too. `cleanup` never deletes them.
+`drive <feature>` sets `CREA_EVIDENCE_DIR` to `.cursor/skills/verify-crea/evidence/<feature>/`. Each live script saves the pages it fetched there. Once `features/<feature>.md` exists, every drive writes its own output to `result.json` in the same folder, pass or fail, so `result.json` always belongs to the latest drive. A page file changes only when a script fetches that page again, so after a failed drive a page can be older than `result.json`. `cleanup` never deletes these files.
 
 A pass is `ok: true` in `result.json`, together with the saved pages that the feature file names.
 

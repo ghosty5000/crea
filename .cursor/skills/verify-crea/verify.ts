@@ -51,28 +51,35 @@ function liveScripts(feature: string, text: string): string[] {
   return [...line.matchAll(/`test\/live\/([\w-]+)\.ts`/g)].map((match) => match[1]);
 }
 
+function failure(err: unknown): LiveResult {
+  return { ok: false, error: `${(err as Error).message}, run ${VERIFY} cleanup and then ${VERIFY} launch` };
+}
+
+// Once the feature file exists, every outcome is written to result.json, so it never shows an older pass.
 async function drive(feature: string | undefined): Promise<LiveResult> {
   if (!feature) return { ok: false, error: `drive needs a feature, run ${VERIFY} features` };
   const featureFile = join(featuresDir, `${feature}.md`);
   if (!existsSync(featureFile)) return { ok: false, error: `there is no features/${feature}.md, run ${VERIFY} features` };
-  const scripts = liveScripts(feature, readFileSync(featureFile, "utf8"));
+  const evidence = join(here, "evidence", feature);
+  mkdirSync(evidence, { recursive: true });
+  const result = await driveScripts(feature, readFileSync(featureFile, "utf8"), evidence).catch(failure);
+  writeFileSync(join(evidence, "result.json"), `${JSON.stringify(result)}\n`);
+  return result;
+}
+
+async function driveScripts(feature: string, text: string, evidence: string): Promise<LiveResult> {
+  const scripts = liveScripts(feature, text);
   const missing = scripts.find((script) => !existsSync(join(repo, "test/live", `${script}.ts`)));
   if (scripts.length === 0 || missing !== undefined) {
     return { ok: false, error: `${feature} has no test/live/${missing ?? feature}.ts, so it has no drive command; run ${VERIFY} features` };
   }
   const runner = launched();
-  const evidence = join(here, "evidence", feature);
-  mkdirSync(evidence, { recursive: true });
   const results = [];
   for (const script of scripts) {
     results.push({ script, ...(await runScript(script, runner.url, [], { CREA_EVIDENCE_DIR: evidence })) });
   }
   const failed = results.find((result) => !result.ok);
-  const result: LiveResult = failed?.ok === false
-    ? { ok: false, error: failed.error, feature, results }
-    : { ok: true, feature, results };
-  writeFileSync(join(evidence, "result.json"), `${JSON.stringify(result)}\n`);
-  return result;
+  return failed?.ok === false ? { ok: false, error: failed.error, feature, results } : { ok: true, feature, results };
 }
 
 // One line per feature file, subfolders included: its name and the first sentence of its opening paragraph.
@@ -109,11 +116,7 @@ if (command === "features") {
   if (!run) {
     result = { ok: false, error: `use launch, doctor, drive <feature>, features or cleanup, run ${VERIFY} features` };
   } else {
-    try {
-      result = await run();
-    } catch (err) {
-      result = { ok: false, error: `${(err as Error).message}, run ${VERIFY} cleanup and then ${VERIFY} launch` };
-    }
+    result = await run().catch(failure);
   }
   console.log(JSON.stringify(result));
   if (!result.ok) process.exitCode = 1;
