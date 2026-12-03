@@ -25,7 +25,7 @@ Filing lets a signed-in member type a screening into a form and send it to the l
 Preconditions:
 
 - `node .cursor/skills/verify-crea/verify.mjs doctor` prints `proposal=200` and `publish=yes`.
-- The server was started by `launch` in this run, and nothing was filed in this process. A second `file-proposal` in the same process fails, because the public page is already visible before Publish.
+- The server was started by `launch` in this run, and nothing was filed or published in this process. After `drive-publish` the command fails, because it requires `GET /events/winter-screening` to return 404. A second `file-proposal` in the same process fails, because the public page is already visible before Publish.
 
 - **Sign in as the member.** `file-proposal` posts `film-club-member` and the member's password from `data/seed.json` to `/sign-in`. It keeps the `crea-session` cookie for the next three requests.
 - **Open the form.** The command requests `GET /proposals/new` with the member's cookie. The status is 200 and the body contains `<button type="submit">File</button>`.

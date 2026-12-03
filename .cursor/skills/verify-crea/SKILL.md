@@ -75,7 +75,7 @@ File a proposal as the member, then publish it as the lead:
 node .cursor/skills/verify-crea/verify.mjs file-proposal
 ```
 
-It files Spring screening through the form at `/proposals/new`. Run it once per launch. A second run in the same process fails, because Spring screening is already public.
+It files Spring screening through the form at `/proposals/new`. Run it once per launch, and before `drive-publish` or after a `cleanup` and `launch`. It requires `GET /events/winter-screening` to return 404, so it fails once Winter screening is published. A second run in the same process also fails, because Spring screening is already public.
 
 Try Publish as one member, to prove who may publish:
 

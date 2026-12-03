@@ -4,7 +4,8 @@
 [ "$CREA_NO_PAGE_CHANGE" = 1 ] && exit 0
 staged=$(git diff --cached --name-only)
 echo "$staged" | grep -q -e '^src/server\.js$' -e '^app/routes/' || exit 0
-echo "$staged" | grep -q '^\.cursor/skills/verify-crea/' && exit 0
+# evidence/ is rewritten by every drive, so it does not count as an update
+echo "$staged" | grep '^\.cursor/skills/verify-crea/' | grep -qv '/evidence/' && exit 0
 cat >&2 <<'MSG'
 This commit changes a page (src/server.js or app/routes/) but not the
 verification skill in .cursor/skills/verify-crea/.
