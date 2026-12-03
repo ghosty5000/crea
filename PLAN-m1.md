@@ -70,11 +70,11 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 
 | PR | Waits for | Files it may edit |
 | --- | --- | --- |
-| `m1-01a-scaffold` | trunk | `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, `workers/app.ts`, `app/root.tsx`, `app/routes.ts`, `app/routes/health.ts`, `scripts/live.ts`, `test/health.test.ts`, `test/live/health.ts`, `.gitignore`, `STACK.md` (the framework row only), `PLAN.md`, `.cursor/skills/verify-crea/SKILL.md`, `.cursor/skills/verify-crea/verify.ts`, `.cursor/skills/verify-crea/features/README.md`, `.cursor/skills/verify-crea/features/health.md`; moves the four old feature files to `.cursor/skills/verify-crea/features/old-server/` |
+| `m1-01a-scaffold` | trunk | `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, `tsconfig.cloudflare.json`, `tsconfig.node.json`, `workers/app.ts`, `app/root.tsx`, `app/routes.ts`, `app/routes/health.ts`, `scripts/live.ts`, `test/health.test.ts`, `test/runner.test.ts`, `test/live/health.ts`, `.gitignore`, `STACK.md` (the framework row only), `PLAN.md`, `.cursor/skills/verify-crea/SKILL.md`, `.cursor/skills/verify-crea/verify.ts`, `.cursor/skills/verify-crea/features/README.md`, `.cursor/skills/verify-crea/features/health.md`; moves the four old feature files to `.cursor/skills/verify-crea/features/old-server/` |
 | `m1-01b-deploy` | 01a | `.github/workflows/checks.yml`, `wrangler.jsonc`, `package.json`, `README.md` (a "how to run the checks" paragraph) |
 | `m1-02-sign-in-proof` | 01b | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `.dev.vars.example` |
 | `m1-03-batch-proof` | 01b | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
-| `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/design-checks.ts` |
+| `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/lib/design-checks.ts` |
 | `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/live/store.ts` |
 | `m1-06-rules` | 01a | `app/lib/rules.ts`, `test/rules.test.ts` |
 | `m1-07-store-writes` | 05, 06 | `app/lib/store.ts`, `test/store-writes.test.ts`, `test/live/store-writes.ts` |
@@ -96,7 +96,7 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 | `m1-23-restore-drill` | 07 | `docs/runbook.md`, `scripts/ops/export.ts`, `scripts/ops/restore-check.ts`, `test/live/restore.ts` |
 | `m1-24-go-live` | 09, 19, 22, 23 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
 
-File names follow Cloudflare's React Router scaffold. If the scaffold names a file differently, `m1-01a-scaffold` records the real name here before anything else builds on it. It found none that differ. The scaffold's three tsconfig files are merged into `tsconfig.json`, and `worker-configuration.d.ts` is made by `wrangler types` inside `npm run typecheck` and is not committed.
+File names follow Cloudflare's React Router scaffold. If the scaffold names a file differently, `m1-01a-scaffold` records the real name here before anything else builds on it. It found none that differ. The scaffold's three tsconfig files are kept: `tsconfig.json` points at `tsconfig.cloudflare.json`, which checks `app/` and `workers/` without Node's types, and at `tsconfig.node.json`, which checks the scripts, tests and configs with them, together with the Worker code the tests import. `worker-configuration.d.ts` is made by `wrangler types` inside `npm run typecheck` and is not committed.
 
 ### What can run side by side
 
@@ -172,7 +172,7 @@ A PR is verified when its unit and live boxes are checked, and its perf box wher
 - **Unit.** `npm test` runs `node --test` on `test/*.test.ts`. Node 22.23 on this machine runs TypeScript files directly. Rules tests import pure functions. Store tests get a real local D1 through wrangler's `getPlatformProxy`; `m1-03-batch-proof` proves that works, and if it does not, that PR switches store tests to Cloudflare's test pool and adds the package row.
 - **Live.** `npm run live` runs every script in `test/live/` through `scripts/live.ts`. Each script gets its own free port and its own empty local database folder, started on Cloudflare's local runner. Two `npm run live` runs at the same time must both pass. Scripts that change data never run against the deployed site. The deployed site gets `scripts/smoke.ts`, which only reads.
 - **Signed-in live scripts** build their own sealed session cookie from the local-only cookie password. There is no test sign-in route in the product. Only `test/live/sign-in.ts` talks to WorkOS, against the free staging environment, and it is skipped with a printed notice when `.dev.vars` has no staging keys.
-- **Design checks.** `test/live/design-checks.ts`, added in `m1-04-crea-blue-shell`, is one function that takes a page address. Every PR that adds or changes a page calls it from that page's own live script. It opens the page in a real browser at 375 px and 1280 px and passes when all of these hold:
+- **Design checks.** `test/live/lib/design-checks.ts`, added in `m1-04-crea-blue-shell`, is one function that takes a page address. Every PR that adds or changes a page calls it from that page's own live script. It opens the page in a real browser at 375 px and 1280 px and passes when all of these hold:
   - no horizontal scroll at either width;
   - every button, link-button and input is at least 44 px tall;
   - every input has a visible label;
@@ -206,7 +206,7 @@ Files
 - [x] Only the files in the dependency table. `src/` and the old tests are not touched and still pass.
 
 Change
-- [x] Scaffold React Router on Cloudflare in strict TypeScript. Add `GET /health` returning `{"ok":true,"release":"<commit>"}`. Add `scripts/live.ts`, which gives each live script a free port. Add `npm run dev` and `npm run live`. Record React Router in the framework row of `STACK.md`, which is the one edit that file allows an agent. Edit `PLAN.md` line 81 to point at "Outside packages" here (R12). `.gitignore` lists `.dev.vars`, `.wrangler/` and `.cursor/skills/verify-crea/run/`. Start the new verification skill: `verify.ts` with its five commands, a rewritten `SKILL.md` whose old-server instructions move under one heading "Old server (deleted in m1-16)", a `features/README.md` holding the conventions, and `features/health.md`. The four old feature files move to `features/old-server/` unchanged.
+- [x] Scaffold React Router on Cloudflare in strict TypeScript. Add `GET /health` returning `{"ok":true,"release":"<commit>"}`. Add `scripts/live.ts`, which gives each live script a free port. Add `npm run dev` and `npm run live`. Record React Router in the framework row of `STACK.md`, which is the one edit that file allows an agent. Edit `PLAN.md` line 81 to point at "Outside packages" here (R12). `.gitignore` lists `.dev.vars`, `.wrangler/`, `.cursor/skills/verify-crea/run/` and `.cursor/skills/verify-crea/evidence/`. Start the new verification skill: `verify.ts` with its five commands, a rewritten `SKILL.md` whose old-server instructions move under one heading "Old server (deleted in m1-16)", a `features/README.md` holding the conventions, and `features/health.md`. The four old feature files move to `features/old-server/` unchanged.
 
 Result
 - [x] `npm run dev` on this laptop serves a page at a local address, and `/health` shows `ok`.
@@ -214,7 +214,7 @@ Result
 Verification
 
 Unit
-- [x] `npm test` exits 0, including the 64 existing tests.
+- [x] `npm test` exits 0, including the 66 tests the base commit runs.
 - [x] A test calls the health loader and reads `ok: true`.
 - [x] `STACK.md`'s framework row names React Router and no other line of that file changed.
 
@@ -223,10 +223,10 @@ Live
 - [x] Two `npm run live` runs started together both pass (finding 9, H4).
 - [x] Skill: `verify.ts launch`, `doctor`, `drive health`, `cleanup` run in that order from an empty checkout state. Afterwards no process it started is running and `evidence/health/` still holds the result.
 - [x] The old skill still works: `node .cursor/skills/verify-crea/verify.mjs launch` and `drive-publish` pass against the old server.
-- [x] `git check-ignore .dev.vars` prints the file name.
+- [x] `git check-ignore -v .dev.vars` names `.gitignore` as the rule that ignores it.
 
 Perf
-- [x] Metric: median ms of 10 `GET /health` on the local runner. Probe: `npm run live -- health --bench`. Baseline: connection refused on trunk. Fail number: median above 50.
+- [x] Metric: median ms of 10 `GET /health` on the local runner. Probe: `npm run live -- health --bench`. Baseline: none on trunk, which has no `live` script (`npm run live` prints `Missing script: "live"`) and serves nothing to measure. Fail number: median above 50.
 
 ### m1-01b-deploy
 
@@ -320,7 +320,7 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] Add `DESIGN.md` and the token stylesheet, copied from the capstone's `app/globals.css` light theme. Where the capstone's `DESIGN.md` and its code disagree, the code wins. Page `#FFFFFF`, quiet surface `#F4F4F4` (R16). Host Grotesk and Inter served from `public/fonts/` (R17). Weights 400 and 500 only. `Shell` renders the top bar: organization name, Events, New event as the one primary button, member name, Sign out. Selection, focus ring and caret use `#1665FE`. Add `test/live/design-checks.ts`, the shared design check described under "Checks that every PR runs", with `@playwright/test` and `@axe-core/playwright` at exact versions.
+- [ ] Add `DESIGN.md` and the token stylesheet, copied from the capstone's `app/globals.css` light theme. Where the capstone's `DESIGN.md` and its code disagree, the code wins. Page `#FFFFFF`, quiet surface `#F4F4F4` (R16). Host Grotesk and Inter served from `public/fonts/` (R17). Weights 400 and 500 only. `Shell` renders the top bar: organization name, Events, New event as the one primary button, member name, Sign out. Selection, focus ring and caret use `#1665FE`. Add `test/live/lib/design-checks.ts`, the shared design check described under "Checks that every PR runs", with `@playwright/test` and `@axe-core/playwright` at exact versions.
 
 Result
 - [ ] The root page shows the Crea Blue top bar and a heading in Host Grotesk, with no request to any other company's server.
