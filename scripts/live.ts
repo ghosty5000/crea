@@ -17,6 +17,10 @@ export type LiveResult =
 // A local runner started here: the pid that leads its process group, its address, and its state folder.
 export type Runner = { pid: number; url: string; stateDir: string };
 
+// The slowest planned script, m1-19's design-all.ts, opens every page in a real browser at two
+// widths and scans each; five minutes leaves room for that on a slow machine and still ends a hang.
+const SCRIPT_LIMIT_MINUTES = 5;
+
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
@@ -97,7 +101,7 @@ function parseResult(out: string): LiveResult | undefined {
   return undefined;
 }
 
-// A script passes only when it prints ok: true and exits 0. When it prints
+// A script passes only when it prints ok: true and exits 0 within the limit. When it prints
 // ok: false, its own error is kept, because it names a better next command than this one can.
 export function runScript(
   name: string,
@@ -114,10 +118,18 @@ export function runScript(
       stdio: ["ignore", "pipe", "inherit"],
     });
     let out = "";
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, SCRIPT_LIMIT_MINUTES * 60_000);
     child.stdout.on("data", (chunk) => (out += chunk));
     child.once("close", (code, signal) => {
+      clearTimeout(timer);
       const printed = parseResult(out);
-      if (!printed) {
+      if (timedOut) {
+        resolve({ ok: false, error: `${script} did not finish within ${SCRIPT_LIMIT_MINUTES} minutes, ${rerun}` });
+      } else if (!printed) {
         resolve({ ok: false, error: `${script} did not print one JSON object with ok and error, ${rerun}` });
       } else if (printed.ok && code !== 0) {
         resolve({ ...printed, ok: false, error: `${script} printed ok: true but exited with ${signal ?? `code ${code}`}, ${rerun}` });
