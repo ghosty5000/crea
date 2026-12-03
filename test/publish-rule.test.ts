@@ -30,8 +30,10 @@ const START = "2026-12-24T19:00";
 const ACTORS: Actor[] = ["a visitor", "a forged cookie", "the member", "the lead"];
 const STRANGERS: Actor[] = ["a visitor", "a forged cookie"];
 
+// Every call gets its own deep copy of the state. A handler that edited its input in place would otherwise
+// change the "before" state too, hiding the edit from the checks and leaking it into sibling paths.
 function call(state: State, method: string, path: string, cookie?: string, body?: string): Result {
-  return handle(method, path, state, { cookie, body }) as Result;
+  return handle(method, path, structuredClone(state), { cookie, body }) as Result;
 }
 
 function signIn(state: State, id: string): string {

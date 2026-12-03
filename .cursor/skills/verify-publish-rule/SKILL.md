@@ -22,6 +22,8 @@ The check also covers two smaller promises along the way: a visitor or a forged 
 2. That page is byte for byte the page a member saw for that proposal at the moment it was approved.
 3. A visitor or forged cookie changed nothing, and no `GET` changed anything.
 
+Each call gets its own deep copy of the state (`structuredClone` in `call`), so a handler that edits its input in place cannot hide the edit from these checks or leak it into other paths. Keep that copy if you change `call`.
+
 Actors: a visitor (no cookie), a forged cookie (`crea-session=forged`), `film-club-member`, `film-club-lead`.
 Requests, sent by each actor: file `Movie Night` at Room A; file `movie night!` at Room B (same id, `movie-night`); file `Winter Screening` at Room C (same id as the seed's `winter-screening`); press Publish, open the proposal, and open the public page for `winter-screening`, `movie-night` and `no-such-event`; open `/proposals/new`.
 Policies: the seed's own (`whoMustApprove: "lead"`), and the same seed with `whoMustApprove: null`.
@@ -86,6 +88,7 @@ At `76aff4e`, each of these scratch changes to the real code made the check fail
 | Filing an existing id rewrites that proposal and keeps its status | lead publishes, member re-files the same title -> public page changed |
 | `publicPath` ignores `pending_approval` | the seed's pending event is public from the start |
 | `file` always returns `published` | the member files Movie Night -> public without approval |
+| `handle` edits the seed proposal in place when a forged cookie opens the filing form | a forged cookie changed Crea's records (caught only after `call` began copying the state) |
 
 Repeat one of these after a large change to the check, to see that it can still fail.
 
