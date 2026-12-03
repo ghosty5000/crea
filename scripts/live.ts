@@ -165,7 +165,10 @@ export function runScript(
       if (timedOut) {
         resolve({ ok: false, error: `${script} did not finish within ${SCRIPT_LIMIT_MINUTES} minutes, ${rerun}` });
       } else if (!printed) {
-        resolve({ ok: false, error: `${script} did not print one JSON object with ok and error, ${rerun}` });
+        resolve({
+          ok: false,
+          error: `${script} did not print one JSON object with ok and error, ${rerun}; if it is a helper that live scripts import, move it to test/live/lib/`,
+        });
       } else if (printed.ok && code !== 0) {
         resolve({ ...printed, ok: false, error: `${script} printed ok: true but exited with ${signal ?? `code ${code}`}, ${rerun}` });
       } else {
