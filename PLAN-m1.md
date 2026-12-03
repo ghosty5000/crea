@@ -96,7 +96,7 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 | `m1-23-restore-drill` | 07 | `docs/runbook.md`, `scripts/ops/export.ts`, `scripts/ops/restore-check.ts`, `test/live/restore.ts` |
 | `m1-24-go-live` | 09, 19, 22, 23 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
 
-File names follow Cloudflare's React Router scaffold. If the scaffold names a file differently, `m1-01a-scaffold` records the real name here before anything else builds on it. It found none that differ. The scaffold's three tsconfig files are kept: `tsconfig.json` points at `tsconfig.cloudflare.json`, which checks `app/` and `workers/` without Node's types, and at `tsconfig.node.json`, which checks the scripts, tests and configs with them, together with the Worker code the tests import. `worker-configuration.d.ts` is made by `wrangler types` inside `npm run typecheck` and is not committed.
+File names follow Cloudflare's React Router scaffold. If the scaffold names a file differently, `m1-01a-scaffold` records the real name here before anything else builds on it. It found none that differ. The scaffold's three tsconfig files are kept: `tsconfig.json` points at `tsconfig.cloudflare.json`, which checks `app/` and `workers/` without Node's types, and at `tsconfig.node.json`, which checks the scripts, the tests (except `test/publish-rule.test.ts` until m1-16), the configs and `verify.ts` with them, and all of `app/` and `workers/` again, because tests import that code. `worker-configuration.d.ts` is made by `wrangler types` inside `npm run typecheck` and is not committed.
 
 ### What can run side by side
 
@@ -214,7 +214,7 @@ Result
 Verification
 
 Unit
-- [x] `npm test` exits 0, including the 66 tests the base commit runs.
+- [x] `npm test` exits 0, including the 68 tests the base commit runs.
 - [x] A test calls the health loader and reads `ok: true`.
 - [x] `STACK.md`'s framework row names React Router and no other line of that file changed.
 
@@ -705,6 +705,7 @@ Depends on
 
 Files
 - [ ] Delete `src/`, `data/` and the nine old `test/*.js` files. In the skill, delete only the old server's parts: `verify.mjs`, `features/old-server/`, `evidence/publish/`, `evidence/file/` and the "Old server" section of `SKILL.md`. The new skill files are not touched. Edit `package.json`, `README.md`, `PLAN.md` and `PLAN-login.md`.
+- [ ] `test/publish-rule.test.ts` tests the old server in `src/`, so `tsconfig.node.json` leaves it out of the type check. When this PR deals with that test, it removes that exclusion from `tsconfig.node.json`.
 
 Change
 - [ ] Remove the Node server, the seed and their tests. Remove the `start` and `publish` scripts. Rewrite `README.md` to the settled framing: a team hosting platform, hosts first, with no line saying a university is the first buyer. Mark `PLAN.md` and `PLAN-login.md` as finished history and note that `test/live-sign-in.js` and `test/live-file.js` were delivered as `test/live/sign-in.ts` and `test/live/propose.ts`.
