@@ -1,0 +1,19 @@
+#!/bin/sh
+# Stops a commit that changes a page without touching the verification skill.
+# Turn it on once per clone: git config core.hooksPath .githooks
+[ "$CREA_NO_PAGE_CHANGE" = 1 ] && exit 0
+staged=$(git diff --cached --name-only)
+echo "$staged" | grep -q -e '^src/server\.js$' -e '^app/routes/' || exit 0
+echo "$staged" | grep -q '^\.cursor/skills/verify-crea/' && exit 0
+cat >&2 <<'MSG'
+This commit changes a page (src/server.js or app/routes/) but not the
+verification skill in .cursor/skills/verify-crea/.
+
+If a person would see or do something different, update the skill's helper
+and feature file in this commit. For a full catch-up, the founder can type
+/pstack:maintain-verification-skill.
+
+If nothing a person sees or does changed, commit again with
+CREA_NO_PAGE_CHANGE=1 in front of the git command.
+MSG
+exit 1
