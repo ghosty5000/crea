@@ -1,0 +1,148 @@
+// npm run live [-- <name>... [--bench]]
+// Runs each test/live/<name>.ts against its own local runner on its own free port.
+import { spawn } from "node:child_process";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { createServer } from "node:net";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// What a live script prints: one JSON object. When ok is false, error names the next command to run.
+export type LiveResult =
+  | { ok: true; [fact: string]: unknown }
+  | { ok: false; error: string; [fact: string]: unknown };
+
+// A local runner started here: the pid that leads its process group, its address, and its state folder.
+export type Runner = { pid: number; url: string; stateDir: string };
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => {
+        if (address === null || typeof address === "string") reject(new Error("no port"));
+        else resolve(address.port);
+      });
+    });
+  });
+}
+
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Stops the runner and the workerd processes it started (they share its process group),
+// then deletes its state folder.
+export async function stopRunner(runner: Runner): Promise<void> {
+  try {
+    process.kill(-runner.pid, "SIGTERM");
+    for (let i = 0; i < 50 && alive(runner.pid); i++) await new Promise((r) => setTimeout(r, 100));
+    if (alive(runner.pid)) process.kill(-runner.pid, "SIGKILL");
+  } catch {}
+  rmSync(runner.stateDir, { recursive: true, force: true });
+}
+
+// Starts Cloudflare's local runner (react-router dev) on a free port, with its own empty
+// state folder, and waits until /health answers.
+export async function startRunner(output: number | "ignore"): Promise<Runner> {
+  const port = await freePort();
+  const stateDir = mkdtempSync(join(tmpdir(), "crea-live-"));
+  const url = `http://127.0.0.1:${port}`;
+  const child = spawn(
+    join(repo, "node_modules/.bin/react-router"),
+    ["dev", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+    {
+      cwd: repo,
+      detached: true,
+      stdio: ["ignore", output, output],
+      env: { ...process.env, CREA_STATE_DIR: stateDir },
+    },
+  );
+  if (child.pid === undefined) throw new Error("the local runner did not start");
+  const runner: Runner = { pid: child.pid, url, stateDir };
+  let exited = false;
+  child.once("exit", () => {
+    exited = true;
+  });
+  child.unref();
+  for (let i = 0; i < 300 && !exited; i++) {
+    try {
+      const res = await fetch(`${url}/health`);
+      if (res.status === 200) return runner;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await stopRunner(runner);
+  throw new Error(`the local runner on port ${port} did not answer /health`);
+}
+
+function parseResult(name: string, out: string): LiveResult {
+  try {
+    const value: unknown = JSON.parse(out);
+    if (typeof value === "object" && value !== null) {
+      const fields = value as Record<string, unknown>;
+      if (fields.ok === true) return { ...fields, ok: true };
+      if (fields.ok === false && typeof fields.error === "string") return { ...fields, ok: false, error: fields.error };
+    }
+  } catch {}
+  return {
+    ok: false,
+    error: `test/live/${name}.ts did not print one JSON object with ok and error, run node test/live/${name}.ts with CREA_URL set`,
+  };
+}
+
+export function runScript(
+  name: string,
+  url: string,
+  args: string[],
+  env: Record<string, string> = {},
+): Promise<LiveResult> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [join(repo, "test/live", `${name}.ts`), ...args], {
+      cwd: repo,
+      env: { ...process.env, ...env, CREA_URL: url },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    let out = "";
+    child.stdout.on("data", (chunk) => (out += chunk));
+    child.once("close", () => resolve(parseResult(name, out)));
+  });
+}
+
+async function main(): Promise<void> {
+  const argv = process.argv.slice(2);
+  const flags = argv.filter((a) => a.startsWith("--"));
+  let names = argv.filter((a) => !a.startsWith("--"));
+  if (names.length === 0) {
+    names = readdirSync(join(repo, "test/live"))
+      .filter((f) => f.endsWith(".ts"))
+      .map((f) => f.slice(0, -3));
+  }
+  let failed = false;
+  for (const name of names) {
+    let result: LiveResult;
+    let runner: Runner | undefined;
+    try {
+      runner = await startRunner("ignore");
+      result = await runScript(name, runner.url, flags);
+    } catch (err) {
+      result = { ok: false, error: `${(err as Error).message}, run npm run dev to see the runner's error` };
+    } finally {
+      if (runner) await stopRunner(runner);
+    }
+    if (!result.ok) failed = true;
+    console.log(JSON.stringify({ script: name, ...result }));
+  }
+  if (failed) process.exitCode = 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

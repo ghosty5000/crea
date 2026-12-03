@@ -1,41 +1,33 @@
 # Crea verification map
 
-This directory is the maintained source for the user-facing behavior of Crea. Read this index, then use the feature file as the recipe.
+This directory is the maintained source for what a person can see and do in Crea. Each feature has one file, and that file is the recipe for proving it with `verify.ts`. For the index, run `node .cursor/skills/verify-crea/verify.ts features`. It reads the feature files themselves, so a PR that adds a feature adds its file and edits no shared list.
 
 ## Baseline preconditions
 
-- Start the server with `node .cursor/skills/verify-crea/verify.mjs launch` from the repository root.
-- The server loads `data/seed.json` into memory. The seed is one pending proposal, Winter screening, for Film Club. Film Club has two members, `film-club-member` and `film-club-lead`.
-- Run `node .cursor/skills/verify-crea/verify.mjs doctor`. Doctor signs in as the lead with the password from `data/seed.json` and sends that cookie with the proposal request. Require pid running, proposal status 200, and a Publish button.
-- Do not drive a process that this launch did not start. Port 4317 cannot be shared.
+- Run every command from the repository root, after `npm install`.
+- `node .cursor/skills/verify-crea/verify.ts launch` starts Cloudflare's local runner on a free port with an empty state folder. Drive only the runner this launch started.
+- `node .cursor/skills/verify-crea/verify.ts doctor` prints `ok: true` before the first drive and after any failed drive.
 
 ## Driving conventions
 
-- Start from the pending seed unless the feature file says otherwise.
-- Treat each `verify.mjs` command as literal.
-- The proposal control is the button named Publish. Its form posts to `/proposals/<id>/approve`. The seeded id is `winter-screening`.
-- The guest page of a proposal is `GET /events/<id>`.
-- Cleanup stops the server this run started. Do not remove files under `evidence/`.
+- `drive <feature>` runs the feature's live scripts against the launched runner. By default that is `test/live/<feature>.ts`. A feature that needs other scripts names them on one line that starts with `Live scripts:`, each in backticks, for example ``Live scripts: `test/live/gate.ts`, `test/live/session.ts` ``. A feature with no live script has no drive command.
+- The skill never copies a live script's logic. To change what a feature proves, change its live script.
+- A live script reads the runner's address from `CREA_URL`. When `CREA_EVIDENCE_DIR` is set, it saves each page it fetches there. Scripts that share a feature use different file names.
+- Live scripts that change data run only against a local runner, never against the deployed site.
+- Treat every command as literal.
 
 ## Proof and skip reporting
 
-- Record the response before the action and the response after it.
-- A 200 public page is not proof of Publish unless the earlier public response was 404.
-- Report an unreachable path with the command and the unmet precondition.
-- Do not call a guest page verified when it was only read after a different process had already published.
+- Every command except `features` prints one JSON object. On a failure, `ok` is false, `error` names the next command to run, and the exit code is 1.
+- Record the response before an action and the response after it. A page that shows a result proves the action only when the earlier response did not show it.
+- Report an unreachable path with the command and the unmet precondition. Do not report a path as verified through a different one.
+- `cleanup` stops what `launch` started and keeps `evidence/`.
 
 ## Feature entry contract
 
-Each feature file has one H1, one opening paragraph, and these four H2 sections in order.
+Each feature file has one H1 and one opening paragraph, whose first sentence `features` prints. Then come these four H2 sections, in this order.
 
-1. `Sub-features`
-2. `How to get to it (user POV)`
-3. `Driving it with verify-crea`
-4. `Gotchas`
-
-## Features
-
-- [Sign in](./sign-in.md) covers the sign-in page, a correct lead sign-in, and a wrong password.
-- [Publish a proposal](./publish.md) covers the proposal page, the Publish button, and the public page that appears after it.
-- [Read the public page](./public-page.md) covers the guest link before and after Publish.
-- [File a proposal](./file.md) covers the form at `/proposals/new`, filing Spring screening, a second POST of the same title, a refused form, and the guest link after the lead publishes the filed proposal.
+1. `Sub-features` lists short ids, one line per behavior.
+2. `How to get to it (user POV)` lists every way a person reaches the feature.
+3. `Driving it with verify-crea` starts with `Preconditions:`, then pairs each step with its exact command and the result that proves it.
+4. `Gotchas` lists traps that waste or invalidate a run.
