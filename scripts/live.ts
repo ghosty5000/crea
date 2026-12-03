@@ -115,9 +115,10 @@ export async function startRunner(output: number | "ignore"): Promise<Runner> {
     exited = true;
   });
   child.unref();
-  for (let i = 0; i < 300 && !exited; i++) {
+  const deadline = AbortSignal.timeout(30_000);
+  while (!exited && !deadline.aborted) {
     try {
-      await fetch(`${url}/health`);
+      await fetch(`${url}/health`, { signal: deadline });
       return runner;
     } catch {}
     await new Promise((r) => setTimeout(r, 100));
