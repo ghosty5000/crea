@@ -1,5 +1,6 @@
 // npm run live [-- <name>... [--bench]]
 // Runs each test/live/<name>.ts against its own local runner on its own free port.
+// Helpers that live scripts import go in test/live/lib/, which this listing does not enter.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { constants, tmpdir } from "node:os";

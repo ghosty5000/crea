@@ -14,6 +14,7 @@ This directory is the maintained source for what a person can see and do in Crea
 - The skill never copies a live script's logic. To change what a feature proves, change its live script.
 - A live script reads the runner's address from `CREA_URL`. When `CREA_EVIDENCE_DIR` is set, it saves each page it fetches there. Scripts that share a feature use different file names.
 - A live script passes only when it prints `ok: true` and exits 0 within 5 minutes.
+- Code that live scripts share, such as `test/live/lib/design-checks.ts`, goes in `test/live/lib/`. `npm run live` runs every `.ts` file directly in `test/live/` as a script and does not look inside `lib/`.
 - Live scripts that change data run only against a local runner, never against the deployed site.
 - Treat every command as literal.
 
