@@ -15,7 +15,7 @@ const TOKENS = [
 const PRIMARY = "#1665fe";
 
 const FOCUSABLE =
-  "a[href], button:not(:disabled), input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])";
+  "a[href], button:not(:disabled), input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1']):not(:disabled)";
 
 // A signed-in page's live script passes the session cookie it built, as [{ name, value, url: CREA_URL }]. A page that
 // sends the browser to another address, such as sign-in, fails, because the page asked for was never checked.
@@ -94,13 +94,15 @@ function pageChecks({ tokens, primary, focusable }: { tokens: string[]; primary:
     "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea",
   );
   // A label a person can see: laid out, larger than the 1 px box that screen-reader-only CSS leaves, inside the page
-  // rather than moved off it, and not empty.
+  // rather than moved off it, not fully transparent itself or through a parent, and not empty.
   const seen = (el: HTMLElement) => {
     const box = el.getBoundingClientRect();
     const left = box.left + scrollX;
     const top = box.top + scrollY;
     const onPage = left + box.width > 0 && top + box.height > 0 && left < root.scrollWidth && top < root.scrollHeight;
-    return rendered(el) && box.width > 1 && box.height > 1 && onPage && el.innerText.trim() !== "";
+    let clear = false;
+    for (let up: Element | null = el; up; up = up.parentElement) if (getComputedStyle(up).opacity === "0") clear = true;
+    return rendered(el) && box.width > 1 && box.height > 1 && onPage && !clear && el.innerText.trim() !== "";
   };
   for (const field of fields) {
     if (!rendered(field)) continue;
@@ -111,7 +113,13 @@ function pageChecks({ tokens, primary, focusable }: { tokens: string[]; primary:
   for (const el of [root, ...document.querySelectorAll("body, body *")]) {
     if (el !== root && !rendered(el)) continue;
     const style = getComputedStyle(el);
-    const used = [style.color, style.backgroundColor, style.caretColor, ...(style.boxShadow.match(/rgba?\([^)]*\)/g) ?? [])];
+    const used = [
+      style.color,
+      style.backgroundColor,
+      style.caretColor,
+      ...(style.boxShadow.match(/rgba?\([^)]*\)/g) ?? []),
+      ...(style.backgroundImage.match(/rgba?\([^)]*\)/g) ?? []),
+    ];
     for (const side of ["top", "right", "bottom", "left"]) {
       if (parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0) used.push(style.getPropertyValue(`border-${side}-color`));
     }

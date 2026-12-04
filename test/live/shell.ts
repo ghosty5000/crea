@@ -44,8 +44,14 @@ const COPIES: { id: string; main: string; reports: RegExp[]; mainAction?: true; 
       '<input name="unlabelled" class="h-11">' +
       '<label for="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">Hidden</label>' +
       '<input id="sr" name="reader-only" class="h-11">' +
-      '<label for="off" style="position:absolute;left:-9999px">Moved away</label><input id="off" name="off-screen" class="h-11">',
-    reports: [/name=unlabelled has no visible label/, /name=reader-only has no visible label/, /name=off-screen has no visible label/],
+      '<label for="off" style="position:absolute;left:-9999px">Moved away</label><input id="off" name="off-screen" class="h-11">' +
+      '<label for="clear" style="opacity:0">Clear</label><input id="clear" name="transparent" class="h-11">',
+    reports: [
+      /name=unlabelled has no visible label/,
+      /name=reader-only has no visible label/,
+      /name=off-screen has no visible label/,
+      /name=transparent has no visible label/,
+    ],
   },
   {
     id: "focus",
@@ -64,8 +70,14 @@ const COPIES: { id: string; main: string; reports: RegExp[]; mainAction?: true; 
   },
   {
     id: "colour-and-weight",
-    main: '<p style="color:#333333">Grey words</p><p style="font-weight:600">Heavy words</p>',
-    reports: [/rgb\(51, 51, 51\) on <p> "Grey words" is not a Crea Blue token/, /<p> "Heavy words" is set at weight 600, above 500/],
+    main:
+      '<p style="color:#333333">Grey words</p><p style="font-weight:600">Heavy words</p>' +
+      '<p style="background:linear-gradient(#333333, #333333)">Grey band</p>',
+    reports: [
+      /rgb\(51, 51, 51\) on <p> "Grey words" is not a Crea Blue token/,
+      /<p> "Heavy words" is set at weight 600, above 500/,
+      /rgb\(51, 51, 51\) on <p> "Grey band" is not a Crea Blue token/,
+    ],
   },
   { id: "primary", main: `<button type="button" class="${PRIMARY}">Propose</button>`, reports: [/2 primary buttons/] },
   // A form needs its own primary in <main>, whether the top bar's New event is a primary or not.
@@ -84,6 +96,8 @@ const COPIES: { id: string; main: string; reports: RegExp[]; mainAction?: true; 
       '<p>Read <a href="/health" style="text-decoration:underline">the health page</a>.</p>' +
       '<label for="when">When</label><input id="when" name="when" type="datetime-local" class="h-11">' +
       `<button type="button" class="${PLAIN}">Clear</button>` +
+      `<button type="button" class="${PLAIN}" disabled tabindex="0">Not yet</button>` +
+      '<p style="background:linear-gradient(var(--color-quiet), var(--color-quiet))">Quiet band</p>' +
       '<label for="day">Day</label><input id="day" name="day" type="date" class="h-11">' +
       '<label for="time">Time</label><input id="time" name="time" type="time" class="h-11">' +
       `<fieldset><legend>Who approves</legend>${["A lead", "Nobody", "An operator"]
