@@ -7,11 +7,11 @@ const HSTS = "max-age=31536000";
 const DEV = true;
 const DEPLOYED = false;
 
-function app() {
+function app(answer = () => new Response("served", { status: 200, headers: { "Content-Type": "text/plain" } })) {
   const seen: string[] = [];
   const serve = async (request: Request) => {
     seen.push(request.url);
-    return new Response("served", { status: 200, headers: { "Content-Type": "text/plain" } });
+    return answer();
   };
   return { seen, serve };
 }
@@ -48,6 +48,21 @@ test("https is served, with Strict-Transport-Security for this host only", async
   assert.equal(res.headers.get("Content-Type"), "text/plain");
   assert.equal(res.headers.get("Strict-Transport-Security"), HSTS);
   assert.deepEqual(seen, ["https://crea.amuir8274.workers.dev/health?x=1"]);
+});
+
+test("over https the app's redirect and not-found keep their status, Location and body, with Strict-Transport-Security added", async () => {
+  const answers = [
+    { status: 302, location: "https://auth.example.com/authorize?state=abc", body: "moved" },
+    { status: 404, location: null, body: "not found" },
+  ];
+  for (const { status, location, body } of answers) {
+    const { serve } = app(() => new Response(body, { status, headers: location ? { Location: location } : {} }));
+    const res = await httpsOnly(new Request("https://crea.amuir8274.workers.dev/sign-in"), serve, DEPLOYED);
+    assert.equal(res.status, status);
+    assert.equal(res.headers.get("Location"), location);
+    assert.equal(await res.text(), body);
+    assert.equal(res.headers.get("Strict-Transport-Security"), HSTS);
+  }
 });
 
 test("in a development build the local runner's addresses are served over http, with no redirect and no Strict-Transport-Security", async () => {
