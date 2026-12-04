@@ -4,7 +4,9 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
 
 // The commit this build was made from, served by /health. Read once when Vite starts.
-const release = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+// Cloudflare's Workers Builds documents this variable, not a .git folder, so it comes first.
+const release =
+  process.env.WORKERS_CI_COMMIT_SHA ?? execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 
 // scripts/live.ts sets CREA_STATE_DIR so each run gets its own local state folder
 // and no fixed debugger port, which lets two runs share this checkout at once.
