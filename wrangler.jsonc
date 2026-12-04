@@ -2,5 +2,11 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "crea",
 	"compatibility_date": "2026-11-29",
-	"main": "./workers/app.ts"
+	"main": "./workers/app.ts",
+	// Deploying main writes both settings to the Worker: main answers at crea.<subdomain>.workers.dev,
+	// and each PR's Preview at <branch>-crea.<subdomain>.workers.dev. Preview URLs stay off unless set here.
+	"workers_dev": true,
+	"preview_urls": true,
+	// wrangler preview refuses to run without this block. Empty means Previews use the settings above.
+	"previews": {}
 }
