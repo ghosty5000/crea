@@ -282,7 +282,7 @@ Unit
 Live
 - [x] `npm run live` passes `test/live/health.ts`: `/health` and `/` from `127.0.0.1` still answer 200; with `Host: 192.0.2.1` over `http://`, `/health?from=http` answers 301 to `https://192.0.2.1/health?from=http`; with `X-Forwarded-Proto: https` too, `/health` answers 200 with the HSTS header. On the parent the same script fails with `GET /health over http as 192.0.2.1 returned 200 to undefined`.
 - [x] Skill: `verify.ts launch`, `doctor`, `drive health`, `cleanup` run in that order. Afterwards no process it started is running and `evidence/health/` holds `redirect.txt` and `https.txt`. `http://localhost:<port>/health` on the launched runner answers 200 with no redirect.
-- [ ] On this PR's preview, `m1-01c-https-redirect-crea.amuir8274.workers.dev`, each command prints what follows its arrow:
+- [x] On this PR's preview, `m1-01c-https-redirect-crea.amuir8274.workers.dev`, each command prints what follows its arrow:
   - `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' 'http://m1-01c-https-redirect-crea.amuir8274.workers.dev/health?from=curl'` → `301 https://m1-01c-https-redirect-crea.amuir8274.workers.dev/health?from=curl`, and the same with `-H 'X-Forwarded-Proto: https'`.
   - `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' --request-target 'http://m1-01c-https-redirect-crea.amuir8274.workers.dev/health' -H 'Host: localhost' 'http://m1-01c-https-redirect-crea.amuir8274.workers.dev/'` → `301 https://m1-01c-https-redirect-crea.amuir8274.workers.dev/health`; the same with `-H 'Host: 127.0.0.1'` and with `-H 'Host: [::1]'`.
   - `curl -sS -D - -o /dev/null https://m1-01c-https-redirect-crea.amuir8274.workers.dev/nope` → 404 with `strict-transport-security: max-age=31536000`.
