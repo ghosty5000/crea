@@ -83,6 +83,16 @@ test("with no membership and no organization id the answer is still a refusal, n
   }
 });
 
+test("a membership with an empty user id files nothing and approves nothing", () => {
+  const nobody = { ...ana, workos_user_id: "" };
+  assert.deepEqual(file(filmClub, nobody, input), { status: "refused" });
+  assert.deepEqual(approve(pending, nobody), { status: "refused" });
+});
+
+test("approve does not keep an empty approver: the lead who approves is named", () => {
+  assert.deepEqual(approve({ ...pending, approved_by: "" }, ana), { status: "published", approved_by: "ana" });
+});
+
 test("what the filer typed cannot set the status, the approver, the author or the organization", () => {
   const smuggled = {
     ...input,
@@ -144,6 +154,10 @@ test("isPublic is false for a published event with no approved revision", () => 
   assert.equal(isPublic({ status: "published", approved_by: null }), false);
   // @ts-expect-error approved_by is required: a row read without its revision is not public
   assert.equal(isPublic({ status: "published" }), false);
+});
+
+test("isPublic is false for a published event whose approver is an empty string", () => {
+  assert.equal(isPublic({ status: "published", approved_by: "" }), false);
 });
 
 test("node app/lib/rules.ts prints the three filing outcomes", () => {
