@@ -15,7 +15,7 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 | Language | TypeScript, strict mode | Plain JavaScript for new code, any other language |
 | Pages | React, rendered on the server first | Vue, Svelte, Angular, HTMX, hand-built HTML strings for new pages |
 | Framework on React | React Router, on Cloudflare's Vite plugin. Chosen in `m1-01a-scaffold`; the reasons are in `PLAN-m1.md`, "Framework decision". | Next.js, or a second framework beside React Router |
-| Styling | Tailwind with the Crea Blue tokens (see `DESIGN.md` once it exists) | Other CSS frameworks, component kits with their own look, inline colour values that are not tokens |
+| Styling and parts | Tailwind with the Crea Blue tokens in `app/app.css` (see `DESIGN.md`). Parts and techniques may be copied as source code from shadcn/ui, React Bits, 21st.dev (only parts whose own licence allows it), Animate UI, Cult UI, Animata and Magic UI, restyled to Crea Blue and logged as `UI.md` says. Aceternity UI is for reference only. | Other CSS frameworks; a component library installed as a package or set up with its own init; any part that keeps its library's look (its colours, type, corners, shadows or signature effects); inline colour values that are not tokens |
 | Where it runs | Cloudflare Workers | Fly.io, Vercel, Netlify, Render, AWS, any always-on server |
 | Database | Cloudflare D1 | Supabase, Postgres, MongoDB, Firebase, files on disk, `node:sqlite` |
 | Sign-in, sessions, invites, password reset, sign-in limits | WorkOS | Hand-written passwords or sessions, Clerk, Auth0, Supabase Auth, Auth.js |
