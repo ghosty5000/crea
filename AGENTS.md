@@ -27,11 +27,13 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `docs/plans/finished/` | Plans that are done: the first slice and the old login. |
 | `docs/capstone.md` | Why the capstone app is not built in this repository. |
 
-The root holds only these files:
+The root holds these documents and no others:
 
 - `README.md`, `AGENTS.md`, `STACK.md` and `TODOS.md`.
 - `PLAN-m1.md`, the plan being built. Its "Dependency graph" table names the files that each PR adds or edits. Use that table to decide where a new file goes.
-- Configuration files that their tools read from the root: `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts` and the three `tsconfig` files.
+- `DESIGN.md`, once `m1-04-crea-blue-shell` adds it. `STACK.md` and `PLAN-m1.md` name it at the root.
+
+The other files in the root are configuration that a tool reads from there, such as `.gitignore`, `package.json`, `wrangler.jsonc` and the three `tsconfig` files. Leave them in the root.
 
 Every other document goes under `docs/`. The PR that finishes a plan moves that plan to `docs/plans/finished/`.
 
@@ -39,4 +41,4 @@ Files in `docs/plans/finished/` and `docs/designs/superseded/` are records. They
 
 Checkouts for PRs in progress live beside this repository in `../crea-worktrees/`, one folder for each branch. Do not create them inside this repository.
 
-A PR that adds, moves or removes a folder updates this table in the same PR.
+A PR that adds, moves or removes a top-level folder updates the table above in the same PR. It changes only its own row. `PLAN-m1.md` allows this edit for every PR, under "Dependency graph".
