@@ -163,6 +163,13 @@ test("isPublic is false for pending_approval, taken_down and the made-up status 
   assert.equal(isPublic({ status: "archived", approved_by: "ana" }), false);
 });
 
+test("a status that differs from published only in a space or a capital is not published", () => {
+  for (const status of ["published ", " published", "Published"]) {
+    assert.equal(isPublic({ status, approved_by: "ana" }), false);
+    assert.deepEqual(approve({ ...pending, status }, ana), { status: "refused" });
+  }
+});
+
 test("isPublic is false for a published event with no approved revision", () => {
   assert.equal(isPublic({ status: "published", approved_by: null }), false);
   // @ts-expect-error approved_by is required: a row read without its revision is not public
