@@ -27,12 +27,18 @@ export type Approval = Extract<Decision, { status: "published" }> | Refused;
 // which a newer release may have written, so it is not narrowed to Status.
 export type EventState = { organization_id: string; status: string; approved_by: string | null };
 
+// Two rows that both lack an organization id must not match each other, so the id has to be there
+// as well as equal.
+function isMemberOf(member: Membership | null, organization_id: string): member is Membership {
+  return !!member && !!organization_id && member.organization_id === organization_id;
+}
+
 export function file(
   organization: Organization,
   filer: Membership | null,
   input: EventInput,
 ): Filing {
-  if (filer?.organization_id !== organization.id) return { status: "refused" };
+  if (!isMemberOf(filer, organization.id)) return { status: "refused" };
   const decision: Decision =
     organization.who_must_approve === null || filer.role === "lead"
       ? { status: "published", approved_by: filer.workos_user_id }
@@ -50,7 +56,7 @@ export function file(
 }
 
 export function approve(event: EventState, approver: Membership | null): Approval {
-  if (approver?.organization_id !== event.organization_id || approver.role !== "lead") {
+  if (!isMemberOf(approver, event.organization_id) || approver.role !== "lead") {
     return { status: "refused" };
   }
   // An allow-list: a lead's approval must not bring back a taken-down event.

@@ -20,6 +20,8 @@ const input = {
   summary: "One public screening of a student film.",
 };
 const pending: EventState = { organization_id: "film-club", status: "pending_approval", approved_by: null };
+// What a malformed row can hold where its type says string.
+const missing = ["", null, undefined] as string[];
 
 test("a member's event waits for a lead", () => {
   assert.deepEqual(file(filmClub, sam, input), {
@@ -63,6 +65,22 @@ test("a filer from another organization, or with no membership, is refused", () 
   assert.deepEqual(file(filmClub, yuki, input), { status: "refused" });
   assert.deepEqual(file(openClub, sam, input), { status: "refused" });
   assert.deepEqual(file(openClub, null, input), { status: "refused" });
+});
+
+test("an organization id that is missing or empty matches no membership", () => {
+  for (const id of missing) {
+    const lead = { ...ana, organization_id: id };
+    const event = { ...pending, organization_id: id };
+    assert.deepEqual(file({ id, who_must_approve: "lead" }, lead, input), { status: "refused" });
+    assert.deepEqual(approve(event, lead), { status: "refused" });
+  }
+});
+
+test("with no membership and no organization id the answer is still a refusal, not a throw", () => {
+  for (const id of missing) {
+    assert.deepEqual(file({ id, who_must_approve: "lead" }, null, input), { status: "refused" });
+    assert.deepEqual(approve({ ...pending, organization_id: id }, null), { status: "refused" });
+  }
 });
 
 test("what the filer typed cannot set the status, the approver, the author or the organization", () => {
