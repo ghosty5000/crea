@@ -100,6 +100,13 @@ test("approve by a member, by a lead of another organization, and by a person wi
   }
 });
 
+test("a role this release does not know is not a lead", () => {
+  // @ts-expect-error "owner" is not a Role
+  const owner: Membership = { workos_user_id: "olu", organization_id: "film-club", role: "owner" };
+  assert.equal(file(filmClub, owner, input).status, "pending_approval");
+  assert.deepEqual(approve(pending, owner), { status: "refused" });
+});
+
 test("a lead's approve does not bring back a taken-down event or one with an unknown status", () => {
   assert.deepEqual(approve({ ...pending, status: "taken_down", approved_by: "ana" }, ana), { status: "refused" });
   assert.deepEqual(approve({ ...pending, status: "archived" }, ana), { status: "refused" });
