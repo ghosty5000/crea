@@ -1,5 +1,5 @@
 // node test/live/shell.ts [--bench], with CREA_URL set (npm run live does this).
-// Prints one JSON object. If CREA_EVIDENCE_DIR is set, saves the root page and a screenshot at each width there.
+// Prints one JSON object. If CREA_EVIDENCE_DIR is set, saves the root page and screenshots there.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -15,6 +15,61 @@ const NEXT = "npm run live -- shell";
 const TOP_BAR = ["Your team", "Events", "New event", "Your name", "Sign out"];
 // The perf box's fail number: total compressed bytes of CSS and fonts on a first load.
 const BUDGET = 250_000;
+
+// Copies of the root page, each with HTML added at the top of <main>, and what the design check must report on each.
+// Each broken copy breaks one of the check's seven conditions (PLAN-m1.md, "Design checks"), so switching any one of
+// them off turns this script red. The fine copy holds things that look wrong but are not, and must pass.
+const COPIES: { id: string; main: string; reports: RegExp[] }[] = [
+  { id: "scroll", main: '<div style="width:520px;height:8px"></div>', reports: [/^375 px: the page scrolls sideways/] },
+  {
+    id: "height",
+    // A link painted with a fill is a link-button even when laid out inline, and a disabled button is still a button.
+    main:
+      '<button type="button" style="height:30px">Too small</button><button type="button" disabled style="height:30px">Disabled</button>' +
+      '<p><a href="/x" style="background:#f4f4f4">Painted link</a></p>',
+    reports: [/<button> "Too small" is 30 px tall, under 44/, /<button> "Disabled" is 30 px tall, under 44/, /<a> "Painted link" is \d+ px tall, under 44/],
+  },
+  {
+    id: "label",
+    // Screen-reader-only and off-screen labels are read aloud but not seen.
+    main:
+      '<input name="unlabelled" class="h-11">' +
+      '<label for="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">Hidden</label>' +
+      '<input id="sr" name="sr-only" class="h-11">' +
+      '<label for="off" style="position:absolute;left:-9999px">Moved away</label><input id="off" name="off-screen" class="h-11">',
+    reports: [/name=unlabelled has no visible label/, /name=sr-only has no visible label/, /name=off-screen has no visible label/],
+  },
+  {
+    id: "focus",
+    main:
+      '<button type="button" class="inline-flex h-11 items-center" style="outline:none">No ring</button>' +
+      '<a href="#top" class="inline-flex h-11 items-center" style="position:absolute;left:-9999px">Skip to content</a>',
+    reports: [/focus is not visible on <button> "No ring"/, /focus is not visible on <a> "Skip to content"/],
+  },
+  {
+    id: "colour-and-weight",
+    main: '<p style="color:#333333">Grey words</p><p style="font-weight:600">Heavy words</p>',
+    reports: [/rgb\(51, 51, 51\) on <p> "Grey words" is not a Crea Blue token/, /<p> "Heavy words" is set at weight 600, above 500/],
+  },
+  {
+    id: "primary",
+    main: '<button type="button" class="inline-flex h-11 items-center rounded-ctl px-4 btn-primary">Propose</button>',
+    reports: [/2 primary buttons/],
+  },
+  { id: "accessibility", main: "<ul><div>Not a list item</div></ul>", reports: [/accessibility: list,/] },
+  {
+    id: "fine",
+    main:
+      '<p id="title-label">Title</p><input aria-labelledby="title-label" name="title" class="h-11">' +
+      '<p>Read <a href="/health" style="text-decoration:underline">the health page</a>.</p>',
+    reports: [],
+  },
+];
+
+// The narrowest phone is 320 px wide; a name with no spaces must wrap there, not push the page sideways.
+const LONG_NAMES = { org: "NorthernVirginiaCommunityFilmSocietyClub", member: "AlexandraCatherineMontgomeryWhitfieldIII" };
+// Polish letters such as Ł, ś and ż are outside Latin-1, so only the latin-ext font files draw them.
+const POLISH_NAMES = { org: "Łódzki Klub Filmowy", member: "Paweł Śliwiński-Żółć" };
 
 function save(file: string, data: string | Buffer): void {
   if (!evidence) return;
@@ -38,17 +93,20 @@ async function topBar(page: Page, width: number): Promise<{ items: string[]; row
   };
 }
 
-// A copy of the root page with one 30 px button and one unlabelled input, served beside the runner. Its scripts are
-// dropped so hydration cannot remove the two additions; everything else is fetched from the runner.
-async function brokenCopy(): Promise<string[]> {
+// Serves copies of the root page beside the runner: /copy/<id> adds that copy's HTML to <main>, and /names puts the
+// org and member query values in the top bar. Their scripts are dropped so hydration cannot undo the change; everything
+// else is fetched from the runner.
+async function withCopies<T>(use: (local: string) => Promise<T>): Promise<T> {
   const server = createServer(async (req, res) => {
-    const upstream = await fetch(`${base}${req.url}`);
+    const url = new URL(req.url ?? "/", base);
+    const copy = COPIES.find(({ id }) => url.pathname === `/copy/${id}`);
+    const names = url.pathname === "/names";
+    const upstream = await fetch(copy || names ? `${base}/` : `${base}${req.url}`);
     let body = Buffer.from(await upstream.arrayBuffer());
-    if (req.url === "/") {
-      const html = body
-        .toString()
-        .replace(/<script\b[\s\S]*?<\/script>/g, "")
-        .replace(/<main([^>]*)>/, '<main$1><button type="button" style="height:30px">Too small</button><input name="unlabelled">');
+    if (copy || names) {
+      let html = body.toString().replace(/<script\b[\s\S]*?<\/script>/g, "");
+      if (copy) html = html.replace(/<main([^>]*)>/, `<main$1>${copy.main}`);
+      if (names) html = html.replace(">Your team<", `>${url.searchParams.get("org")}<`).replace(">Your name<", `>${url.searchParams.get("member")}<`);
       body = Buffer.from(html);
     }
     res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "text/plain" });
@@ -56,10 +114,42 @@ async function brokenCopy(): Promise<string[]> {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
-    return await designChecks(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    return await use(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
   } finally {
     server.close();
   }
+}
+
+// What the design check reports on each copy, how wide long names make the page at 320 px, and which fonts draw the
+// Polish names in the top bar ("(device)" marks a font the page did not serve).
+async function onCopies(browser: Browser): Promise<{ copies: Record<string, string[]>; longNamesWidth: number; polish: string[][]; polishServed: boolean }> {
+  return withCopies(async (local) => {
+    const copies: Record<string, string[]> = {};
+    for (const { id } of COPIES) copies[id] = await designChecks(`${local}/copy/${id}`);
+
+    const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
+    await page.goto(`${local}/names?${new URLSearchParams(LONG_NAMES)}`, { waitUntil: "networkidle" });
+    const longNamesWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    save("long-names-320.png", await page.screenshot({ fullPage: true }));
+
+    await page.goto(`${local}/names?${new URLSearchParams(POLISH_NAMES)}`, { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    save("polish-names-320.png", await page.screenshot({ fullPage: true }));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root } = await cdp.send("DOM.getDocument", { depth: -1 });
+    const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: "header span" });
+    const polish = [];
+    let polishServed = nodeIds.length === 2;
+    for (const nodeId of nodeIds) {
+      const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
+      polish.push(fonts.map((font) => `${font.familyName}${font.isCustomFont ? "" : " (device)"}`));
+      polishServed &&= fonts.every((font) => font.isCustomFont);
+    }
+    await page.close();
+    return { copies, longNamesWidth, polish, polishServed };
+  });
 }
 
 async function check(browser: Browser): Promise<LiveResult> {
@@ -79,14 +169,16 @@ async function check(browser: Browser): Promise<LiveResult> {
   });
   const host = new URL(base).host;
   const elsewhere = requested.filter((url) => new URL(url).host !== "" && new URL(url).host !== host);
+  const extended = requested.filter((url) => url.includes("latin-ext"));
   const laptop = await topBar(page, 1280);
   const phone = await topBar(page, 375);
   const design = await designChecks(base);
-  const copy = await brokenCopy();
+  const { copies, longNamesWidth, polish, polishServed } = await onCopies(browser);
 
   const problems = [];
   if (res?.status() !== 200) problems.push(`GET / returned ${res?.status()}`);
   if (elsewhere.length > 0) problems.push(`the page requested ${elsewhere.join(", ")}, which is not Crea's own host`);
+  if (extended.length > 0) problems.push(`the page fetched ${extended.join(", ")}, which only text outside Latin-1 needs`);
   if (!fonts.heading.startsWith('"Host Grotesk"') || !fonts.loaded.includes("Host Grotesk")) {
     problems.push(`the heading is in ${fonts.heading} and the loaded fonts are ${fonts.loaded.join(", ") || "none"}`);
   }
@@ -96,33 +188,46 @@ async function check(browser: Browser): Promise<LiveResult> {
     if (bar.hidden.length > 0) problems.push(`at ${width} px ${bar.hidden.join(", ")} is not fully on screen`);
   }
   if (design.length > 0) problems.push(`the design checks failed: ${design.join("; ")}`);
-  if (!copy.some((failure) => failure.includes('"Too small" is 30 px tall'))) {
-    problems.push(`the design checks missed the 30 px button in the broken copy: ${copy.join("; ")}`);
+  for (const { id, reports } of COPIES) {
+    const missed = reports.filter((reason) => !copies[id].some((failure) => reason.test(failure)));
+    if (missed.length > 0) problems.push(`the design checks did not report ${missed.join(" or ")} on the ${id} copy: ${copies[id].join("; ") || "it passed"}`);
+    if (reports.length === 0 && copies[id].length > 0) problems.push(`the design checks failed the ${id} copy: ${copies[id].join("; ")}`);
   }
-  if (!copy.some((failure) => failure.includes("name=unlabelled has no visible label"))) {
-    problems.push(`the design checks missed the unlabelled input in the broken copy: ${copy.join("; ")}`);
-  }
-  const facts = { status: res?.status(), requests: requested.length, elsewhere, fonts, rows: { 1280: laptop.rows, 375: phone.rows }, design, copy };
+  if (longNamesWidth > 320) problems.push(`at 320 px two 40-character names make the page ${longNamesWidth} px wide`);
+  if (!polishServed) problems.push(`the Polish names in the top bar are drawn in ${polish.map((used) => used.join(" + ")).join(" and ")}`);
+  const facts = {
+    status: res?.status(),
+    requests: requested.length,
+    elsewhere,
+    fonts,
+    rows: { 1280: laptop.rows, 375: phone.rows },
+    design,
+    copies,
+    longNamesWidth,
+    polish,
+  };
   if (problems.length === 0) return { ok: true, ...facts };
   return { ok: false, error: `${problems.join(", ")}, run ${NEXT} and open the screenshots in its evidence folder`, ...facts };
 }
 
 // One first load with an empty cache: CSS counted gzipped, as it is sent compressed; woff2 fonts are compressed already.
-async function firstLoadBytes(browser: Browser): Promise<{ status?: number; css: number; fonts: number }> {
+async function firstLoadBytes(browser: Browser): Promise<{ status?: number; css: number; fonts: number; fontFiles: string[] }> {
   const context = await browser.newContext();
   const page = await context.newPage();
-  const sizes: Promise<{ type: string; bytes: number }>[] = [];
+  const sizes: Promise<{ type: string; path: string; bytes: number }>[] = [];
   page.on("response", (response) => {
     const type = response.request().resourceType();
     if (type !== "stylesheet" && type !== "font") return;
-    sizes.push(response.body().then((body) => ({ type, bytes: type === "font" ? body.length : gzipSync(body).length })));
+    const path = new URL(response.url()).pathname;
+    sizes.push(response.body().then((body) => ({ type, path, bytes: type === "font" ? body.length : gzipSync(body).length })));
   });
   const res = await page.goto(base, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const files = await Promise.all(sizes);
   await context.close();
-  const total = (type: string) => files.filter((file) => file.type === type).reduce((sum, file) => sum + file.bytes, 0);
-  return { status: res?.status(), css: total("stylesheet"), fonts: total("font") };
+  const of = (type: string) => files.filter((file) => file.type === type);
+  const total = (type: string) => of(type).reduce((sum, file) => sum + file.bytes, 0);
+  return { status: res?.status(), css: total("stylesheet"), fonts: total("font"), fontFiles: of("font").map((file) => file.path) };
 }
 
 async function bench(browser: Browser): Promise<LiveResult> {
@@ -138,6 +243,7 @@ async function bench(browser: Browser): Promise<LiveResult> {
     max: totals[9],
     css: runs[0].css,
     fonts: runs[0].fonts,
+    fontFiles: runs[0].fontFiles,
     errors,
     n: 10,
   };

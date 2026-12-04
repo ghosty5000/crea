@@ -66,10 +66,20 @@ function pageChecks({ tokens, primary, focusable }: { tokens: string[]; primary:
     failures.add(`the page scrolls sideways: it is ${root.scrollWidth} px wide in a ${root.clientWidth} px window`);
   }
 
-  const controls = [...document.querySelectorAll(`${focusable}, [role=button]`)].filter(rendered);
+  // A disabled control cannot take focus, but it is still a control a person sees and will try to press.
+  const controls = [
+    ...document.querySelectorAll(`${focusable}, [role=button], button:disabled, input:disabled, select:disabled, textarea:disabled`),
+  ].filter(rendered);
   for (const el of controls) {
-    // A link in running text stays inline; a link laid out as a box is a link-button and needs the full height.
-    if (el.localName === "a" && getComputedStyle(el).display === "inline") continue;
+    // A link in running text is laid out inline and paints only its words. A link laid out as a box, or painted with a
+    // fill, a border or a shadow, looks like a button: it is a link-button and needs the full height.
+    const style = getComputedStyle(el);
+    const paintsBox =
+      style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+      style.backgroundImage !== "none" ||
+      style.boxShadow !== "none" ||
+      ["top", "right", "bottom", "left"].some((side) => parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0);
+    if (el.localName === "a" && style.display === "inline" && !paintsBox) continue;
     const height = el.getBoundingClientRect().height;
     if (height < 44) failures.add(`${describe(el)} is ${Math.round(height)} px tall, under 44`);
   }
@@ -79,10 +89,19 @@ function pageChecks({ tokens, primary, focusable }: { tokens: string[]; primary:
   const fields = document.querySelectorAll<HTMLInputElement>(
     "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea",
   );
+  // A label a person can see: laid out, larger than the 1 px box that screen-reader-only CSS leaves, inside the page
+  // rather than moved off it, and not empty.
+  const seen = (el: HTMLElement) => {
+    const box = el.getBoundingClientRect();
+    const left = box.left + scrollX;
+    const top = box.top + scrollY;
+    const onPage = left + box.width > 0 && top + box.height > 0 && left < root.scrollWidth && top < root.scrollHeight;
+    return rendered(el) && box.width > 1 && box.height > 1 && onPage && el.innerText.trim() !== "";
+  };
   for (const field of fields) {
     if (!rendered(field)) continue;
-    const labelled = [...(field.labels ?? [])].some((label) => rendered(label) && label.innerText.trim() !== "");
-    if (!labelled) failures.add(`${describe(field)} has no visible label`);
+    const named = (field.getAttribute("aria-labelledby") ?? "").split(/\s+/).flatMap((id) => document.getElementById(id) ?? []);
+    if (![...(field.labels ?? []), ...named].some(seen)) failures.add(`${describe(field)} has no visible label`);
   }
 
   for (const el of [root, ...document.querySelectorAll("body, body *")]) {
@@ -140,6 +159,10 @@ async function focusChecks(page: Page): Promise<string[]> {
     const x = Math.max(0, box.x - 4);
     const y = Math.max(0, box.y - 4);
     const clip = { x, y, width: Math.min(viewport.width, box.right + 4) - x, height: Math.min(viewport.height, box.bottom + 4) - y };
+    if (clip.width <= 0 || clip.height <= 0) {
+      failures.push(`focus is not visible on ${box.name}: it stays off-screen when focused`);
+      continue;
+    }
     const focused = await page.screenshot({ clip, animations: "disabled" });
     await el.evaluate((node) => (node as HTMLElement).blur());
     const blurred = await page.screenshot({ clip, animations: "disabled" });
