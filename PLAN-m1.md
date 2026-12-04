@@ -329,27 +329,27 @@ Perf
 ### m1-03-batch-proof
 
 Depends on
-- [ ] `m1-01b-deploy` merged.
+- [x] `m1-01b-deploy` merged.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table, plus the two the proof-only route needs, which the table missed: `app/routes/proof.batch.ts` and its line in `app/routes.ts`. That line registers the route only when `import.meta.env.DEV` is true, so `react-router build` and type generation leave it out, and a grep of `build/` finds no trace of it. The skill's launch sentence in `.cursor/skills/verify-crea/SKILL.md` gained one sentence, because `launch` now applies the migrations.
 
 Change
-- [ ] Create the D1 database and bind it. Add `db.ts` with one `batch` helper. Add a throwaway two-table migration. Extend `scripts/live.ts` so every live script gets an empty local database with migrations applied.
+- [x] Create the D1 database and bind it. Add `db.ts` with one `batch` helper. Add a throwaway two-table migration. The database is `crea-test`, created 4 December 2026 with the founder's yes; main and every preview share it until `m1-24-go-live`. Extend `scripts/live.ts` so every live script gets an empty local database with migrations applied.
 
 Result
-- [ ] A script writes two rows in one batch where the second breaks a rule. Afterwards the first row is not there.
+- [x] A script writes two rows in one batch where the second breaks a rule. Afterwards the first row is not there.
 
 Verification
 
 Unit
-- [ ] A batch of two valid inserts leaves two rows.
-- [ ] A batch whose second insert breaks a `UNIQUE` rule throws and leaves zero rows.
-- [ ] The test reaches D1 through `getPlatformProxy`. If that fails, the PR says so and switches runner.
+- [x] A batch of two valid inserts leaves two rows.
+- [x] A batch whose second insert breaks a `UNIQUE` rule throws and leaves zero rows.
+- [x] The test reaches D1 through `getPlatformProxy`. If that fails, the PR says so and switches runner. It works under plain `node --test`: `getPlatformProxy({ persist: { path: <folder>/v3 } })` opens the database that `wrangler d1 migrations apply --local --persist-to <folder>` made. No runner switch and no new package.
 
 Live
-- [ ] `test/live/batch.ts` repeats both cases on the local runner over HTTP through a proof-only route that exists only in this PR's test build, and again on the preview's test database with `wrangler d1 execute`.
-- [ ] Two live runs at once do not see each other's rows (H4).
+- [x] `test/live/batch.ts` repeats both cases on the local runner over HTTP through a proof-only route that exists only in this PR's test build, and again on the preview's test database with `wrangler d1 execute`.
+- [x] Two live runs at once do not see each other's rows (H4).
 
 ## Chunk 6, first part: the shell
 
@@ -1059,7 +1059,6 @@ Reported and not rerun, also covered: the 4 KB limit (18), two live scripts on o
 
 - Whether WorkOS's helper runs unchanged inside a Worker (`m1-02`). Fallback named above.
 - Whether `doppler run` reaches the Worker on the local runner through `secrets.required`, and whether a build under `doppler run` writes the keys into `build/` (`m1-02`). Both come from the vendors' pages and a reading of wrangler's and the Vite plugin's code. Nobody has run either in Crea yet.
-- Whether `getPlatformProxy` gives unit tests a real local D1 (`m1-03`). Fallback named in that PR.
 - What WorkOS does after repeated wrong passwords, and how long its tokens live. Their docs did not answer either. `m1-02` records the first. The second no longer matters because Crea checks its own `memberships` table.
 - Whether the capstone components need more than link and font swaps (`m1-04`).
 - Whether Cloudflare health checks are included on the plan in use (`m1-24`).
