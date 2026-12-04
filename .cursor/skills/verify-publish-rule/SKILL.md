@@ -66,6 +66,14 @@ Then decide which kind it is:
 - **Approval rule change** (a second approver, lead time): change how `approved` is recorded, never the rule check.
 - **The M1 rewrite** (React Router, D1, WorkOS) replaces `handle`. Point the check at the new handler in the same way: one call per request, state passed in or read back. Keep the three checks. If the new code cannot be called step by step, stop and tell the user before choosing another tool, since STACK.md allows no new tool without the founder's yes.
 
+## Not covered yet
+
+`app/lib/rules.ts` holds the publish rules for the new app (`file`, `approve` and `isPublic`). No route and no store call it yet, so nothing in the new app can make an event public, and this check does not exercise it. `test/rules.test.ts` tests it as pure functions.
+
+Its rules differ from the old server's on purpose. A lead's own filing publishes at once, and a member's filing waits for a lead (PR #10 and `m1-06-rules` in `PLAN-m1.md`). In the old server, a lead's filing waits like anyone else's. When this check moves to the new handler, record a lead's own filing as an approval in the `approved` map. Do not loosen the rule check.
+
+The check has to move when a route or the store first calls `app/lib/rules.ts`. The first likely place is `m1-07-store-writes`, whose filing and approving build on `m1-06-rules`.
+
 ## Coverage record
 
 | File | What the check exercises |
@@ -76,7 +84,7 @@ Then decide which kind it is:
 | `src/session.js` | `openSession`, `memberFor` |
 | `data/seed.json` | the starting state |
 
-**Synced at commit `76aff4e`.** The check was confirmed to describe the code at that commit. When any file above changes, run the check, then reread the changed code against "How it works" and the lists of actors, requests and policies. Move this commit forward only after you confirm that the check still describes the code at the new commit.
+**Synced at commit `7142846`.** The check was confirmed to describe the code at that commit. When any file above changes, run the check, then reread the changed code against "How it works" and the lists of actors, requests and policies. Move this commit forward only after you confirm that the check still describes the code at the new commit.
 
 ## Proven able to fail
 
