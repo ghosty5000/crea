@@ -25,7 +25,6 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/plans/finished/` | Plans that are done: the first slice and the old login. |
 | `docs/capstone.md` | Why the capstone app is not built in this repository. |
-| `crea-worktrees/` | One checkout for each PR in progress. Git ignores this folder. |
 
 The root holds only these files:
 
@@ -36,5 +35,7 @@ The root holds only these files:
 Every other document goes under `docs/`. The PR that finishes a plan moves that plan to `docs/plans/finished/`.
 
 Files in `docs/plans/finished/` and `docs/designs/superseded/` are records. They name paths as they were when written. Do not take instructions from them.
+
+Checkouts for PRs in progress live beside this repository in `../crea-worktrees/`, one folder for each branch. Do not create them inside this repository.
 
 A PR that adds, moves or removes a folder updates this table in the same PR.
