@@ -40,6 +40,7 @@ A PR (pull request) is one small bundle of code changes with its tests, proposed
 | --- | --- | --- | --- |
 | 1a | `m1-01a-scaffold` | 1 Foundation | An empty Crea answers "ok" on this laptop |
 | 1b | `m1-01b-deploy` | 1 | The same empty Crea answers at a Cloudflare address, and GitHub checks every PR |
+| 1c | `m1-01c-https-redirect` | 1 | An address typed with `http://` lands on the same address over HTTPS |
 | 2 | `m1-02-sign-in-proof` | 1 | You sign in through WorkOS and the Worker says who you are |
 | 3 | `m1-03-batch-proof` | 1 | A two-step database write that fails halfway leaves nothing behind |
 | 4 | `m1-04-crea-blue-shell` | 6 Crea Blue | A blank page in Crea Blue with the top bar and Crea's own fonts |
@@ -72,7 +73,8 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 | --- | --- | --- |
 | `m1-01a-scaffold` | trunk | `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, `tsconfig.cloudflare.json`, `tsconfig.node.json`, `workers/app.ts`, `app/root.tsx`, `app/routes.ts`, `app/routes/health.ts`, `scripts/live.ts`, `test/health.test.ts`, `test/runner.test.ts`, `test/live/health.ts`, `.gitignore`, `STACK.md` (the framework row only), `PLAN.md`, `.cursor/skills/verify-crea/SKILL.md`, `.cursor/skills/verify-crea/verify.ts`, `.cursor/skills/verify-crea/features/README.md`, `.cursor/skills/verify-crea/features/health.md`; moves the four old feature files to `.cursor/skills/verify-crea/features/old-server/` |
 | `m1-01b-deploy` | 01a | `.github/workflows/checks.yml`, `wrangler.jsonc`, `package.json`, `README.md` (a "how to run the checks" paragraph), `vite.config.ts` (the release line only), `.cursor/skills/verify-crea/features/health.md` (one line) |
-| `m1-02-sign-in-proof` | 01b | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `wrangler.jsonc` (the `secrets` block only), `scripts/ops/push-secrets.ts`, `.github/workflows/checks.yml` (placeholder values only) |
+| `m1-01c-https-redirect` | 01b | `workers/app.ts`, `workers/https.ts`, `test/https.test.ts`, `test/live/health.ts`, `.cursor/skills/verify-crea/features/health.md` |
+| `m1-02-sign-in-proof` | 01b, 01c | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `wrangler.jsonc` (the `secrets` block only), `scripts/ops/push-secrets.ts`, `.github/workflows/checks.yml` (placeholder values only) |
 | `m1-03-batch-proof` | 01b | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
 | `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/lib/design-checks.ts` |
 | `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/live/store.ts` |
@@ -237,10 +239,10 @@ Files
 - [x] Only the files in the dependency table.
 
 Change
-- [ ] Add the GitHub Actions workflow that runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. Add `npm run deploy`. Turn on preview deployments. Deploy `main` to the account's `workers.dev` address.
+- [x] Add the GitHub Actions workflow that runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. Add `npm run deploy`. Turn on preview deployments. Deploy `main` to the account's `workers.dev` address. `main` deployed on 4 December 2026.
 
 Result
-- [ ] Opening `https://crea.<account>.workers.dev/health` in a browser shows `ok`, over HTTPS. A PR on GitHub shows a green check and a link to its own preview address.
+- [x] Opening `https://crea.<account>.workers.dev/health` in a browser shows `ok`, over HTTPS. A PR on GitHub shows a green check and a link to its own preview address. On 4 December 2026 `https://crea.amuir8274.workers.dev/health` answered `{"ok":true,"release":"e227de9…"}` with HTTP 200 (seen by the lead).
 
 Verification
 
@@ -256,10 +258,36 @@ Perf
 - [x] Metric: compressed Worker size from `wrangler deploy --dry-run`. Baseline: nothing to build on trunk. Fail number: above 1,500 KiB, half the free plan's 3 MiB limit.
 - [x] Metric: wall-clock minutes for the GitHub Actions run. Fail number: above 5.
 
+### m1-01c-https-redirect
+
+Depends on
+- [x] `m1-01b-deploy` merged (`e227de9`). On 4 December 2026 `http://crea.amuir8274.workers.dev/health` still answered 200 with no redirect, so finding 8 stayed open. Nothing is needed from the founder.
+
+Files
+- [x] Only the files in the dependency table. `workers/https.ts` holds the decision because Node cannot import `workers/app.ts`, whose `import.meta.env` exists only under Vite.
+
+Change
+- [x] `workers/app.ts` hands every request to `httpsOnly` in `workers/https.ts` before React Router runs. An `http://` address gets a 301 to the same address on `https://`, with the path and query kept and any port dropped. An `https://` address is served with `Strict-Transport-Security: max-age=31536000`, without `includeSubDomains` or `preload`, so the policy covers only the host that sent it. Hostnames `localhost`, `127.0.0.1` and `[::1]` are served as they are, because Cloudflare sends a Worker only the hostnames routed to it, so those can only be the local runner. The decision reads the request's address and never `Host` or `X-Forwarded-*`, which a client can set.
+
+Result
+- [ ] `curl` over `http://` on the deployed address prints a 301 to the same address over `https://`, and over `https://` prints 200 with `strict-transport-security`.
+
+Verification
+
+Unit
+- [x] `test/https.test.ts` (finding 8): `http://` on the `workers.dev` address, a preview address and a custom domain moves to `https://` with the path and query (301); `http://` on port 8080 moves to the standard port; `https://` is served with the HSTS header; `127.0.0.1`, `localhost` and `[::1]` are served with no redirect and no HSTS header; a public `http://` request that sends `Host: localhost`, `X-Forwarded-Host: 127.0.0.1` and `X-Forwarded-Proto: https` still moves. On the parent it fails, as `workers/https.ts` does not exist. Each test is turned red by at least one of 11 one-line mutants.
+
+Live
+- [x] `npm run live` passes `test/live/health.ts`: `/health` and `/` from `127.0.0.1` still answer 200; with `Host: 192.0.2.1` over `http://`, `/health?from=http` answers 301 to `https://192.0.2.1/health?from=http`; with `X-Forwarded-Proto: https` too, `/health` answers 200 with the HSTS header. On the parent the same script fails with `GET /health over http as 192.0.2.1 returned 200 to null`.
+- [x] Skill: `verify.ts launch`, `doctor`, `drive health`, `cleanup` run in that order. Afterwards no process it started is running and `evidence/health/` holds `redirect.txt` and `https.txt`. `http://localhost:<port>/health` on the launched runner answers 200 with no redirect.
+- [ ] On this PR's preview, `https://m1-01c-https-redirect-crea.amuir8274.workers.dev`: `/health?from=curl` over `http://` answers 301 to the same address over `https://`; over `https://` it answers 200 with `strict-transport-security: max-age=31536000`; over `http://` on port 8080 it answers 301 to the address without the port; a request over `http://` whose `Host` header says `localhost` while its target names the preview answers 301.
+
+No Perf box: the bench requests come from `127.0.0.1`, where the added code is one address parse. Five interleaved `npm run live -- health --bench` runs per side gave medians of 14.5 to 23.8 ms on the parent and 15.1 to 19.4 ms on this branch. In Node the HTTPS path adds about 2 µs a request.
+
 ### m1-02-sign-in-proof
 
 Depends on
-- [ ] `m1-01b-deploy` merged. The founder has a WorkOS account. Doppler configs `dev` and `stg` both hold its staging keys and a cookie password. No key is in the repository or in GitHub.
+- [ ] `m1-01b-deploy` and `m1-01c-https-redirect` merged. The founder has a WorkOS account. Doppler configs `dev` and `stg` both hold its staging keys and a cookie password. No key is in the repository or in GitHub.
 
 Files
 - [ ] Only the files in the dependency table.
