@@ -4,6 +4,38 @@ Read `STACK.md` before writing or changing any code. It lists the only tools, se
 
 The product plan is `docs/designs/crea-team-hosting-platform.md`. The founder is not a coder: explain choices in plain language and decide implementation details yourself.
 
+Before any coding task, read `docs/pstack.md`. It says how to use pstack, the skill set this repository is built with.
+
+## How each PR is built
+
+Every PR gets its own chat and its own worktree in `../crea-worktrees/<branch>`. The chat starts with this prompt, with the PR's name from `PLAN-m1.md`:
+
+```
+/pstack:poteto-mode build <PR name> from PLAN-m1.md. First restate in plain English what this PR changes for a person. Then build it and prove it with the checks its section names, driving the real app with the verify-crea skill for anything a person sees or does.
+```
+
+The steps after that are in "Workflow for each PR" in `docs/pstack.md`. A PR merges only after CodeRabbit has reviewed its code. If CodeRabbit skips the review, ask it for one before merging.
+
+## Words we use
+
+Use these words in code, tests and docs, with these meanings. The database names come from "Data the code keeps" in `PLAN-m1.md`. The words people see on screen are the founder's call, so ask before adding a new one.
+
+- **Organization.** A group that hosts events and sets a publish policy. A student club is the first kind. In code and the database it is always `organization` (table `organizations`, column `organization_id`). The plan and pages also say "team" for the same thing, as in the `create-team` command. Do not add a separate club or team record.
+- **Member.** A person in one organization, with the role `member` or `lead` (table `memberships`). Being a member of one organization says nothing about another.
+- **Lead.** A member whose role is `lead`. A lead approves events, and a lead's own filing publishes at once.
+- **Operator.** The person who runs Crea itself. The operator runs the commands in `scripts/ops/` and reviews pages before review-gated PRs merge. It is not a role inside an organization.
+- **Event.** One thing an organization puts on, from its first filing until it is taken down (table `events`). Its stage is its `status`.
+- **Status.** One of `pending_approval`, `published` or `taken_down`. A status outside this list is never public.
+- **Proposal.** An event whose status is `pending_approval`. Pages and the old server use this word. It is not a separate record.
+- **Revision.** One saved version of an event's title, start time, place and summary (table `event_revisions`). Only an approved revision is ever public.
+- **File, approve, publish.** To file is to submit an event. To approve is a lead accepting the latest revision. An event is published when it becomes public, either by approval or at filing when no approval is needed. `app/lib/rules.ts` holds `file`, `approve` and `isPublic`.
+- **Publish policy.** An organization's three settings: who may propose, who must approve, and the minimum lead time (`who_may_propose`, `who_must_approve`, `minimum_lead_time_days`).
+- **Host.** Whoever puts an event on: an organization, or one person on their own.
+- **Guest.** Anyone who opens a public page. A guest needs no account.
+- **Public page.** The one page a guest sees for an event, at `/o/<slug>/e/<event id>`.
+- **Slug.** An organization's short name in web addresses, as in `/o/<slug>/`.
+- **History.** The record of who did what to an event, and when (table `history`).
+
 To prove a page works, use the verification skill in `.cursor/skills/verify-crea/` (start with its `SKILL.md`). A PR that changes what a person sees or does updates that skill's helper and feature file in the same PR. The commit hook in `.githooks/pre-commit` checks this; turn it on once per clone with `git config core.hooksPath .githooks`. `/pstack:maintain-verification-skill` is the periodic full check.
 
 ## Where things live
@@ -25,6 +57,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/plans/finished/` | Plans that are done: the first slice and the old login. |
+| `docs/pstack.md` | How the founder and agents use pstack here: the prompts, which skill for which job, and what does not apply. |
 | `docs/capstone.md` | Why the capstone app is not built in this repository. |
 
 The root holds these documents and no others:
