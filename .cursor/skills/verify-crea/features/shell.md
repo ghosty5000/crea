@@ -9,7 +9,7 @@ The root page shows the Crea Blue top bar and a heading in Host Grotesk, and loa
 - `heading-font` sets the page's `<h1>Crea</h1>` in Host Grotesk, and both Host Grotesk and Inter load.
 - `phone-wrap` puts the top bar on one row at 1280 px and on two rows at 375 px, with all five items on screen and no menu.
 - `long-names` keeps the page 320 px wide at 320 px when both names are 40 characters with no spaces.
-- `polish-names` draws the names `Łódzki Klub Filmowy` and `Paweł Śliwiński-Żółć` only in the served Host Grotesk and Inter, none of it in a device font.
+- `polish-names` draws the organization's name `Łódzki Klub Filmowy` only in Host Grotesk and the member's name `Paweł Śliwiński-Żółć` only in Inter, every letter from a served file and none from a device font.
 - `design-checks` passes the root page and a fine copy of it, and reports its own reason on each of seven broken copies, one per condition: `scroll`, `height`, `label`, `focus`, `colour-and-weight`, `primary` and `accessibility`.
 - `first-load-bytes` keeps the CSS (gzipped) and fonts of a first load with an empty cache at or under 250,000 bytes.
 

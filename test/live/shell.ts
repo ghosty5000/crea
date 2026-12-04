@@ -140,12 +140,14 @@ async function onCopies(browser: Browser): Promise<{ copies: Record<string, stri
     await cdp.send("CSS.enable");
     const { root } = await cdp.send("DOM.getDocument", { depth: -1 });
     const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: "header span" });
+    // The organization's name is in Host Grotesk and the member's in Inter, every letter from a served file.
+    const families = ["Host Grotesk", "Inter"];
     const polish = [];
-    let polishServed = nodeIds.length === 2;
-    for (const nodeId of nodeIds) {
+    let polishServed = nodeIds.length === families.length;
+    for (const [i, nodeId] of nodeIds.entries()) {
       const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
       polish.push(fonts.map((font) => `${font.familyName}${font.isCustomFont ? "" : " (device)"}`));
-      polishServed &&= fonts.every((font) => font.isCustomFont);
+      polishServed &&= fonts.every((font) => font.isCustomFont && font.familyName.startsWith(families[i]));
     }
     await page.close();
     return { copies, longNamesWidth, polish, polishServed };
