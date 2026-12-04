@@ -27,7 +27,7 @@ Preconditions:
 - **Choose Publish with no cookie.** `drive-publish` first sends `POST /proposals/winter-screening/approve` with no cookie. The status is 303 and the location is `/sign-in`.
 - **See the hidden guest link.** The same command requests `GET /events/winter-screening` with no cookie. The status is 404 and the body does not contain `Winter screening`.
 - **Sign in as the lead.** The command posts `film-club-lead` and the lead's password from `data/seed.json` to `/sign-in`. It keeps the `crea-session` cookie for the next two requests.
-- **Open the proposal.** The command requests `GET /proposals/winter-screening` with the lead's cookie. The status is 200 and the body contains `Winter screening` and `<button type="submit">Publish</button>`.
+- **Open the proposal.** The command requests `GET /proposals/winter-screening` with the lead's cookie. The status is 200 and the body contains `>Publish</button>`. The command checks only the button. `doctor` checks the title `Winter screening`.
 - **Choose Publish.** The command sends `POST /proposals/winter-screening/approve` with the lead's cookie and does not follow the redirect. The status is 303 and the location is `/events/winter-screening`.
 - **Land on the public page.** The command requests `GET /events/winter-screening` with no cookie. The status is 200, the heading is `Winter screening`, and the body has no Publish button.
 - **Read the result.** The command prints one JSON object with the status of each step: `{"ok":true,"unsigned":303,"beforePublic":404,"signIn":303,"proposal":200,"post":303,"afterPublic":200}`.
