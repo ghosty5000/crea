@@ -34,7 +34,7 @@ Sources: [Cloudflare Next.js guide](https://developers.cloudflare.com/workers/fr
 
 ## Landing order
 
-A PR (pull request) is one small bundle of code changes with its tests, proposed for merging into the main code and reviewed before it lands. There are 26.
+A PR (pull request) is one small bundle of code changes with its tests, proposed for merging into the main code and reviewed before it lands. There are 27.
 
 | # | PR | Chunk | One visible result |
 | --- | --- | --- | --- |
@@ -61,7 +61,8 @@ A PR (pull request) is one small bundle of code changes with its tests, proposed
 | 19 | `m1-19-closing-pages` | 6 | Not-found and error pages in Crea Blue, and one scan that checks every page |
 | 20 | `m1-20-share-links` | 7 Share (extra) | A pasted link shows a preview, and "Add to calendar" downloads a file |
 | 21 | `m1-21-qr` | 7 Share (extra) | The host downloads a QR code for the event link |
-| 22 | `m1-22-health-and-logs` | 7 Launch | The health address reports the database, every request leaves one log line, and an error reaches Sentry |
+| 22a | `m1-22a-health-and-logs` | 7 Launch | The health address reports the database, and every request leaves one log line |
+| 22b | `m1-22b-sentry-alerts` | 7 | An error reaches Sentry with nothing personal in it |
 | 23 | `m1-23-restore-drill` | 7 | A deleted event is restored from backup by following the runbook |
 | 24 | `m1-24-go-live` | 7 | Crea is at its own web address and an outside person files an event |
 
@@ -96,9 +97,10 @@ One file is open to every PR. A PR that adds, moves or removes a top-level folde
 | `m1-19-closing-pages` | 14, 18 | `app/routes/not-found.tsx`, `app/root.tsx` (the error boundary only), `test/closing-pages.test.ts`, `test/live/design-all.ts`, `.cursor/skills/verify-crea/features/closing-pages.md`, `docs/ui-log/m1-19-closing-pages.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
 | `m1-20-share-links` (extra) | 17 | `app/routes/public.event.tsx`, `app/routes/public.event.ics.ts`, `app/lib/calendar.ts`, `public/preview.png`, `app/routes.ts`, `test/share.test.ts`, `test/live/share-links.ts`, `.cursor/skills/verify-crea/features/share-links.md`, `docs/ui-log/m1-20-share-links.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
 | `m1-21-qr` (extra) | 14 | `package.json`, `package-lock.json`, `app/lib/qr.ts`, `app/routes/org.event.qr.ts`, `app/routes/org.event.tsx`, `app/routes.ts`, `test/qr.test.ts`, `test/live/qr.ts`, `.cursor/skills/verify-crea/features/qr.md`, `docs/ui-log/m1-21-qr.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-22-health-and-logs` | 08 | `package.json`, `package-lock.json`, `app/routes/health.ts`, `workers/app.ts`, `app/lib/log.ts`, `app/lib/alerts.ts`, `test/log.test.ts`, `test/alerts.test.ts`, `test/live/health.ts`, `.cursor/skills/verify-crea/features/health.md` |
+| `m1-22a-health-and-logs` | 08 | `app/routes/health.ts`, `workers/app.ts`, `app/lib/log.ts`, `test/log.test.ts`, `test/live/health.ts`, `.cursor/skills/verify-crea/features/health.md` |
+| `m1-22b-sentry-alerts` | 22a | `package.json`, `package-lock.json`, `workers/app.ts`, `app/lib/alerts.ts`, `test/alerts.test.ts`, `.cursor/skills/verify-crea/features/health.md` (one Gotchas line) |
 | `m1-23-restore-drill` | 07 | `docs/runbook.md`, `scripts/ops/export.ts`, `scripts/ops/restore-check.ts`, `test/live/restore.ts` |
-| `m1-24-go-live` | 09, 19, 22, 23 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
+| `m1-24-go-live` | 09, 19, 22a, 22b, 23 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
 
 File names follow Cloudflare's React Router scaffold. If the scaffold names a file differently, `m1-01a-scaffold` records the real name here before anything else builds on it. It found none that differ. The scaffold's three tsconfig files are kept: `tsconfig.json` points at `tsconfig.cloudflare.json`, which checks `app/` and `workers/` without Node's types, and at `tsconfig.node.json`, which checks the scripts, the tests (except `test/publish-rule.test.ts` until m1-16), the configs and `verify.ts` with them, and all of `app/` and `workers/` again, because tests import that code. `worker-configuration.d.ts` is made by `wrangler types` inside `npm run typecheck` and is not committed.
 
@@ -114,14 +116,14 @@ File names follow Cloudflare's React Router scaffold. If the scaffold names a fi
                                                                 ├─ 16  └──────────┐
                                                                 └─ 17 ─┬─ 18 ─────┴─ 19 ─┐
                                                                        └─ 20 (extra)     │
-                                         08 ── 22 ─┐                                     │
-                                         07 ── 23 ─┴─────────────────────────────── 09 ──┴─ 24
+                                         08 ── 22a ── 22b ─┐                             │
+                                         07 ── 23 ─────────┴─────────────────────── 09 ──┴─ 24
 ```
 
 - After `m1-01a-scaffold`: 01b, 04 and 06 touch different files and run side by side. After 01b comes 01c, and after 01c, 02 and 03 join them. Both edit `wrangler.jsonc`, so the second of them starts only after the first has merged.
 - `m1-12-public-page` runs beside 10 and 11.
 - After 13: the lane 14, and the lane 17 then 18, run beside each other. `m1-16-retire-old-server` runs beside both.
-- 22 and 23 touch only the health route, the log and scripts. They run beside anything from chunk 4 on.
+- 22a, 22b and 23 touch only the health route, the log, the alerts and scripts. They run beside anything from chunk 4 on. 22b starts after 22a has merged, because both edit `workers/app.ts`, and it also waits for the founder's Sentry key. 22a needs nothing from the founder.
 - The extras are 15 (keyboard), 20 (link preview and calendar file) and 21 (QR code). Nothing depends on any of them, and `m1-24-go-live` does not wait for them. If time runs short they ship after go-live and nothing else moves (R14). Where an extra and another PR edit the same page file, they go one after the other.
 
 Two writers never hold the same file. Each PR is built in its own git worktree, because another tool edits this checkout.
@@ -164,7 +166,7 @@ D6 and R5 replace the ban in `docs/plans/finished/PLAN.md` line 81. `m1-01a-scaf
 | `tailwindcss`, `@tailwindcss/vite` | 04 | Crea Blue is written in Tailwind 4 |
 | `@workos-inc/authkit-react-router`, `@workos-inc/node` | 02 | Sign-in. Dropped if the fallback in the framework decision is used |
 | `qrcode-generator` | 21 | QR error-correction maths. No dependencies of its own |
-| Sentry's Cloudflare package (one package; exact name and version taken from Sentry's documentation in that PR) | 22 | Error alerts, as `STACK.md` requires |
+| Sentry's Cloudflare package (one package; exact name and version taken from Sentry's documentation in that PR) | 22b | Error alerts, as `STACK.md` requires |
 | `@playwright/test`, `@axe-core/playwright` | 04 | Test-only, never shipped to users. They open pages in a real browser for the design checks and the keyboard check. Listed in `STACK.md` |
 
 Nothing else is added without a new row here and a reason, and nothing outside `STACK.md` without the founder's yes. TypeScript runs in strict mode.
@@ -925,36 +927,62 @@ Perf
 Operator review
 - [ ] The operator has scanned a downloaded code and approved the merge.
 
-### m1-22-health-and-logs
+### m1-22a-health-and-logs
+
+Split from `m1-22-health-and-logs` on 5 December 2026, so that the health check and the log lines do not wait for the Sentry account. Error alerts are `m1-22b-sentry-alerts`.
 
 Depends on
-- [ ] `m1-08-membership-gate` merged. The founder has a Sentry account and has put its key into Doppler configs `stg` and `prd`.
+- [ ] `m1-08-membership-gate` merged. Nothing is needed from the founder.
 
 Files
-- [ ] Only the files in the dependency table. Adds Sentry's Cloudflare package at an exact version.
+- [ ] Only the files in the dependency table. Adds no package.
 
 Change
-- [ ] `/health` also runs one read against D1 and reports `database: "ok"` or answers 503. Every request writes one JSON log line: path with event ids kept and nothing else personal, status, ms taken, organization, member id. Never a cookie, token, email or form text. A failed save logs the reason. Unhandled errors go to Sentry through `alerts.ts`, which strips the request body, cookies, headers and any person's name or email before sending, and sends only the path, status, release and organization id (`STACK.md` hard limit 4). The Sentry key lives in Doppler and reaches the Worker as a Cloudflare secret pushed by `scripts/ops/push-secrets.ts`.
+- [ ] `/health` also runs one read against D1 and reports `database: "ok"` or answers 503. Every request writes one JSON log line through `log.ts`: path with event ids kept and nothing else personal, status, ms taken, organization, member id. Never a cookie, token, email or form text. A failed save logs the reason.
 
 Result
-- [ ] With the database unbound, `/health` answers 503. A normal page view leaves exactly one log line. A page that throws shows the plain error page and the founder gets a Sentry alert.
+- [ ] With the database unbound, `/health` answers 503. A normal page view leaves exactly one log line.
 
 Verification
 
 Unit
 - [ ] The log line for a sign-in callback and for a form post contains none of: the cookie value, the code parameter, the email, the title typed.
 - [ ] Health with a failing database read is 503 and names the database.
-- [ ] The object `alerts.ts` would send for an error raised during a form post contains none of: the email, the member's name, the cookie, the title typed.
-- [ ] With no Sentry key set, the app runs and logs that alerts are off.
 
 Live
 - [ ] `test/live/health.ts` loads three pages and reads three log lines from the local runner's output.
 - [ ] Skill: `features/health.md` gains the database report and the 503 case, and `verify.ts doctor` now fails when the database is unreachable.
 - [ ] On the preview, `wrangler tail` shows one line per request.
-- [ ] A route made to throw on the preview produces one Sentry event within a minute, and the event holds no email, name, cookie or form text.
 
 Perf
 - [ ] Metric: median ms of 10 `GET /health`. Baseline: `m1-01a`. Fail number: median above 60.
+
+### m1-22b-sentry-alerts
+
+Depends on
+- [ ] `m1-22a-health-and-logs` merged. The founder has a Sentry account and has put its key into Doppler configs `stg` and `prd`.
+
+Files
+- [ ] Only the files in the dependency table. Adds Sentry's Cloudflare package at an exact version.
+
+Change
+- [ ] Unhandled errors go to Sentry through `alerts.ts`, which strips the request body, cookies, headers and any person's name or email before sending, and sends only the path, status, release and organization id (`STACK.md` hard limit 4). The Sentry key lives in Doppler and reaches the Worker as a Cloudflare secret pushed by `scripts/ops/push-secrets.ts`. With no key set, the app runs and its log line says alerts are off.
+
+Result
+- [ ] A route that throws on the preview produces a Sentry alert for the founder, and the alert holds nothing personal.
+
+Verification
+
+Unit
+- [ ] The object `alerts.ts` would send for an error raised during a form post contains none of: the email, the member's name, the cookie, the title typed.
+- [ ] With no Sentry key set, the app runs and logs that alerts are off.
+
+Live
+- [ ] A route made to throw on the preview produces one Sentry event within a minute, and the event holds no email, name, cookie or form text.
+- [ ] Skill: `features/health.md` gains one Gotchas line saying alerts are off when no Sentry key is set, and `verify.ts drive health` still passes with its evidence kept after cleanup.
+
+Perf
+- [ ] Metric: median ms of 10 `GET /health`. Baseline: `m1-22a`. Fail number: more than 5 above the baseline. A miss means the Sentry wrapper does work on requests that do not fail.
 
 ### m1-23-restore-drill
 
@@ -982,7 +1010,7 @@ Live
 ### m1-24-go-live
 
 Depends on
-- [ ] `m1-09`, `m1-19`, `m1-22` and `m1-23` merged. The extras (15, 20, 21) are not required. The founder has bought the web address through Cloudflare, and the WorkOS production environment exists. Its keys and a cookie password are in Doppler config `prd`. The sign-in page stays on WorkOS's free address.
+- [ ] `m1-09`, `m1-19`, `m1-22a`, `m1-22b` and `m1-23` merged. The extras (15, 20, 21) are not required. The founder has bought the web address through Cloudflare, and the WorkOS production environment exists. Its keys and a cookie password are in Doppler config `prd`. The sign-in page stays on WorkOS's free address.
 
 Files
 - [ ] Only the files in the dependency table.
@@ -1022,20 +1050,20 @@ In these tables "01" means `m1-01a-scaffold`, `m1-01b-deploy` and `m1-01c-https-
 | Row | What it requires | PRs |
 | --- | --- | --- |
 | H1 | Ids not from titles, addresses scoped to the team, session checked against membership every request, author on every record | 05 (ids, scoping), 07 (author), 08 (membership check), 11, 12, 13 (isolation test) |
-| H2 | Safe at a public address: HTTPS, `Secure` cookie, sign-in limits, sessions survive a restart, health check, backups | 01b (public address), 01c (HTTPS), 02 (cookie, limits recorded), 08 (survives restart), 22 (health), 23 (backups), 24 (all on production) |
+| H2 | Safe at a public address: HTTPS, `Secure` cookie, sign-in limits, sessions survive a restart, health check, backups | 01b (public address), 01c (HTTPS), 02 (cookie, limits recorded), 08 (survives restart), 22a (health), 23 (backups), 24 (all on production) |
 | H3 | Time zone per team, titles in any script, larger form limit that returns what was typed | 17, 18 |
 | H4 | Checks run in parallel, missing live scripts exist, old-rule tests rewritten, M0 status corrected | 01 (port per run), 03 (database per run), 02 and 11 (the two scripts), 06 (lead rule test), 16 (old tests retired, plans marked) |
 | E1 | Link preview, QR code, add-to-calendar file | 20, 21 |
 | R2 | One account per person, a role per team | 05 (`memberships`), 08 |
 | R3 | The operator creates teams and invites people | 09. One change from the row's wording: WorkOS emails the invite, as R19 says |
 | R5 | Approved package list and the rule for adding | "Outside packages" above, 01, 21 |
-| R11 | 200, 200, 5,000 characters and 64 KB; health reports the store; data-changing live scripts run on a throwaway copy; read-only smoke check | 18, 22, 01 and 03, 24 |
+| R11 | 200, 200, 5,000 characters and 64 KB; health reports the store; data-changing live scripts run on a throwaway copy; read-only smoke check | 18, 22a, 01 and 03, 24 |
 | R12 | Finding 1 fixed; `docs/plans/finished/PLAN.md` line 81; `npm run live` in per-PR checks; missing `whoMustApprove` rejected | 06, 01, 01, 05 |
 | R17 | Events is home; QR on the host's share panel; zone named; one fixed preview image; fonts served by Crea; text direction | 10, 21, 17, 20, 04, 18 |
-| Verification skill (founder's question, 3 December) | A working skill for the new app at every step, old parts removed only when the old server goes | 01a (new skill, health), each feature PR's Skill box (08 to 15, 17 to 21), 22 and 24 (updates), 16 (old parts deleted) |
+| Verification skill (founder's question, 3 December) | A working skill for the new app at every step, old parts removed only when the old server goes | 01a (new skill, health), each feature PR's Skill box (08 to 15, 17 to 21), 22a, 22b and 24 (updates), 16 (old parts deleted) |
 | Design review passes 1 to 7 | Crea Blue on every page, phone and laptop, accessibility | 04 (tokens and the shared check), each page PR's Design box (10 to 14, 20, 21), 19 (closing pages and the all-pages scan) |
 | R19 | Cloudflare Workers and D1, WorkOS | 01, 02, 03, and every PR after |
-| `STACK.md` | Framework recorded; GitHub Actions on every PR; preview deployments as the test copy; Sentry; Cloudflare health checks; strict TypeScript | 01a (framework, strict), 01b (Actions, previews), 04 (Playwright), 22 (Sentry), 24 (health checks) |
+| `STACK.md` | Framework recorded; GitHub Actions on every PR; preview deployments as the test copy; Sentry; Cloudflare health checks; strict TypeScript | 01a (framework, strict), 01b (Actions, previews), 04 (Playwright), 22b (Sentry), 24 (health checks) |
 
 Also covered though not asked for: R14 (20 and 21 are the extras that wait, and the founder added 15 to them on 3 December), R16 (04).
 
@@ -1073,9 +1101,9 @@ Email from Crea (Resend), self-serve sign-up, payment (Stripe), image storage (R
 
 ### What a PR is
 
-A PR (pull request) is one small bundle of code changes with its tests, proposed for merging into the main code and reviewed before it lands. M1 is 26 of them. Each line below says what code gets written and what you can see when it is done.
+A PR (pull request) is one small bundle of code changes with its tests, proposed for merging into the main code and reviewed before it lands. M1 is 27 of them. Each line below says what code gets written and what you can see when it is done.
 
-### The 26 PRs, one line each
+### The 27 PRs, one line each
 
 Foundation
 - **1a. Scaffold.** Code: a new, empty Crea app in TypeScript and React Router, with a health address, the test runner, and a fresh version of the verification skill agents use to prove the app works. You see: it answers "ok" on this laptop.
@@ -1113,7 +1141,8 @@ Finishing the look
 Share and launch
 - **20. Link preview and calendar (extra).** Code: preview tags and a calendar file. You see: a pasted link shows a preview; "Add to calendar" works. Waits if time is short.
 - **21. QR code (extra).** Code: a QR image for each event. You see: download it and scan it. Waits if time is short.
-- **22. Health, logs and alerts.** Code: a fuller health check, a log line per request, Sentry. You see: an alert when something breaks.
+- **22a. Health and logs.** Code: a fuller health check and one log line per request, with nothing personal in it. You see: the health address says whether the database is fine.
+- **22b. Alerts.** Code: errors sent to Sentry with names, emails and cookies stripped out. You see: an alert when something breaks. Waits for your Sentry account; 22a does not.
 - **23. Restore drill.** Code: backup scripts and a written runbook. You see: a deleted event brought back by following the steps.
 - **24. Go live.** Code: the web address and production settings. You see: Crea at its own address, and an outside person files an event while you watch.
 
@@ -1132,7 +1161,7 @@ Each PR that adds something you can see also teaches the verification skill how 
 | Before PR 2 | Setup step 2: in Doppler, make sure configs `dev` and `stg` both hold the WorkOS staging keys and a cookie password. `dev` already has the two keys. The keys never go in a file or in GitHub | 10 minutes |
 | After PR 2 | Delete the old `.dev.vars` file from your Crea folder. While it exists, the app reads it instead of Doppler | 1 minute |
 | During | Look at each of the ten page PRs when it is ready, on your phone and laptop | 5 to 10 minutes each |
-| Before PR 22 | Create the Sentry account and put its key into Doppler configs `stg` and `prd`. The free plan is enough | 10 minutes |
+| Before PR 22b | Create the Sentry account and put its key into Doppler configs `stg` and `prd`. The free plan is enough | 10 minutes |
 | Around 17 December | CodeRabbit's trial ends. Decide whether to pay for it or drop it | 5 minutes |
 | Before PR 24 | Choose and buy the web address through Cloudflare, usually $10 to $15 a year | 15 minutes |
 | Before PR 24 | Create the WorkOS production environment and put its keys and a cookie password into Doppler config `prd` | 10 minutes |
@@ -1144,7 +1173,7 @@ Each PR that adds something you can see also teaches the verification skill how 
 2. **Invite emails.** WorkOS sends the invite email itself, so the first email a team sees comes from WorkOS's sender, not Crea's.
 3. **One real risk.** WorkOS does not document running inside Cloudflare. PR 2 exists to find out in the first days. If its helper does not work, the fallback costs about a day and changes nothing you would see.
 4. **Uptime alerts.** Cloudflare's health checks may need a paid plan on the web address. If so, you will be asked before anything is switched on.
-5. **Time.** 26 small PRs is roughly three weeks of Claude Code sessions with some running side by side. That fits a March or April pitch with room to spare. If time gets short, PRs 15, 20 and 21 wait and nothing else moves.
+5. **Time.** 27 small PRs is roughly three weeks of Claude Code sessions with some running side by side. That fits a March or April pitch with room to spare. If time gets short, PRs 15, 20 and 21 wait and nothing else moves.
 
 ### Where this stands
 
