@@ -10,7 +10,8 @@ import { createServer } from "vite";
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(`${repo}/${path}`, "utf8");
 
-test("the shell's top bar shows its five items in order and exactly one primary button", async (t) => {
+// The rendered top bar, after checking that it holds its five items in order.
+async function topBar(t: test.TestContext, pageHasMainAction?: boolean): Promise<string> {
   // Node runs .ts files but not .tsx, so Vite compiles the component, as it does for the app.
   const vite = await createServer({ root: repo, configFile: false, appType: "custom", server: { middlewareMode: true }, logLevel: "silent" });
   t.after(() => vite.close());
@@ -18,6 +19,7 @@ test("the shell's top bar shows its five items in order and exactly one primary 
   const shell = createElement(Shell, {
     organization: { name: "Film Club", slug: "film-club" },
     member: { name: "Ada Lovelace" },
+    pageHasMainAction,
     children: "The page",
   });
   const html = renderToString(createElement(MemoryRouter, null, shell));
@@ -26,8 +28,21 @@ test("the shell's top bar shows its five items in order and exactly one primary 
   const at = ["Film Club", ">Events</a>", ">New event</a>", "Ada Lovelace", ">Sign out</button>"].map((item) => bar.indexOf(item));
   assert.ok(at.every((i) => i >= 0), `the top bar misses an item: ${bar}`);
   assert.deepEqual(at, [...at].sort((a, b) => a - b));
+  return bar;
+}
+
+test("the shell's top bar shows its five items in order and exactly one primary button", async (t) => {
+  const bar = await topBar(t);
   assert.equal(bar.match(/btn-primary/g)?.length, 1);
   assert.match(bar, /btn-primary"[^>]*>New event</);
+});
+
+test("on a page with its own main action, New event looks like Events and the top bar has no primary", async (t) => {
+  const bar = await topBar(t, true);
+  assert.doesNotMatch(bar, /btn-primary/);
+  const look = (label: string) => bar.match(new RegExp(`class="([^"]*)"[^>]*>${label}</a>`))?.[1];
+  assert.ok(look("Events"));
+  assert.equal(look("New event"), look("Events"));
 });
 
 test("the stylesheet defines every colour in the design document's palette and no font weight above 500", () => {

@@ -4,6 +4,8 @@ import { Link } from "react-router";
 export type ShellProps = {
   organization: { name: string; slug: string };
   member: { name: string };
+  // The page has its own main action, such as Propose or Approve. A page has one primary, so New event steps down.
+  pageHasMainAction?: boolean;
   children: ReactNode;
 };
 
@@ -11,7 +13,7 @@ const textControl = "inline-flex h-11 items-center t-sub font-medium";
 
 // The top bar every host page shares, then the page. On a phone the two groups wrap to two rows; nothing hides
 // behind a menu.
-export function Shell({ organization, member, children }: ShellProps) {
+export function Shell({ organization, member, pageHasMainAction, children }: ShellProps) {
   const home = `/o/${organization.slug}`;
   return (
     <>
@@ -22,7 +24,7 @@ export function Shell({ organization, member, children }: ShellProps) {
             <Link to={home} className={textControl}>
               Events
             </Link>
-            <Link to={`${home}/events/new`} className={`${textControl} rounded-ctl px-4 btn-primary`}>
+            <Link to={`${home}/events/new`} className={pageHasMainAction ? textControl : `${textControl} rounded-ctl px-4 btn-primary`}>
               New event
             </Link>
           </nav>
