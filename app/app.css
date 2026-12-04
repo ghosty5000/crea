@@ -4,8 +4,28 @@
    token is for. Every colour a page may use is written in this file and nowhere else: test/live/lib/design-checks.ts
    reads its colours from here. */
 
-/* Fonts are served by Crea itself (R17). Both files are the capstone's variable latin subsets; the weight range keeps
-   them to 400 and 500. Other scripts fall back to the device's fonts. */
+/* Fonts are served by Crea itself (R17), each family as the capstone's variable latin and latin-ext subsets; the weight
+   range keeps them to 400 and 500. A browser fetches a latin-ext file only when a page holds a letter in its
+   unicode-range, such as Ł or ř. Other scripts, and most Vietnamese letters, fall back to the device's fonts. The OFL
+   licence of each family is beside its files. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("/fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Host Grotesk";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("/fonts/host-grotesk-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 @font-face {
   font-family: "Inter";
   font-style: normal;
