@@ -97,7 +97,7 @@ One file is open to every PR. A PR that adds, moves or removes a top-level folde
 | `m1-19-closing-pages` | 14, 18 | `app/routes/not-found.tsx`, `app/root.tsx` (the error boundary only), `test/closing-pages.test.ts`, `test/live/design-all.ts`, `.cursor/skills/verify-crea/features/closing-pages.md`, `docs/ui-log/m1-19-closing-pages.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
 | `m1-20-share-links` (extra) | 17 | `app/routes/public.event.tsx`, `app/routes/public.event.ics.ts`, `app/lib/calendar.ts`, `public/preview.png`, `app/routes.ts`, `test/share.test.ts`, `test/live/share-links.ts`, `.cursor/skills/verify-crea/features/share-links.md`, `docs/ui-log/m1-20-share-links.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
 | `m1-21-qr` (extra) | 14 | `package.json`, `package-lock.json`, `app/lib/qr.ts`, `app/routes/org.event.qr.ts`, `app/routes/org.event.tsx`, `app/routes.ts`, `test/qr.test.ts`, `test/live/qr.ts`, `.cursor/skills/verify-crea/features/qr.md`, `docs/ui-log/m1-21-qr.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-22a-health-and-logs` | 08 | `app/routes/health.ts`, `workers/app.ts`, `app/lib/log.ts`, `test/log.test.ts`, `test/live/health.ts`, `.cursor/skills/verify-crea/features/health.md` |
+| `m1-22a-health-and-logs` | 08 | `app/routes/health.ts`, `workers/app.ts`, `app/lib/log.ts`, `test/health.test.ts`, `test/log.test.ts`, `test/live/health.ts`, `.cursor/skills/verify-crea/features/health.md` |
 | `m1-22b-sentry-alerts` | 22a | `package.json`, `package-lock.json`, `workers/app.ts`, `app/lib/alerts.ts`, `test/alerts.test.ts`, `.cursor/skills/verify-crea/features/health.md` (one Gotchas line) |
 | `m1-23-restore-drill` | 07 | `docs/runbook.md`, `scripts/ops/export.ts`, `scripts/ops/restore-check.ts`, `test/live/restore.ts` |
 | `m1-24-go-live` | 09, 19, 22a, 22b, 23 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
@@ -123,7 +123,7 @@ File names follow Cloudflare's React Router scaffold. If the scaffold names a fi
 - After `m1-01a-scaffold`: 01b, 04 and 06 touch different files and run side by side. After 01b comes 01c, and after 01c, 02 and 03 join them. Both edit `wrangler.jsonc`, so the second of them starts only after the first has merged.
 - `m1-12-public-page` runs beside 10 and 11.
 - After 13: the lane 14, and the lane 17 then 18, run beside each other. `m1-16-retire-old-server` runs beside both.
-- 22a, 22b and 23 touch only the health route, the log, the alerts and scripts. They run beside anything from chunk 4 on. 22b starts after 22a has merged, because both edit `workers/app.ts`, and it also waits for the founder's Sentry key. 22a needs nothing from the founder.
+- 22a, 22b and 23 touch only the health route, the log, the alerts and scripts. They run beside anything from chunk 4 on. 22b starts after 22a has merged, because both edit `workers/app.ts`, and it also waits for the founder's Sentry key. 22a needs nothing from the founder. Shared files keep some pairs apart: 18 never runs beside 22a or 22b (all three edit `workers/app.ts`), and 16 and 21 never run beside 22b (they edit `package.json` too).
 - The extras are 15 (keyboard), 20 (link preview and calendar file) and 21 (QR code). Nothing depends on any of them, and `m1-24-go-live` does not wait for them. If time runs short they ship after go-live and nothing else moves (R14). Where an extra and another PR edit the same page file, they go one after the other.
 
 Two writers never hold the same file. Each PR is built in its own git worktree, because another tool edits this checkout.
@@ -948,6 +948,7 @@ Verification
 Unit
 - [ ] The log line for a sign-in callback and for a form post contains none of: the cookie value, the code parameter, the email, the title typed.
 - [ ] Health with a failing database read is 503 and names the database.
+- [ ] `test/health.test.ts` expects the `database` field in the `/health` body.
 
 Live
 - [ ] `test/live/health.ts` loads three pages and reads three log lines from the local runner's output.
@@ -1141,7 +1142,7 @@ Finishing the look
 Share and launch
 - **20. Link preview and calendar (extra).** Code: preview tags and a calendar file. You see: a pasted link shows a preview; "Add to calendar" works. Waits if time is short.
 - **21. QR code (extra).** Code: a QR image for each event. You see: download it and scan it. Waits if time is short.
-- **22a. Health and logs.** Code: a fuller health check and one log line per request, with nothing personal in it. You see: the health address says whether the database is fine.
+- **22a. Health and logs.** Code: a fuller health check and one log line per request, with no name, email, cookie or typed text in it. You see: the health address says whether the database is fine.
 - **22b. Alerts.** Code: errors sent to Sentry with names, emails and cookies stripped out. You see: an alert when something breaks. Waits for your Sentry account; 22a does not.
 - **23. Restore drill.** Code: backup scripts and a written runbook. You see: a deleted event brought back by following the steps.
 - **24. Go live.** Code: the web address and production settings. You see: Crea at its own address, and an outside person files an event while you watch.
