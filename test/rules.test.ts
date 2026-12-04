@@ -92,9 +92,12 @@ test("a lead of the event's organization approves it, and a second approve retur
 });
 
 test("approve by a member, by a lead of another organization, and by a person with no membership each fail (finding 2)", () => {
-  assert.deepEqual(approve(pending, sam), { status: "refused" });
-  assert.deepEqual(approve(pending, yuki), { status: "refused" });
-  assert.deepEqual(approve(pending, null), { status: "refused" });
+  // The second event is published and its newest revision still waits, so an approve would name a new approver.
+  for (const event of [pending, { ...pending, status: "published" }]) {
+    assert.deepEqual(approve(event, sam), { status: "refused" });
+    assert.deepEqual(approve(event, yuki), { status: "refused" });
+    assert.deepEqual(approve(event, null), { status: "refused" });
+  }
 });
 
 test("a lead's approve does not bring back a taken-down event or one with an unknown status", () => {
