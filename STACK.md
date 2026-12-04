@@ -22,7 +22,7 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 | QR codes | `qrcode-generator` | Other QR packages |
 | Deploy tool | `wrangler` | Other deploy tools |
 | Browser tests (test-only, never shipped to users) | `@playwright/test` and `@axe-core/playwright` | Cypress, Selenium, other browser test tools |
-| Code backup and checks on every PR | GitHub, private repository, GitHub Actions | A public repository |
+| Code backup and checks on every PR | GitHub, private repository, GitHub Actions, on the GitHub Pro plan (the founder's yes, 4 December 2026) so GitHub can block merges into `main` | A public repository |
 | Error alerts | Sentry | Other error trackers |
 | Uptime check | Cloudflare health checks | Paid monitoring services |
 | Test copy of the site | Cloudflare preview deployments | A second hosting account |
@@ -31,7 +31,7 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 
 Cost rule: free plans first. The WorkOS sign-in page stays on WorkOS's free address for now. Moving to a paid plan anywhere needs the founder's yes.
 
-Code review: CodeRabbit reviews every PR on GitHub (14-day trial from 3 December 2026). Judge each of its comments on its merits; it does not decide what merges. `.coderabbit.yaml` turns on its request-changes workflow: a PR shows "Changes requested" from CodeRabbit while a finding is open, and CodeRabbit approves once its threads are resolved. Its approval alone does not prove each finding was handled, so the merge rule checks that too. A PR merges only when every check is green, CodeRabbit shows Approved, and every finding, whether in a thread or only in CodeRabbit's review summary (such as a nitpick or an outside-diff comment), is fixed or answered in the PR with a reason, and no conversation is left unresolved. The trial ends on 17 December 2026. The founder decides then what replaces CodeRabbit's approval if it stops reviewing.
+Code review: CodeRabbit reviews every PR on GitHub (14-day trial from 3 December 2026). Judge each of its comments on its merits. `.coderabbit.yaml` makes it review closely, with extra checks on `app/`, `workers/` and `migrations/`, and turns on automatic approval: a PR shows "Changes requested" from CodeRabbit while a finding is open, and CodeRabbit approves once its threads are resolved. No `@coderabbitai` command can approve a PR or close its findings. Its approval alone does not prove each finding was handled, so the merge rule checks that too. A PR merges only when every check is green, CodeRabbit shows Approved, and every finding, whether in a thread or only in CodeRabbit's review summary (such as a nitpick or an outside-diff comment), is fixed or answered in the PR with a reason, and no conversation is left unresolved. GitHub enforces part of this on `main`, for everyone including the founder: the `checks`, `Workers Builds: crea` and `CodeRabbit` checks must pass, the branch must be up to date with `main`, and every conversation must be resolved. GitHub counts a skipped CodeRabbit review as passing, so when CodeRabbit skips one, ask for a review with `@coderabbitai review` and wait for it. The trial ends on 17 December 2026. The founder decides then what replaces CodeRabbit's approval if it stops reviewing.
 
 ## Planned, not built yet
 
