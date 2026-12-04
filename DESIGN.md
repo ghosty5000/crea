@@ -39,7 +39,7 @@ Blue means "this is yours or this is now": links, the selected item, the primary
 
 ## Type
 
-Host Grotesk for headings and event names, Inter for everything else. Crea serves both from `public/fonts/` (R17): the capstone's variable latin files, held to weights 400 and 500 by their `@font-face` rules. Text in other scripts falls back to the device's fonts. Tailwind has only `font-normal` (400) and `font-medium` (500), and no text sizes of its own; every size is one of these utilities.
+Host Grotesk for headings and event names, Inter for everything else. Crea serves both from `public/fonts/` (R17): the capstone's variable latin and latin-ext files, held to weights 400 and 500 by their `@font-face` rules, with each family's OFL licence beside them. A browser fetches a latin-ext file only when the page holds a letter such as Ł, ř, Ş, ğ or Đ. Most Vietnamese letters (ặ, ế, ử) and every other script fall back to the device's fonts. Tailwind has only `font-normal` (400) and `font-medium` (500), and no text sizes of its own; every size is one of these utilities.
 
 | Utility | Size / line, px | Weight | Use |
 | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ Changed from the capstone: its `DESIGN.md` gives `t-large` and `t-title1` 500, i
 
 ## The shell
 
-`app/components/Shell.tsx` is the top bar every host page shares, then the page in `<main>`. The bar holds, in order: the organization's name, Events, New event (the primary), the member's name, and Sign out. On a laptop it is one row; at 375 px it wraps to two rows, and nothing hides behind a menu.
+`app/components/Shell.tsx` is the top bar every host page shares, then the page in `<main>`. The bar holds, in order: the organization's name, Events, New event (the primary), the member's name, and Sign out. On a laptop it is one row; at 375 px it wraps to two rows, and nothing hides behind a menu. A long name wraps inside its own line. A page with its own main action, such as Propose or Approve, passes `pageHasMainAction` to `Shell`: that page keeps the one primary, and New event becomes a plain word like Events.
 
 ## Writing
 
@@ -84,14 +84,25 @@ Short and plain, second person, sentence case in the source. Numerals. No "pleas
 
 ## The design check
 
-`designChecks(address)` in `test/live/lib/design-checks.ts` opens a page in a real browser at 375 and 1280 px and returns what breaks the rules above. Every PR that adds or changes a page calls it from that page's live script. It fails a page when:
+`designChecks(address)` in `test/live/lib/design-checks.ts` opens a page in a real browser at 375 and 1280 px and returns what breaks the rules above. Every PR that adds or changes a page calls it from that page's live script. It fails a page when, at either width:
 
-- the page scrolls sideways;
-- a button, link-button or input is under 44 px tall;
-- an input has no visible label;
-- a control shows no visible change when it takes keyboard focus, or cannot be reached with Tab;
-- a colour in use is not written in `app/app.css`, or any text is heavier than 500;
-- it has more than one primary, or a form and no primary;
-- the accessibility scan (axe) reports anything.
+- the page is wider than the window, so it scrolls sideways;
+- a control is under 44 px tall, disabled ones included. Controls are buttons, inputs, selects, text areas, `summary`, anything with `tabindex` or `role="button"`, and link-buttons. A link is a link-button unless it is laid out inline and paints only its words; a fill, a border or a shadow makes it one;
+- an input, select or text area has no visible label: a `<label>` for it, or the element its `aria-labelledby` names, that is laid out, larger than 1 px each way, on the page and not empty. Screen-reader-only and off-screen labels do not count;
+- a control shows no change in the pixels up to 4 px around it when it takes focus from Tab, stays off-screen when focused, or cannot be reached with Tab;
+- a colour in use is not written in `app/app.css`. Colours are read at rest only, never in hover, focus or press: text, background, caret, border, outline, underline, box shadow, and an SVG's fill and stroke. Gradients and opacity are not read;
+- any element is heavier than 500;
+- more than one control is filled with `action`, disabled ones included, or the page has a form and no such control;
+- the accessibility scan (axe) reports any violation.
 
 Rows and hairlines, sentence case and the order of a page's content are for the operator's review.
+
+## Left out of the capstone's stylesheet
+
+- Dark mode and its themes: the plan copies the light theme only, and the page is always `#FFFFFF` (R16).
+- `prefers-contrast: more`: it swaps in stronger greys (ink at 92, 80, 60 and 40 %) that are not tokens here. Add them to the palette first.
+- The underline focus for text fields: the capstone removes the ring from fields and shows a `line-state` underline instead. The ring stays on every field until the first form draws that underline, so no field is ever left without focus.
+- `prefers-reduced-motion`: the capstone's rule tames page, sheet and icon animations that Crea does not have. Crea's only motion is the primary's press. Add the rule with the first animation.
+- `t-stat` and `t-stat-lg`: 40 and 52 px numbers for statistics, which no M1 page shows.
+- The `hit`, `hit-text` and `hit-y` utilities: they grow a small control's tap area with an invisible box. Crea makes every control 44 px tall instead, which the design check can measure.
+- The `--float` shadow: it lifts floating sheets and menus. M1 has none, its shadow colours are not tokens, and Crea Blue is flat at rest.
