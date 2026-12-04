@@ -86,7 +86,7 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 | `m1-13-approve` | 11, 12 | `app/routes/org.event.tsx`, `app/routes/org.event.approve.ts`, `app/routes.ts`, `test/approve.test.ts`, `test/isolation.test.ts`, `test/live/approve.ts`, `.cursor/skills/verify-crea/features/approve.md` |
 | `m1-14-history` | 13 | `app/routes/org.event.tsx`, `app/components/History.tsx`, `app/lib/store.ts`, `test/history.test.ts`, `test/live/history.ts`, `.cursor/skills/verify-crea/features/history.md` |
 | `m1-15-keyboard` (extra) | 14 | `app/components/Keys.tsx`, `app/root.tsx`, `app/routes/org.events.tsx`, `app/routes/org.event.tsx`, `test/keys.test.ts`, `test/live/keyboard.ts`, `.cursor/skills/verify-crea/features/keyboard.md` |
-| `m1-16-retire-old-server` | 13 | deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
+| `m1-16-retire-old-server` | 13 | deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
 | `m1-17-time-zones` | 13 | `app/lib/time.ts`, `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes/public.event.tsx`, `app/routes/org.events.tsx`, `test/time.test.ts`, `test/live/time-zones.ts`, `.cursor/skills/verify-crea/features/time-zones.md` |
 | `m1-18-any-text` | 17 | `app/lib/form.ts`, `app/routes/org.events.new.tsx`, `app/components/UserText.tsx`, `workers/app.ts`, `test/any-text.test.ts`, `test/live/any-text.ts`, `.cursor/skills/verify-crea/features/any-text.md` |
 | `m1-19-closing-pages` | 14, 18 | `app/routes/not-found.tsx`, `app/root.tsx` (the error boundary only), `test/closing-pages.test.ts`, `test/live/design-all.ts`, `.cursor/skills/verify-crea/features/closing-pages.md` |
@@ -709,11 +709,12 @@ Depends on
 - [ ] `m1-13-approve` merged. Every behaviour the old tests covered has a named new test, listed in this PR's notes.
 
 Files
-- [ ] Delete `src/`, `data/` and the nine old `test/*.js` files. In the skill, delete only the old server's parts: `verify.mjs`, `features/old-server/`, `evidence/publish/`, `evidence/file/` and the "Old server" section of `SKILL.md`. The new skill files are not touched. Edit `package.json`, `README.md`, `docs/plans/finished/PLAN.md` and `docs/plans/finished/PLAN-login.md`.
+- [ ] Delete `src/`, `data/` and the nine old `test/*.js` files. In the skill, delete only the old server's parts: `verify.mjs`, `features/old-server/`, `evidence/publish/`, `evidence/file/` and the "Old server" section of `SKILL.md`. The new skill files are not touched. Edit `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md` and `docs/plans/finished/PLAN-login.md`.
 - [ ] `test/publish-rule.test.ts` tests the old server in `src/`, so `tsconfig.node.json` leaves it out of the type check. When this PR deals with that test, it removes that exclusion from `tsconfig.node.json`.
 
 Change
 - [ ] Remove the Node server, the seed and their tests. Remove the `start` and `publish` scripts. Rewrite `README.md` to the settled framing: a team hosting platform, hosts first, with no line saying a university is the first buyer. Mark `docs/plans/finished/PLAN.md` and `docs/plans/finished/PLAN-login.md` as finished history and note that `test/live-sign-in.js` and `test/live-file.js` were delivered as `test/live/sign-in.ts` and `test/live/propose.ts`.
+- [ ] In `AGENTS.md`, under "Where things live", remove the rows for `src/`, `data/` and `test/*.js`, and remove the paragraph that says the old server sits beside the new app. Make the `test/publish-rule.test.ts` row say what that test drives after this PR.
 
 Result
 - [ ] The repository holds one app. `grep -r "4317\|winter-screening\|America/New_York" app test scripts` prints nothing.
