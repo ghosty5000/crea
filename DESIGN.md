@@ -84,15 +84,17 @@ Short and plain, second person, sentence case in the source. Numerals. No "pleas
 
 ## The design check
 
-`designChecks(address)` in `test/live/lib/design-checks.ts` opens a page in a real browser at 375 and 1280 px and returns what breaks the rules above. Every PR that adds or changes a page calls it from that page's live script. It fails a page when, at either width:
+`designChecks(address, cookies)` in `test/live/lib/design-checks.ts` opens a page in a real browser at 375 and 1280 px and returns what breaks the rules above. Every PR that adds or changes a page calls it from that page's live script. A signed-in page's script passes the session cookie it built as `cookies`, in the shape Playwright's `addCookies` takes: `[{ name, value, url }]`.
+
+If the browser ends up at another address than the one given, such as the sign-in page, the check fails and checks nothing else, because the page it was given was never seen. Otherwise it fails a page when, at either width:
 
 - the page is wider than the window, so it scrolls sideways;
-- a control is under 44 px tall, disabled ones included. Controls are buttons, inputs, selects, text areas, `summary`, anything with `tabindex` or `role="button"`, and link-buttons. A link is a link-button unless it is laid out inline and paints only its words; a fill, a border or a shadow makes it one;
+- a control is under 44 px tall, disabled ones included. Controls are buttons, inputs, selects, text areas, `summary`, anything with `role="button"` or a `tabindex` other than -1, and link-buttons. A link is a link-button unless it is laid out inline and paints only its words; a fill, a border or a shadow makes it one;
 - an input, select or text area has no visible label: a `<label>` for it, or the element its `aria-labelledby` names, that is laid out, larger than 1 px each way, on the page and not empty. Screen-reader-only and off-screen labels do not count;
-- a control shows no change in the pixels up to 4 px around it when it takes focus from Tab, stays off-screen when focused, or cannot be reached with Tab;
-- a colour in use is not written in `app/app.css`. Colours are read at rest only, never in hover, focus or press: text, background, caret, border, outline, underline, box shadow, and an SVG's fill and stroke. Gradients and opacity are not read;
+- a control shows no change in the pixels up to 4 px around it when it takes keyboard focus, stays off-screen when focused, or cannot be reached with Tab. Each control is focused once. A date or time field is reached when Tab reaches its first part, and a radio when Tab reaches its group;
+- a colour in use is not written in `app/app.css`. Colours are read at rest only, never in hover, focus or press: text, background, caret, border, outline, underline, box shadow, and an SVG's fill and stroke. Gradients, opacity and colours drawn by `::before` and `::after` are not read;
 - any element is heavier than 500;
-- more than one control is filled with `action`, disabled ones included, or the page has a form and no such control;
+- more than one control is filled with `action`, disabled ones included, or a form in the page's `<main>` has no such control in `<main>`. The top bar is outside `<main>`: its New event does not count for the page's form, and its Sign out form needs no primary;
 - the accessibility scan (axe) reports any violation.
 
 Rows and hairlines, sentence case and the order of a page's content are for the operator's review.
