@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { approve, file, isPublic } from "../app/lib/rules.ts";
-import type { EventState, Membership, Organization, Role } from "../app/lib/rules.ts";
+import type { EventState, Membership, Organization } from "../app/lib/rules.ts";
 
 const filmClub: Organization = { id: "film-club", who_must_approve: "lead" };
 const openClub: Organization = { id: "open-club", who_must_approve: null };
@@ -137,8 +137,9 @@ test("a role this release does not know is not a lead", () => {
 });
 
 test("a role or an organization id that differs only in case or a trailing space does not match", () => {
-  for (const role of ["Lead", "lead "] as Role[]) {
-    const almostLead = { ...ana, role };
+  for (const role of ["Lead", "lead "]) {
+    // @ts-expect-error neither spelling is a Role
+    const almostLead: Membership = { ...ana, role };
     assert.equal(file(filmClub, almostLead, input).status, "pending_approval");
     assert.deepEqual(approve(pending, almostLead), { status: "refused" });
   }
