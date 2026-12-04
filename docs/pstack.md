@@ -119,7 +119,7 @@ There are two ways to run this. A coordinator session can run a wave and start o
 1. **Start.** Open a new session in a fresh worktree off the latest `main`, at `../crea-worktrees/<branch>`, with the branch named as `PLAN-m1.md` names the PR. Send this prompt:
 
    ```
-   /pstack:poteto-mode build <PR name> from PLAN-m1.md. First restate in plain English what this PR changes for a person. Then build it and prove it with the verify-crea skill.
+   /pstack:poteto-mode build <PR name> from PLAN-m1.md. First restate in plain English what this PR changes for a person. Then build it and prove it with the checks its section names, driving the real app with the verify-crea skill for anything a person sees or does.
    ```
 
 2. **Understand.** The agent reads the PR's section in `PLAN-m1.md`, its row in "Dependency graph", `STACK.md` and `AGENTS.md`. It runs `/pstack:how` and `/pstack:why` on code it has not read. It restates the PR before writing code. The founder reads the restatement and corrects it if it is wrong.
