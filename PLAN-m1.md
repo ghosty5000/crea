@@ -378,27 +378,27 @@ Live
 ### m1-06-rules
 
 Depends on
-- [ ] `m1-01a-scaffold` merged.
+- [x] `m1-01a-scaffold` merged.
 
 Files
-- [ ] Only `app/lib/rules.ts` and `test/rules.test.ts`.
+- [x] Only `app/lib/rules.ts` and `test/rules.test.ts`.
 
 Change
-- [ ] Port `file` and `approve` to TypeScript. `file(organization, filer, input)` returns `published` when the policy is null or the filer is a lead of that organization, otherwise `pending_approval`. `approve(event, approver)` refuses anyone who is not a lead of the event's organization. A second approve returns the same result. `isPublic(event)` is the allow-list.
+- [x] Port `file` and `approve` to TypeScript. `file(organization, filer, input)` refuses a filer who is not a member of that organization. For a member it returns `published` when the policy is null or the filer is a lead of that organization, otherwise `pending_approval`. `approve(event, approver)` refuses anyone who is not a lead of the event's organization, and acts only on an event whose status is `pending_approval` or `published`. A second approve returns the same result. `isPublic(event)` is the allow-list.
 
 Result
-- [ ] `npm test` shows a lead's own event published and a member's pending.
+- [x] `npm test` shows a lead's own event published and a member's pending.
 
 Verification
 
 Unit
-- [ ] First, the old assertion in `test/publish.test.js` that a lead's event stays pending is shown to describe the bug. The new test asserts the opposite and fails against `src/publish.js` (finding 1).
-- [ ] Member under `"lead"` policy: pending. Lead: published. Anyone under null policy: published.
-- [ ] Approve by a member, by a lead of another organization, and by a person with no membership each fail (finding 2).
-- [ ] `isPublic` is false for `pending_approval`, `taken_down` and the made-up status `"archived"`.
+- [x] First, the old assertion in `test/publish.test.js` that a lead's event stays pending is shown to describe the bug. The new test asserts the opposite and fails against `src/publish.js` (finding 1).
+- [x] Member under `"lead"` policy: pending. Lead: published. Anyone under null policy: published.
+- [x] Approve by a member, by a lead of another organization, and by a person with no membership each fail (finding 2).
+- [x] `isPublic` is false for `pending_approval`, `taken_down` and the made-up status `"archived"`.
 
 Live
-- [ ] `node app/lib/rules.ts` prints the three filing outcomes. Pass predicate: `member: pending_approval`, `lead: published`, `no policy: published`.
+- [x] `node app/lib/rules.ts` prints the three filing outcomes. Pass predicate: `member: pending_approval`, `lead: published`, `no policy: published`.
 
 ### m1-07-store-writes
 
