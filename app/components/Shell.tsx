@@ -19,7 +19,7 @@ export function Shell({ organization, member, pageHasMainAction, children }: She
     <>
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-gutter py-2 rule-b">
         <div className="flex flex-wrap items-center gap-x-5">
-          <span className="t-headline name">{organization.name}</span>
+          <span className="t-headline name wrap-anywhere">{organization.name}</span>
           <nav aria-label="Main" className="flex items-center gap-x-5">
             <Link to={home} className={textControl}>
               Events
@@ -30,7 +30,7 @@ export function Shell({ organization, member, pageHasMainAction, children }: She
           </nav>
         </div>
         <div className="flex flex-wrap items-center gap-x-5">
-          <span className="t-sub text-label-2">{member.name}</span>
+          <span className="t-sub text-label-2 wrap-anywhere">{member.name}</span>
           <form method="post" action="/sign-out">
             <button type="submit" className={textControl}>
               Sign out
