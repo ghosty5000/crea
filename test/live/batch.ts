@@ -97,7 +97,8 @@ function remote(): LiveResult {
   const a = `${run}a`;
   const b = `${run}b`;
   const problems: string[] = [];
-  let result: LiveResult;
+  let result: LiveResult | undefined;
+  let failure: unknown;
   try {
     const valid = d1("remote-1-valid.txt", `INSERT INTO proof_events VALUES ('${a}', 'Event a'); INSERT INTO proof_history VALUES ('${a}', 'filed');`);
     const afterValid = remoteIds("remote-2-after-valid.txt", run);
@@ -113,10 +114,13 @@ function remote(): LiveResult {
       problems.push(`a batch breaking UNIQUE on crea-test left ${JSON.stringify(afterBroken)}`);
     }
     result = { ok: true, remoteAfterValid: afterValid, remoteAfterBroken: afterBroken };
-  } finally {
-    const cleanup = d1("remote-5-cleanup.txt", `DELETE FROM proof_history WHERE event_id LIKE '${run}%'; DELETE FROM proof_events WHERE id LIKE '${run}%';`);
-    if (!cleanup.ok) problems.push(`deleting this run's rows ${run}* from crea-test failed: ${cleanup.out.trim()}`);
+  } catch (err) {
+    failure = err;
   }
+  const cleanup = d1("remote-5-cleanup.txt", `DELETE FROM proof_history WHERE event_id LIKE '${run}%'; DELETE FROM proof_events WHERE id LIKE '${run}%';`);
+  if (!cleanup.ok) problems.push(`deleting this run's rows ${run}* from crea-test failed: ${cleanup.out.trim()}`);
+  // A thrown proof still reports what cleanup could not delete, since crea-test is shared.
+  if (!result) throw new Error([(failure as Error).message, ...problems].join("; "));
   if (problems.length === 0) return result;
   return { ...result, ok: false, error: `${problems.join("; ")}, run ${NEXT} --remote` };
 }
