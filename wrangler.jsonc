@@ -9,5 +9,9 @@
 	"preview_urls": true,
 	// wrangler preview refuses to run without this block. Previews do not inherit top-level vars, define or
 	// bindings such as D1, so each must be repeated here, pointed at a Preview-safe resource.
-	"previews": {}
+	// Until m1-24-go-live creates the production database, main and every preview share crea-test.
+	"previews": {
+		"d1_databases": [{ "binding": "DB", "database_name": "crea-test", "database_id": "e2f49371-7262-45b2-9a35-6f7ce98f3c88" }]
+	},
+	"d1_databases": [{ "binding": "DB", "database_name": "crea-test", "database_id": "e2f49371-7262-45b2-9a35-6f7ce98f3c88" }]
 }
