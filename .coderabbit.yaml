@@ -9,7 +9,7 @@ reviews:
     # Mark a PR "Changes requested" while any finding is open, and approve it
     # once every thread is fixed or answered and resolved.
     enabled: true
-    # No @coderabbitai command can approve a PR or close its findings: only a finished review approves.
+    # The PR author cannot use the top-level approve or resolve commands on their own PR.
     allow_author_approval: false
   path_instructions:
     - path: "app/**"
