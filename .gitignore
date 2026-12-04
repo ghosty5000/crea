@@ -4,6 +4,7 @@
 .wrangler/
 worker-configuration.d.ts
 .dev.vars*
+.env*
 !.dev.vars.example
 .cursor/skills/verify-crea/run/
 .cursor/skills/verify-crea/evidence/
