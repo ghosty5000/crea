@@ -4,7 +4,7 @@ This file is for every agent that builds or changes a Crea page, and for the fou
 
 The founder's direction, 4 December 2026: the skills are "the framework for design and decisions", the parts come from the libraries, "especially react bits", and every agent documents "what you got and from where as well as why you made that decision".
 
-Status: waiting for the founder's yes on the `STACK.md` change that lets Crea copy code from these libraries, and on any new package. Until he says yes, search the sources and take ideas, and copy no library code into Crea.
+Status: approved by the founder in words on 4 December 2026. The "Styling and parts" row of `STACK.md` lets Crea copy code from these libraries. No package is added for a part in M1 (see "Adding a package").
 
 The design itself lives in `DESIGN.md` and the tokens in `app/app.css`, both added by `m1-04-crea-blue-shell`. This file does not repeat them. Where this file and `DESIGN.md` disagree, `DESIGN.md` wins. Where either disagrees with `STACK.md` or `PLAN-m1.md`, those win.
 
@@ -12,7 +12,7 @@ The design itself lives in `DESIGN.md` and the tokens in `app/app.css`, both add
 
 1. Skills decide. The skills below choose the layout, the states, the motion and the review, and `DESIGN.md` gives the numbers.
 2. Libraries supply. Parts come from the eight sources below, copied into Crea and restyled until they look like Crea and nothing else.
-3. Every borrowed part is logged. The PR adds a row to the provenance log at the end of this file, and the PR body links to it.
+3. Every borrowed part is logged. The PR adds its own log file under `docs/ui-log/`, as "Provenance log" at the end of this file says, and the PR body links to it.
 
 ## Which skill decides what
 
@@ -46,7 +46,7 @@ For structure (fields, buttons, rows, tables, empty states, inline messages):
 3. A 21st.dev result whose licence allows it, when shadcn has no such part.
 
 For the few signature moments listed under "What makes a Crea page feel finished":
-1. React Bits, as the founder asked. Take the technique and rewrite it in CSS. Its packages never ship on the public page.
+1. React Bits, as the founder asked. Take the technique and rewrite it in CSS. Its packages do not ship in M1.
 2. Animate UI, then Cult UI, then Animata, for motion on a host-page control.
 3. Magic UI and Aceternity UI last. Most of their parts are marketing effects, many of which loop, and Aceternity's terms conflict (see "Licences").
 
@@ -55,6 +55,8 @@ For references (how other products lay out the same screen), search 21st.dev fir
 ### The eight sources
 
 Read on 4 December 2026 from each source's own pages, registry files and repository. The detail is in the founder's wiki, `/Users/alexmuir/vaults/agent-tooling/raw/articles/2026-12-04-<source>.md`.
+
+The "How it installs" and "Packages a part brings" columns describe each library's own setup. Crea runs none of those commands and installs none of those packages. A builder copies the code by hand, as "How a borrowed part becomes Crea's" says.
 
 | Source | Use it in Crea for | How it installs | Packages a part brings | Caution |
 | --- | --- | --- | --- | --- |
@@ -89,11 +91,22 @@ shadcn/ui, React Bits, Animate UI, Cult UI, Animata and Magic UI allow use insid
 
 Packages carry their own licences. `gsap` is free for commercial use under GreenSock's own "Standard 'no charge' license", which is not open source. `lucide-react` is ISC and `class-variance-authority` is Apache-2.0. `motion`, `radix-ui`, `@base-ui/react`, `cn` and `three` are MIT. `ogl` is Unlicense.
 
+## Adding a package
+
+No package is added for a part in M1. If a part seems to need one, the builder stops and brings the founder an assessment in plain language. The assessment answers five questions:
+- What needs the package, and why will copying the code or using the browser's own elements not do?
+- How large is it compressed, and what does it do to the first load of the page that would use it? Measure it in Crea's build against that PR's fail numbers, which step 7 of "How a borrowed part becomes Crea's" lists.
+- Does it work when the page is rendered on the server first, and does it honour reduced motion?
+- What is its licence?
+- What would it conflict with among Crea's goals, which are a fast public page, a quiet look and a small Worker?
+
+Only the founder's yes and a new row in the "Outside packages" table of `PLAN-m1.md` let a package in.
+
 ## How a borrowed part becomes Crea's
 
-1. Read the part on its docs page, its registry file or with the 21st MCP. Never run a library's `init` or `add` inside Crea. Both change `package.json` or `app/app.css`.
+1. Read the part on its docs page, its registry file or with the 21st MCP. Never run a library's `init`, its `add` or `npm install` inside Crea. Each changes `package.json` or `app/app.css`.
 2. Copy the TypeScript and Tailwind flavour into its own file, `app/components/<Part>.tsx`, one part per file, named like `Shell.tsx`.
-3. Delete what Crea cannot use. `"use client"` does nothing in React Router, so it goes. Replace `next/link` with React Router's `Link` and `next/image` with `<img>` with a width and height, and delete `next-themes`. Delete `dark:` classes, because Crea has no dark mode.
+3. Delete what Crea cannot use. `"use client"` does nothing in React Router, so it goes. Replace `next/link` with React Router's `Link` and `next/image` with `<img>` with a width and height, and delete `next-themes`. Delete `dark:` classes, because Crea has no dark mode. Remove every import of a package. A `cn(...)` or `cva(...)` call becomes a plain class string, with any condition written out in the part itself. A `lucide-react` icon becomes a word or goes. A part that cannot work without its package, such as one built on `motion`, is rewritten in CSS or dropped.
 4. Restyle every class to Crea's tokens with the table below. Tailwind's own colours, text sizes, weights and corners are switched off in `app/app.css`, so a class such as `text-sm` or `bg-white` renders nothing and raises no error. Check the rendered page, not the build. Spacing classes still work, but half steps such as `gap-1.5` (6 px) and `py-2.5` (10 px) are off the 4 px grid, so round them.
 5. Make it server-rendered first. The page's HTML from the server shows the part's content complete and readable. Nothing starts at opacity 0 or `invisible`, and forms post with scripts off. Canvas and WebGL draw nothing on the server, so a part that needs them fails.
 6. Fit the motion to "Motion" under "What makes a Crea page feel finished". Under `prefers-reduced-motion: reduce`, nothing moves or scales. Opacity and colour changes may stay.
@@ -106,7 +119,7 @@ Packages carry their own licences. `gsap` is free for commercial use under Green
    Also, the public page loads no script for keyboard keys (`m1-15`), and no page requests anything from another company's server (`m1-04`). That rules out fonts, images and scripts from a library's demo hosting.
 8. Pass the design checks at 375 and 1280 px: every control at least 44 px tall, a visible label on every input, visible keyboard focus, only Crea Blue tokens, no weight above 500, at most one primary and exactly one on a page with a form, and zero failures in the accessibility scan. The check reads text, background, border and caret colours and box shadows. It cannot see SVG fills and strokes, gradients or canvas pixels, so check those by eye under "Does it feel like ours?".
 9. Keep the licence notice. The copied file's first lines name the source address, the licence and its copyright line. The first PR that copies from a source adds that source's full licence text as `licenses/<source>.md`.
-10. Log it. Add a row to the provenance log in the same PR.
+10. Log it. Add a row to the PR's own file in `docs/ui-log/`, as "Provenance log" says.
 
 | A library writes | Crea uses |
 | --- | --- |
@@ -195,7 +208,7 @@ Still to be fixed by the first page PR that needs each one. Until `DESIGN.md` re
 - Reading measure: at most 65 characters a line (`max-w-prose`).
 - Page width at 1280 px: `max-w-5xl` (1024 px) for host lists, and `max-w-2xl` (672 px) for forms, the host view and the public page.
 - Row height: 56 px for a one-line row and 72 px for a two-line row, from the capstone's grid.
-- Icons: words first, since M1 needs no icon. The first PR that needs one uses lucide, as the capstone did, at one stroke width, and records it.
+- Icons: words first, since M1 needs no icon. Add no icon package. A copied part that imports `lucide-react` or another icon package gets a word in place of the icon. If a page still needs an icon, the builder brings it to the founder as "Adding a package" says.
 - Motion durations beyond the two tokens in `app/app.css` (see "Motion").
 
 ### Write the page brief before code
@@ -275,7 +288,9 @@ Suggestions, not picks. The builder chooses, checks "Does it feel like ours?", a
 
 ## Provenance log
 
-Every PR that borrows a part adds one row per borrowed part at the end of this table, whether it took code, a technique or only a reference. Fill every column. Write "none" rather than leaving a cell empty.
+Every PR that borrows a part logs it in its own file, `docs/ui-log/<pr-name>.md`, for example `docs/ui-log/m1-11-propose.md`. A PR writes only its own file, so page PRs that run side by side never edit the same log. To see every logged part, list the files with `ls docs/ui-log/`. The first page PR that borrows a part creates the folder.
+
+The file holds one table with the columns below and one row per borrowed part, whether the PR took code, a technique or only a reference. Fill every column. Write "none" rather than leaving a cell empty.
 
 - Part: the part's name, and whether Crea took its code, its technique or only a reference.
 - Lives in: the Crea file that holds it.
@@ -286,7 +301,10 @@ Every PR that borrows a part adds one row per borrowed part at the end of this t
 - What was changed: classes remapped, motion dropped, imports removed.
 - Why this one, and what was passed over: the reason, and the other candidates with one reason each.
 
-In the PR body, the `## What changed` section links to the new rows by line, for example `https://github.com/ghosty5000/crea/blob/<branch>/UI.md#L293-L294`.
+In the PR body, the `## What changed` section links to the PR's log file, for example `https://github.com/ghosty5000/crea/blob/<branch>/docs/ui-log/m1-11-propose.md`.
+
+The row below shows the format. It is an example, not a real entry, and it follows the BlurText worked example under "Does it feel like ours?".
 
 | PR | Part | Lives in | Source and address | Version or date fetched | Licence | Packages it brought | What was changed | Why this one, and what was passed over |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `m1-11-propose` | BlurText, technique only | `app/routes/org.event.tsx`, the "Published" line | React Bits, `https://reactbits.dev/r/BlurText-TS-TW.json` | Read on 4 December 2026 | MIT + Commons Clause License Condition v1.0 | none | `motion` and blur dropped. Rewritten as a 160 ms CSS transition on opacity and a 4 px rise, run once after the redirect. The words are in the server HTML. Only opacity changes under reduced motion. | Words arriving suit an acknowledgement. SplitText was passed over because it hides the text until scripts run and brings `gsap`. |
