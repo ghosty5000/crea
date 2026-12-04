@@ -1,4 +1,5 @@
 import { createRequestHandler } from "react-router";
+import { httpsOnly } from "./https.ts";
 
 const requestHandler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
@@ -7,6 +8,6 @@ const requestHandler = createRequestHandler(
 
 export default {
   async fetch(request) {
-    return requestHandler(request);
+    return httpsOnly(request, requestHandler);
   },
 } satisfies ExportedHandler<Env>;
