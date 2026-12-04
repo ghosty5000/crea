@@ -5,7 +5,7 @@ Branch: main
 Repo: Crea (local, no remote)
 Status: REVIEWED (CEO, design and engineering, 2 December 2026). Open decisions are listed in the report at the end.
 Mode: Startup
-Supersedes: crea-mason360-replacement-roadmap.md
+Supersedes: superseded/crea-mason360-replacement-roadmap.md
 
 ## Problem Statement
 
@@ -36,8 +36,8 @@ The wedge is the host loop done better than anywhere else: propose, review, publ
 
 ## Constraints
 
-- Built in this repository, one complete loop at a time, with unit, live and perf checks on every PR, as `PLAN.md` set.
-- Outside packages come from a short approved list. Each milestone plan names every package it adds and why. This replaces the ban in `PLAN.md`, which was written for the first slice.
+- Built in this repository, one complete loop at a time, with unit, live and perf checks on every PR, as `docs/plans/finished/PLAN.md` set.
+- Outside packages come from a short approved list. Each milestone plan names every package it adds and why. This replaces the ban in `docs/plans/finished/PLAN.md`, which was written for the first slice.
 - One product for every organization. No per-customer builds.
 - Modules are off until an organization turns them on. A new workspace shows only the host loop.
 - Crea Blue is the design system. See Design System.
@@ -69,7 +69,7 @@ Agreed by the founder on 2 December 2026.
 
 | | Milestone | What exists at the end |
 | --- | --- | --- |
-| M0 | First loop | A member files, a lead approves, a public page appears. Written and on `main` at `95d5bdf`, including login PRs 3 to 5. Still open: operator review of those pages, and the two live scripts `PLAN-login.md` names that do not exist yet. |
+| M0 | First loop | A member files, a lead approves, a public page appears. Written and on `main` at `95d5bdf`, including login PRs 3 to 5. Still open: operator review of those pages, and the two live scripts `docs/plans/finished/PLAN-login.md` names that do not exist yet. |
 | M1 | Real base | Durable storage, many organizations and events, real accounts, one public HTTPS address, Crea Blue on every page. The four requirement groups below. A share-ready public page: link preview, a QR code for the link, an add-to-calendar file. |
 | M2 | Team hosting | Anyone creates an organization and invites a team. Proposal, review and publish under the three-field policy. An activity history on every event. Under a `"lead"` policy, a change to a published event by a member becomes a proposed change that a lead accepts. A simple RSVP with no account: name and email (R15). Plans and payment. The first MCP interface: an outside AI assistant files a proposal, which goes through the approval queue, and reads an event's change history. |
 | M3 | The door | A guest pass with a signed QR code, camera scanning, roster check-in, the attendee list, email to attendees, export. |
@@ -157,7 +157,7 @@ A web service at one public HTTPS address from M1. Everyone needs only a browser
 ## Dependencies
 
 - A rewrite of `README.md` to match this document.
-- `PLAN.md` line 81 updated to point at the approved package list (R5).
+- `docs/plans/finished/PLAN.md` line 81 updated to point at the approved package list (R5).
 - A Cloudflare account, a WorkOS account and a web address (R19).
 - Crea Blue tokens and typefaces copied into this repository.
 - A payment provider for M2.
@@ -193,7 +193,7 @@ Run against commit `95d5bdf`. Each was reproduced by rerunning the reviewer's sc
 6. Every event time is stamped with New York's offset. `ZONE` is a constant in `src/server.js`.
 7. Sign-in accepts 100,000 wrong guesses in under a second with no limit.
 8. The server listens only on `127.0.0.1:4317` (`src/server.js:350`) and the session cookie has no `Secure` flag.
-9. `test/live-sign-in.js` and `test/live-file.js`, named in `PLAN-login.md`, do not exist. Login PRs 4 and 5 are committed at `308259c` and `95d5bdf`; `main` reached `95d5bdf` later on 2 December.
+9. `test/live-sign-in.js` and `test/live-file.js`, named in `docs/plans/finished/PLAN-login.md`, do not exist. Login PRs 4 and 5 are committed at `308259c` and `95d5bdf`; `main` reached `95d5bdf` later on 2 December.
 
 Reported and not rerun by the reviewer: the 4 KB body limit rejects a 460-character Japanese summary; `node --test` runs the two live scripts at once on one fixed port so one fails; a seed without `whoMustApprove` is rejected.
 
@@ -208,7 +208,7 @@ Reported and not rerun by the reviewer: the 4 KB body limit rejects a 460-charac
 | E1 founder | Share-ready public page in M1 | Link preview tags, a QR code for the link, an add-to-calendar file, in M1 | | approved | D3, 2 Dec 2026: "I think the first one is probably the best option" (Add to M1). Scope: those three items on the public page. |
 | E2 founder | Agent interface from M2 | An MCP server for AI assistants used outside Crea, such as Claude. From M2: file a proposal, which goes through the approval queue, and read an event's change history. It grows with each milestone: attendee and insight reads when M3 and M4 exist, and uploading a cover image or flyer the person's own AI made. No AI model runs inside Crea. | | approved | D4, 2 Dec 2026: "Okay, but the MCP doesn't necessarily just have to be proposing events ... if somebody uses an AI outside of the website, like Claude or something, they should be able to hook up the MCP." Scope: external MCP access as described; an in-app model is not approved. |
 | E3 founder | Generated event artwork | Held | A dithered Crea Blue cover image generated for each event | deferred | D5, 2 Dec 2026: "Defer to TODOS.md". |
-| D6 founder | Outside packages; `PLAN.md` line 81 bans all | Banned | A short approved list, each package named in its milestone plan with a reason | approved | D6, 2 Dec 2026: "Short approved list". Scope: the whole product from M1. |
+| D6 founder | Outside packages; `docs/plans/finished/PLAN.md` line 81 bans all | Banned | A short approved list, each package named in its milestone plan with a reason | approved | D6, 2 Dec 2026: "Short approved list". Scope: the whole product from M1. |
 
 ### Spec review of the amended plan (independent reviewer, 2 December 2026)
 
@@ -230,13 +230,13 @@ A second independent reviewer read the plan and the CEO summary again on 2 Decem
 
 12. `Dependencies` still listed login PRs 4 and 5 although they are on `main`. Corrected in this session.
 13. "A lead's own event publishes at once" is settled, finding 1 shows the code does the opposite, and no milestone owned the fix.
-14. `PLAN.md` line 81 still says "Do not add a dependency".
+14. `docs/plans/finished/PLAN.md` line 81 still says "Do not add a dependency".
 15. The plan does not say how an organization is created in M1, before self-serve sign-up exists.
 16. The form limit, the throttle limits, the backup interval and the health check have no numbers.
 17. A second edit while a proposed change is pending, and what a decline does, are not specified.
 18. The link preview names no image, and generated artwork is deferred.
 19. The proposed-change rule for member edits has no ledger row.
-20. The two live scripts were skipped in `PLAN-login.md` "because no check runs it". No check is named that would run them.
+20. The two live scripts were skipped in `docs/plans/finished/PLAN-login.md` "because no check runs it". No check is named that would run them.
 21. A seed without `whoMustApprove` is rejected. Reported, never dispositioned.
 
 ### CEO review sections (2 December 2026, strategy depth)
@@ -247,11 +247,11 @@ Reality rows:
 
 - REALITY: premise-table finding `Dependencies` listed login PRs 4 and 5 as pending while `git log main` shows `95d5bdf` at the tip; corrected. unverified=2 (the capstone evaluator quotes and the 0.6 second first paint live in the capstone folder, not this repository). docs/designs/crea-team-hosting-platform.md:159
 - REALITY: already-done pass nothing in M1 is built; the server still listens on a fixed local port. src/server.js:350
-- REALITY: surface-check finding `test/live-sign-in.js` and `test/live-file.js` are named and absent. PLAN-login.md:25
+- REALITY: surface-check finding `test/live-sign-in.js` and `test/live-file.js` are named and absent. docs/plans/finished/PLAN-login.md:25
 - REALITY: binding-decisions pass no earlier logged decisions exist for this branch; every approved ledger row is carried forward unchanged. docs/designs/crea-team-hosting-platform.md:203
 - REALITY: numbers finding 4 KB is `MAX_BODY_BYTES = 4096` [measured: src/server.js:11]; "100,000 wrong guesses in under a second" [measured by the earlier adversarial pass, not rerun here]; 0.6 seconds [estimated, capstone]. src/server.js:11
 - REALITY: deferred-asks pass no linked issue. docs/designs/crea-team-hosting-platform.md:1
-- REALITY: pr-count pass no ship policy file; M1 ships as a stack of small PRs, as `PLAN.md` set. PLAN.md:66
+- REALITY: pr-count pass no ship policy file; M1 ships as a stack of small PRs, as `docs/plans/finished/PLAN.md` set. docs/plans/finished/PLAN.md:66
 
 #### Section 1: architecture
 
@@ -341,7 +341,7 @@ Gaps the implementation owner must prove closed in M1: a failed save, and a fail
 | Interaction | Edge case | Handled today? | Needed |
 |---|---|---|---|
 | File an event | Double click on submit | No, and with new ids it would make two events | A one-use form token |
-| Approve | Two leads approve at once | Yes, approving twice gives the same result (`PLAN.md:68`) | Keep |
+| Approve | Two leads approve at once | Yes, approving twice gives the same result (`docs/plans/finished/PLAN.md:68`) | Keep |
 | Approve | The event changed after the lead opened it | No | Approve the version the lead saw, or ask again |
 | File or approve | Member removed while the page is open | No (finding 3) | H1 |
 | Pick a time | A local time that does not exist or happens twice | No | Reject or ask |
@@ -371,7 +371,7 @@ Existing: 64 unit tests, two live scripts, timing probes. Tests pinned to the ol
 
 #### Section 7: performance
 
-The existing fail numbers in `PLAN.md` stay. One database file with one writer is enough at 100 times today's use. What breaks first is password hashing during a flood of guesses, so the throttle runs before the hash. Public pages are read by organization and event id and need that index. The QR image is built once per event, not per view.
+The existing fail numbers in `docs/plans/finished/PLAN.md` stay. One database file with one writer is enough at 100 times today's use. What breaks first is password hashing during a flood of guesses, so the throttle runs before the hash. Public pages are read by organization and event id and need that index. The QR image is built once per event, not per view.
 
 #### Section 8: observability
 
@@ -383,7 +383,7 @@ There is no deployment today. Order for each release: back up the store, apply s
 
 #### Section 10: long-term trajectory
 
-Reversibility 4 of 5: moving from one database file to a database server later is mechanical if all storage goes through one module. Public address shape is the nearest thing to a one-way door. Debt carried: pages built as strings in one file; `README.md` still says a university is the first buyer, which contradicts the settled framing (already a listed dependency); `PLAN.md` still bans packages.
+Reversibility 4 of 5: moving from one database file to a database server later is mechanical if all storage goes through one module. Public address shape is the nearest thing to a one-way door. Debt carried: pages built as strings in one file; `README.md` still says a university is the first buyer, which contradicts the settled framing (already a listed dependency); `docs/plans/finished/PLAN.md` still bans packages.
 
 #### Section 11: design
 
@@ -500,9 +500,9 @@ Reality rows:
 - REALITY: already-done pass no store, configuration or deploy code exists. package.json:1
 - REALITY: surface-check finding `npm test` runs `node --test`, which also picks up nothing named `live-*`; the live scripts have no script entry. package.json:5
 - REALITY: binding-decisions pass ledger rows H1 to H4, E1, E2, D6 are carried unchanged. docs/designs/crea-team-hosting-platform.md:203
-- REALITY: numbers pass host prices are tagged estimates from the provider's October 2026 price page; test counts are from `PLAN-login.md`. PLAN-login.md:304
+- REALITY: numbers pass host prices are tagged estimates from the provider's October 2026 price page; test counts are from `docs/plans/finished/PLAN-login.md`. docs/plans/finished/PLAN-login.md:304
 - REALITY: deferred-asks pass no linked issue. docs/designs/crea-team-hosting-platform.md:1
-- REALITY: pr-count pass M1 is a stack of about ten small PRs. PLAN.md:66
+- REALITY: pr-count pass M1 is a stack of about ten small PRs. docs/plans/finished/PLAN.md:66
 
 #### 1. Architecture: store and host, chosen together
 
@@ -567,7 +567,7 @@ Each of the nine findings gets a test that fails on today's code first. The live
 
 #### 4. Performance
 
-Password hashing is the slowest step by design (about 50 to 100 ms), so the throttle check comes first and never hashes for a locked key. Public pages need one indexed read. The QR is built once per event. Per-PR fail numbers in `PLAN.md` stay.
+Password hashing is the slowest step by design (about 50 to 100 ms), so the throttle check comes first and never hashes for a locked key. Public pages need one indexed read. The QR is built once per event. Per-PR fail numbers in `docs/plans/finished/PLAN.md` stay.
 
 #### Sign-in throttling rule (R10)
 
@@ -632,7 +632,7 @@ A and C start together. D and F run side by side after B.
 | R9 founder | M2 plan items (spec items 6, 8, 17; outside voice) | Unspecified | Decline; one pending change per event, a second edit by the same author replaces it; a host can cancel a published event and the page says so; plan state follows the provider's current record; the five-minute test runs on the free tier with two people under a `"lead"` policy; M2 enforces all three policy fields (`whoMayPropose`, `whoMustApprove`, `minimumLeadTimeDays`) | deferred | To the M2 plan. None blocks M1. |
 | R10 reviewer | Sign-in throttling rule (finding 7; H2) | None | The rule above | superseded | Delegated under H2. Scope: M1. Superseded on 3 Dec 2026 by R19. |
 | R11 reviewer | Numbers (spec items 5, 16; outside voice) | None | Title and place 200 characters, summary 5,000, hard cap 64 KB; health address reports the store and backup age; live scripts that change data run on a throwaway copy, the deployed site gets a read-only smoke check | approved | Delegated under H2, H3, H4. Scope: M1. |
-| R12 reviewer | Loose ends (spec items 13, 14, 20, 21) | Open | Finding 1 is fixed in M1 under H1. `PLAN.md` line 81 is updated in the first M1 PR. The live scripts run under `npm run live` in the per-PR checks. A seed with no `whoMustApprove` field stays rejected; `null` is how a policy says "no approval". | approved | Delegated. Scope: M1. |
+| R12 reviewer | Loose ends (spec items 13, 14, 20, 21) | Open | Finding 1 is fixed in M1 under H1. `docs/plans/finished/PLAN.md` line 81 is updated in the first M1 PR. The live scripts run under `npm run live` in the per-PR checks. A seed with no `whoMustApprove` field stays rejected; `null` is how a policy says "no approval". | approved | Delegated. Scope: M1. |
 | R13 founder | Member edits become proposed changes (spec item 19) | In the plan since the office-hours session | Unchanged | approved | Part of the design the founder agreed on 2 December 2026. No separate quote is on file. Scope: M2. |
 | R14 founder | What moves if 15 January is at risk (spec item 9) | Nothing stated | The share-ready extras slip first and the date holds | approved | 3 Dec 2026: "Share extras wait (Recommended)". Scope: if 15 January is at risk, the QR code, calendar file and link preview ship after it; nothing else moves. |
 | R15 founder | Simple RSVP before payment (outside voice) | RSVP in M3, payment in M2 | Move a no-account RSVP into M2; passes, scanning and check-in stay in M3 | approved | 3 Dec 2026: "Move simple RSVP to M2 (Recommended)". Scope: name and email, no account, in M2. Monetization from M2 is unchanged. R8 now applies to M2. |
@@ -655,7 +655,7 @@ Approval readiness: PASS for H1 to H4, E1, E2, E3, D6, R1 to R3, R5, R8, R9, R11
 - The rules in `src/publish.js` and the parser in `src/records.js` are kept and extended.
 - Text escaping, the page shell and `role="alert"` in `src/server.js` are reused.
 - `SameSite=Lax` and `HttpOnly` on the session cookie are kept.
-- The per-PR checks in `PLAN.md` (unit, live, perf) are kept.
+- The per-PR checks in `docs/plans/finished/PLAN.md` (unit, live, perf) are kept.
 - The capstone's Crea Blue stylesheet is the token source.
 
 ### Dream state delta
@@ -669,7 +669,7 @@ These are the inputs to the M1 plan. No code was written in this session.
 - [x] **T1** Founder answered R7, R14, R15 and R16 on 3 December 2026.
 - [ ] **T2 (P1, human: ~2 days / CC: ~1 hour)** Write the M1 plan with `/spec`, as a stack of about ten PRs in the lane order above.
   - Surfaced by: all three reviews. Files: a new `PLAN-m1.md`. Verify: every row H1 to H4, E1, R2 to R6, R10 to R12, R17 maps to a PR with its three checks.
-- [ ] **T3 (P1, human: ~1 hour / CC: ~5 min)** Update `PLAN.md` line 81 and rewrite `README.md` to the settled framing.
+- [ ] **T3 (P1, human: ~1 hour / CC: ~5 min)** Update `docs/plans/finished/PLAN.md` line 81 and rewrite `README.md` to the settled framing.
   - Surfaced by: spec item 14; CEO section 10. Verify: neither file says "do not add a dependency" or "a university is the first buyer".
 - [ ] **T4 (P2, human: ~1 hour / CC: ~10 min)** Create the Fly.io account and reserve the web address once R7 is answered.
   - Surfaced by: engineering section 1. Verify: an empty app answers at the address over HTTPS.
