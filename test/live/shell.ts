@@ -16,10 +16,18 @@ const TOP_BAR = ["Your team", "Events", "New event", "Your name", "Sign out"];
 // The perf box's fail number: total compressed bytes of CSS and fonts on a first load.
 const BUDGET = 250_000;
 
+const PLAIN = "inline-flex h-11 items-center t-sub font-medium";
+const PRIMARY = `${PLAIN} rounded-ctl px-4 btn-primary`;
+const FORM = `<form method="post"><label for="title">Title</label><input id="title" name="title" class="h-11"><button type="submit" class="${PLAIN}">Propose</button></form>`;
+// What a signed-in copy's request must carry; the copy server sends any other request to /sign-in.
+const SESSION = { name: "session", value: "copy" };
+
 // Copies of the root page, each with HTML added at the top of <main>, and what the design check must report on each.
-// Each broken copy breaks one of the check's seven conditions (PLAN-m1.md, "Design checks"), so switching any one of
-// them off turns this script red. The fine copy holds things that look wrong but are not, and must pass.
-const COPIES: { id: string; main: string; reports: RegExp[] }[] = [
+// Each broken copy breaks one of the check's seven conditions (PLAN-m1.md, "Design checks"), or one of the ways a
+// condition can fail, so switching any one of them off turns this script red. A copy with no reports holds things that
+// look wrong but are not, and must pass. mainAction draws the top bar as Shell's pageHasMainAction does. session puts
+// the copy behind sign-in and says whether the check sends the session cookie.
+const COPIES: { id: string; main: string; reports: RegExp[]; mainAction?: true; session?: "sent" | "not sent" }[] = [
   { id: "scroll", main: '<div style="width:520px;height:8px"></div>', reports: [/^375 px: the page scrolls sideways/] },
   {
     id: "height",
@@ -41,29 +49,49 @@ const COPIES: { id: string; main: string; reports: RegExp[] }[] = [
   },
   {
     id: "focus",
+    // Tab stops on each part of a date-and-time field, so "No ring" after it is still checked. A tabindex of -1 takes
+    // a control out of the Tab order.
     main:
+      '<label for="when">When</label><input id="when" name="when" type="datetime-local" class="h-11">' +
       '<button type="button" class="inline-flex h-11 items-center" style="outline:none">No ring</button>' +
-      '<a href="#top" class="inline-flex h-11 items-center" style="position:absolute;left:-9999px">Skip to content</a>',
-    reports: [/focus is not visible on <button> "No ring"/, /focus is not visible on <a> "Skip to content"/],
+      '<a href="#top" class="inline-flex h-11 items-center" style="position:absolute;left:-9999px">Skip to content</a>' +
+      '<button type="button" tabindex="-1" class="inline-flex h-11 items-center">Skipped by Tab</button>',
+    reports: [
+      /focus is not visible on <button> "No ring"/,
+      /focus is not visible on <a> "Skip to content"/,
+      /1 of \d+ controls cannot be reached with Tab \(<button> "Skipped by Tab"\)/,
+    ],
   },
   {
     id: "colour-and-weight",
     main: '<p style="color:#333333">Grey words</p><p style="font-weight:600">Heavy words</p>',
     reports: [/rgb\(51, 51, 51\) on <p> "Grey words" is not a Crea Blue token/, /<p> "Heavy words" is set at weight 600, above 500/],
   },
-  {
-    id: "primary",
-    main: '<button type="button" class="inline-flex h-11 items-center rounded-ctl px-4 btn-primary">Propose</button>',
-    reports: [/2 primary buttons/],
-  },
+  { id: "primary", main: `<button type="button" class="${PRIMARY}">Propose</button>`, reports: [/2 primary buttons/] },
+  // A form needs its own primary in <main>, whether the top bar's New event is a primary or not.
+  { id: "form", main: FORM, reports: [/the page has a form in <main> but no primary button there/] },
+  { id: "form-main-action", main: FORM, mainAction: true, reports: [/the page has a form in <main> but no primary button there/] },
   { id: "accessibility", main: "<ul><div>Not a list item</div></ul>", reports: [/accessibility: list,/] },
+  // The check sees the signed-in page only when it sends the cookie, and fails when it is sent to sign in instead.
+  { id: "signed-in", main: `<button type="button" class="${PRIMARY}">Propose</button>`, session: "sent", reports: [/2 primary buttons/] },
+  { id: "signed-out", main: "", session: "not sent", reports: [/\/copy\/signed-out went to http:\/\/127\.0\.0\.1:\d+\/sign-in, so it was not checked/] },
   {
     id: "fine",
+    // Tab stops on each part of a date or time field and enters a radio group once; neither leaves a control unchecked.
     main:
       '<p id="title-label">Title</p><input aria-labelledby="title-label" name="title" class="h-11">' +
-      '<p>Read <a href="/health" style="text-decoration:underline">the health page</a>.</p>',
+      '<p>Read <a href="/health" style="text-decoration:underline">the health page</a>.</p>' +
+      '<label for="when">When</label><input id="when" name="when" type="datetime-local" class="h-11">' +
+      `<button type="button" class="${PLAIN}">Clear</button>` +
+      '<label for="day">Day</label><input id="day" name="day" type="date" class="h-11">' +
+      '<label for="time">Time</label><input id="time" name="time" type="time" class="h-11">' +
+      `<fieldset><legend>Who approves</legend>${["A lead", "Nobody", "An operator"]
+        .map((who) => `<label class="${PLAIN}"><input type="radio" name="approver" class="h-11">${who}</label>`)
+        .join("")}</fieldset>`,
     reports: [],
   },
+  // A page with its own main action has no primary in the top bar, and the bar's Sign out form needs none.
+  { id: "main-action", main: "", mainAction: true, reports: [] },
 ];
 
 // The narrowest phone is 320 px wide; a name with no spaces must wrap there, not push the page sideways.
@@ -93,19 +121,27 @@ async function topBar(page: Page, width: number): Promise<{ items: string[]; row
   };
 }
 
-// Serves copies of the root page beside the runner: /copy/<id> adds that copy's HTML to <main>, and /names puts the
-// org and member query values in the top bar. Their scripts are dropped so hydration cannot undo the change; everything
-// else is fetched from the runner.
+// Serves copies of the root page beside the runner: /copy/<id> adds that copy's HTML to <main>, /names puts the org
+// and member query values in the top bar, and /sign-in is the root page as it is. Their scripts are dropped so
+// hydration cannot undo the change; everything else is fetched from the runner.
 async function withCopies<T>(use: (local: string) => Promise<T>): Promise<T> {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", base);
     const copy = COPIES.find(({ id }) => url.pathname === `/copy/${id}`);
     const names = url.pathname === "/names";
-    const upstream = await fetch(copy || names ? `${base}/` : `${base}${req.url}`);
+    if (copy?.session && !req.headers.cookie?.includes(`${SESSION.name}=${SESSION.value}`)) {
+      res.writeHead(302, { location: "/sign-in" });
+      res.end();
+      return;
+    }
+    const served = copy || names || url.pathname === "/sign-in";
+    const upstream = await fetch(served ? `${base}/` : `${base}${req.url}`);
     let body = Buffer.from(await upstream.arrayBuffer());
-    if (copy || names) {
+    if (served) {
       let html = body.toString().replace(/<script\b[\s\S]*?<\/script>/g, "");
       if (copy) html = html.replace(/<main([^>]*)>/, `<main$1>${copy.main}`);
+      // pageHasMainAction gives New event the look of Events (test/shell.test.ts).
+      if (copy?.mainAction) html = html.replace(/class="[^"]*"([^>]*>New event<)/, `class="${html.match(/class="([^"]*)"[^>]*>Events</)?.[1]}"$1`);
       if (names) html = html.replace(">Your team<", `>${url.searchParams.get("org")}<`).replace(">Your name<", `>${url.searchParams.get("member")}<`);
       body = Buffer.from(html);
     }
@@ -125,7 +161,9 @@ async function withCopies<T>(use: (local: string) => Promise<T>): Promise<T> {
 async function onCopies(browser: Browser): Promise<{ copies: Record<string, string[]>; longNamesWidth: number; polish: string[][]; polishServed: boolean }> {
   return withCopies(async (local) => {
     const copies: Record<string, string[]> = {};
-    for (const { id } of COPIES) copies[id] = await designChecks(`${local}/copy/${id}`);
+    for (const { id, session } of COPIES) {
+      copies[id] = await designChecks(`${local}/copy/${id}`, session === "sent" ? [{ ...SESSION, url: local }] : undefined);
+    }
 
     const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
     await page.goto(`${local}/names?${new URLSearchParams(LONG_NAMES)}`, { waitUntil: "networkidle" });
