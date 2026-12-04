@@ -16,7 +16,9 @@ type Decision =
   | { status: "pending_approval"; approved_by: null };
 
 export type Status = Decision["status"] | "taken_down";
-export type Refused = { status: "refused" };
+// A refusal shares no property with a decision, so it cannot be stored as one by mistake: reading
+// .status is a type error until `"refused" in result` has been ruled out.
+export type Refused = { refused: true };
 export type Filing =
   | (EventInput & Decision & { organization_id: string; created_by: string })
   | Refused;
@@ -39,7 +41,7 @@ export function file(
   filer: Membership | null,
   input: EventInput,
 ): Filing {
-  if (!isMemberOf(filer, organization.id)) return { status: "refused" };
+  if (!isMemberOf(filer, organization.id)) return { refused: true };
   const decision: Decision =
     organization.who_must_approve === null || filer.role === "lead"
       ? { status: "published", approved_by: filer.workos_user_id }
@@ -58,19 +60,19 @@ export function file(
 
 export function approve(event: EventState, approver: Membership | null): Approval {
   if (!isMemberOf(approver, event.organization_id) || approver.role !== "lead") {
-    return { status: "refused" };
+    return { refused: true };
   }
   // An allow-list: a lead's approval must not bring back a taken-down event.
   if (event.status !== "pending_approval" && event.status !== "published") {
-    return { status: "refused" };
+    return { refused: true };
   }
   // || and not ??: an empty approved_by names nobody, so it is not kept as the first approver.
   return { status: "published", approved_by: event.approved_by || approver.workos_user_id };
 }
 
 export function isPublic(event: Pick<EventState, "status" | "approved_by">): boolean {
-  const approver = event.approved_by;
-  return event.status === "published" && typeof approver === "string" && approver !== "";
+  const { status, approved_by } = event;
+  return status === "published" && typeof approved_by === "string" && approved_by !== "";
 }
 
 // `node app/lib/rules.ts` prints the three filing outcomes. Node sets import.meta.main on the file
@@ -87,7 +89,11 @@ if ((import.meta as { main?: boolean }).main && import.meta.url.endsWith("/app/l
   const member: Membership = { workos_user_id: "sam", organization_id: "film-club", role: "member" };
   const lead: Membership = { workos_user_id: "ana", organization_id: "film-club", role: "lead" };
   const club: Organization = { id: "film-club", who_must_approve: "lead" };
-  console.log(`member: ${file(club, member, input).status}`);
-  console.log(`lead: ${file(club, lead, input).status}`);
-  console.log(`no policy: ${file({ ...club, who_must_approve: null }, member, input).status}`);
+  const outcome = (organization: Organization, filer: Membership) => {
+    const filing = file(organization, filer, input);
+    return "refused" in filing ? "refused" : filing.status;
+  };
+  console.log(`member: ${outcome(club, member)}`);
+  console.log(`lead: ${outcome(club, lead)}`);
+  console.log(`no policy: ${outcome({ ...club, who_must_approve: null }, member)}`);
 }

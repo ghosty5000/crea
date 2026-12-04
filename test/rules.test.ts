@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { approve, file, isPublic } from "../app/lib/rules.ts";
-import type { EventState, Membership, Organization } from "../app/lib/rules.ts";
+import type { EventState, Filing, Membership, Organization } from "../app/lib/rules.ts";
 
 const filmClub: Organization = { id: "film-club", who_must_approve: "lead" };
 const openClub: Organization = { id: "open-club", who_must_approve: null };
@@ -24,6 +24,12 @@ const pending: EventState = { organization_id: "film-club", status: "pending_app
 // What a malformed row can hold where its type says string.
 const missing = ["", null, undefined] as string[];
 
+// A refusal has no status, so a test that reads one says first that the filing was accepted.
+function statusOf(filing: Filing) {
+  assert.ok("status" in filing);
+  return filing.status;
+}
+
 test("a member's event waits for a lead", () => {
   assert.deepEqual(file(filmClub, sam, input), {
     organization_id: "film-club",
@@ -35,7 +41,7 @@ test("a member's event waits for a lead", () => {
 });
 
 test("a lead's own event is published at once (finding 1)", () => {
-  assert.equal(file(filmClub, ana, input).status, "published");
+  assert.equal(statusOf(file(filmClub, ana, input)), "published");
   assert.deepEqual(file(filmClub, ana, input), {
     organization_id: "film-club",
     created_by: "ana",
@@ -53,45 +59,54 @@ test("with no approval policy, a member's event and a lead's are both published"
     status: "published",
     approved_by: "omar",
   });
-  assert.equal(file(openClub, { ...omar, role: "lead" }, input).status, "published");
+  assert.equal(statusOf(file(openClub, { ...omar, role: "lead" }, input)), "published");
 });
 
 test("a missing policy is not the same as no policy: the member's event still waits (R12)", () => {
   // @ts-expect-error who_must_approve is required
   const noPolicyField: Organization = { id: "film-club" };
-  assert.equal(file(noPolicyField, sam, input).status, "pending_approval");
+  assert.equal(statusOf(file(noPolicyField, sam, input)), "pending_approval");
 });
 
 test("a filer from another organization, or with no membership, is refused", () => {
-  assert.deepEqual(file(filmClub, yuki, input), { status: "refused" });
-  assert.deepEqual(file(openClub, sam, input), { status: "refused" });
-  assert.deepEqual(file(openClub, null, input), { status: "refused" });
+  assert.deepEqual(file(filmClub, yuki, input), { refused: true });
+  assert.deepEqual(file(openClub, sam, input), { refused: true });
+  assert.deepEqual(file(openClub, null, input), { refused: true });
 });
 
 test("an organization id that is missing or empty matches no membership", () => {
   for (const id of missing) {
     const lead = { ...ana, organization_id: id };
     const event = { ...pending, organization_id: id };
-    assert.deepEqual(file({ id, who_must_approve: "lead" }, lead, input), { status: "refused" });
-    assert.deepEqual(approve(event, lead), { status: "refused" });
+    assert.deepEqual(file({ id, who_must_approve: "lead" }, lead, input), { refused: true });
+    assert.deepEqual(approve(event, lead), { refused: true });
   }
 });
 
 test("with no membership and no organization id the answer is still a refusal, not a throw", () => {
   for (const id of missing) {
-    assert.deepEqual(file({ id, who_must_approve: "lead" }, null, input), { status: "refused" });
-    assert.deepEqual(approve({ ...pending, organization_id: id }, null), { status: "refused" });
+    assert.deepEqual(file({ id, who_must_approve: "lead" }, null, input), { refused: true });
+    assert.deepEqual(approve({ ...pending, organization_id: id }, null), { refused: true });
   }
 });
 
 test("a membership with an empty user id files nothing and approves nothing", () => {
   const nobody = { ...ana, workos_user_id: "" };
-  assert.deepEqual(file(filmClub, nobody, input), { status: "refused" });
-  assert.deepEqual(approve(pending, nobody), { status: "refused" });
+  assert.deepEqual(file(filmClub, nobody, input), { refused: true });
+  assert.deepEqual(approve(pending, nobody), { refused: true });
 });
 
 test("approve does not keep an empty approver: the lead who approves is named", () => {
   assert.deepEqual(approve({ ...pending, approved_by: "" }, ana), { status: "published", approved_by: "ana" });
+});
+
+test("a refusal has no status that a store function could write", () => {
+  const filing = file(filmClub, yuki, input);
+  // @ts-expect-error not on a refusal: rule it out with `"refused" in filing` first
+  assert.equal(filing.status, undefined);
+  const approval = approve(pending, sam);
+  // @ts-expect-error not on a refusal: rule it out with `"refused" in approval` first
+  assert.equal(approval.status, undefined);
 });
 
 test("what the filer typed cannot set the status, the approver, the author or the organization", () => {
@@ -123,36 +138,36 @@ test("a lead of the event's organization approves it, and a second approve retur
 test("approve by a member, by a lead of another organization, and by a person with no membership each fail (finding 2)", () => {
   // The second event is published and its newest revision still waits, so an approve would name a new approver.
   for (const event of [pending, { ...pending, status: "published" }]) {
-    assert.deepEqual(approve(event, sam), { status: "refused" });
-    assert.deepEqual(approve(event, yuki), { status: "refused" });
-    assert.deepEqual(approve(event, null), { status: "refused" });
+    assert.deepEqual(approve(event, sam), { refused: true });
+    assert.deepEqual(approve(event, yuki), { refused: true });
+    assert.deepEqual(approve(event, null), { refused: true });
   }
 });
 
 test("a role this release does not know is not a lead", () => {
   // @ts-expect-error "owner" is not a Role
   const owner: Membership = { workos_user_id: "olu", organization_id: "film-club", role: "owner" };
-  assert.equal(file(filmClub, owner, input).status, "pending_approval");
-  assert.deepEqual(approve(pending, owner), { status: "refused" });
+  assert.equal(statusOf(file(filmClub, owner, input)), "pending_approval");
+  assert.deepEqual(approve(pending, owner), { refused: true });
 });
 
 test("a role or an organization id that differs only in case or a trailing space does not match", () => {
   for (const role of ["Lead", "lead "]) {
     // @ts-expect-error neither spelling is a Role
     const almostLead: Membership = { ...ana, role };
-    assert.equal(file(filmClub, almostLead, input).status, "pending_approval");
-    assert.deepEqual(approve(pending, almostLead), { status: "refused" });
+    assert.equal(statusOf(file(filmClub, almostLead, input)), "pending_approval");
+    assert.deepEqual(approve(pending, almostLead), { refused: true });
   }
   for (const organization_id of ["FILM-CLUB", "film-club "]) {
     const elsewhere = { ...ana, organization_id };
-    assert.deepEqual(file(filmClub, elsewhere, input), { status: "refused" });
-    assert.deepEqual(approve(pending, elsewhere), { status: "refused" });
+    assert.deepEqual(file(filmClub, elsewhere, input), { refused: true });
+    assert.deepEqual(approve(pending, elsewhere), { refused: true });
   }
 });
 
 test("a lead's approve does not bring back a taken-down event or one with an unknown status", () => {
-  assert.deepEqual(approve({ ...pending, status: "taken_down", approved_by: "ana" }, ana), { status: "refused" });
-  assert.deepEqual(approve({ ...pending, status: "archived" }, ana), { status: "refused" });
+  assert.deepEqual(approve({ ...pending, status: "taken_down", approved_by: "ana" }, ana), { refused: true });
+  assert.deepEqual(approve({ ...pending, status: "archived" }, ana), { refused: true });
 });
 
 test("isPublic is true for a published event with an approved revision", () => {
@@ -168,7 +183,7 @@ test("isPublic is false for pending_approval, taken_down and the made-up status 
 test("a status that differs from published only in a space or a capital is not published", () => {
   for (const status of ["published ", " published", "Published"]) {
     assert.equal(isPublic({ status, approved_by: "ana" }), false);
-    assert.deepEqual(approve({ ...pending, status }, ana), { status: "refused" });
+    assert.deepEqual(approve({ ...pending, status }, ana), { refused: true });
   }
 });
 
