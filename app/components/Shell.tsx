@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-export type ShellProps = {
+type ShellProps = {
   organization: { name: string; slug: string };
   member: { name: string };
   // The page has its own main action, such as Propose or Approve. A page has one primary, so New event steps down.
