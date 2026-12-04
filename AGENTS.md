@@ -21,6 +21,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `test/publish-rule.test.ts` | The proof of hard limit 6 in `STACK.md`. It still drives the old server. `.cursor/skills/verify-publish-rule/SKILL.md` explains it. |
 | `.cursor/skills/` | The two verification skills. |
 | `.githooks/` | The commit hook described above. |
+| `.github/workflows/checks.yml` | The checks that GitHub runs on every PR: the type check, the unit tests, the live scripts and a package audit. |
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/plans/finished/` | Plans that are done: the first slice and the old login. |
