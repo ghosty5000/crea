@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { approve, file, isPublic } from "../app/lib/rules.ts";
-import type { EventState, Membership, Organization } from "../app/lib/rules.ts";
+import type { EventState, Membership, Organization, Role } from "../app/lib/rules.ts";
 
 const filmClub: Organization = { id: "film-club", who_must_approve: "lead" };
 const openClub: Organization = { id: "open-club", who_must_approve: null };
@@ -133,6 +133,19 @@ test("a role this release does not know is not a lead", () => {
   const owner: Membership = { workos_user_id: "olu", organization_id: "film-club", role: "owner" };
   assert.equal(file(filmClub, owner, input).status, "pending_approval");
   assert.deepEqual(approve(pending, owner), { status: "refused" });
+});
+
+test("a role or an organization id that differs only in case or a trailing space does not match", () => {
+  for (const role of ["Lead", "lead "] as Role[]) {
+    const almostLead = { ...ana, role };
+    assert.equal(file(filmClub, almostLead, input).status, "pending_approval");
+    assert.deepEqual(approve(pending, almostLead), { status: "refused" });
+  }
+  for (const organization_id of ["FILM-CLUB", "film-club "]) {
+    const elsewhere = { ...ana, organization_id };
+    assert.deepEqual(file(filmClub, elsewhere, input), { status: "refused" });
+    assert.deepEqual(approve(pending, elsewhere), { status: "refused" });
+  }
 });
 
 test("a lead's approve does not bring back a taken-down event or one with an unknown status", () => {
