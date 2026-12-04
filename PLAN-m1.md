@@ -71,7 +71,7 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 | PR | Waits for | Files it may edit |
 | --- | --- | --- |
 | `m1-01a-scaffold` | trunk | `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, `tsconfig.cloudflare.json`, `tsconfig.node.json`, `workers/app.ts`, `app/root.tsx`, `app/routes.ts`, `app/routes/health.ts`, `scripts/live.ts`, `test/health.test.ts`, `test/runner.test.ts`, `test/live/health.ts`, `.gitignore`, `STACK.md` (the framework row only), `docs/plans/finished/PLAN.md`, `.cursor/skills/verify-crea/SKILL.md`, `.cursor/skills/verify-crea/verify.ts`, `.cursor/skills/verify-crea/features/README.md`, `.cursor/skills/verify-crea/features/health.md`; moves the four old feature files to `.cursor/skills/verify-crea/features/old-server/` |
-| `m1-01b-deploy` | 01a | `.github/workflows/checks.yml`, `wrangler.jsonc`, `package.json`, `README.md` (a "how to run the checks" paragraph) |
+| `m1-01b-deploy` | 01a | `.github/workflows/checks.yml`, `wrangler.jsonc`, `package.json`, `README.md` (a "how to run the checks" paragraph), `vite.config.ts` (the release line only), `.cursor/skills/verify-crea/features/health.md` (one line) |
 | `m1-02-sign-in-proof` | 01b | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `wrangler.jsonc` (the `secrets` block only), `scripts/ops/push-secrets.ts`, `.github/workflows/checks.yml` (placeholder values only) |
 | `m1-03-batch-proof` | 01b | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
 | `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/lib/design-checks.ts` |
@@ -231,10 +231,10 @@ Perf
 ### m1-01b-deploy
 
 Depends on
-- [ ] `m1-01a-scaffold` merged. The founder has a Cloudflare account, has run `npx wrangler login` once, and has connected the GitHub repository to Cloudflare in its dashboard so each PR gets a preview.
+- [x] `m1-01a-scaffold` merged. The founder has a Cloudflare account, has run `npx wrangler login` once, and has connected the GitHub repository to Cloudflare in its dashboard so each PR gets a preview.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table.
 
 Change
 - [ ] Add the GitHub Actions workflow that runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. Add `npm run deploy`. Turn on preview deployments. Deploy `main` to the account's `workers.dev` address.
@@ -245,16 +245,16 @@ Result
 Verification
 
 Unit
-- [ ] The workflow file parses, and its steps are the same four commands a person runs locally.
+- [x] The workflow file parses, and its steps are the same four commands a person runs locally.
 
 Live
-- [ ] This PR's GitHub Actions run is green. A throwaway PR with a deliberately failing test shows red and is closed unmerged.
-- [ ] This PR's preview deployment answers `/health` at its own address.
+- [x] This PR's GitHub Actions run is green. A throwaway PR with a deliberately failing test shows red and is closed unmerged.
+- [x] This PR's preview deployment answers `/health` at its own address.
 - [ ] `curl -sI https://crea.<account>.workers.dev/health` returns 200. The same address over `http://` redirects to HTTPS (finding 8).
 
 Perf
-- [ ] Metric: compressed Worker size from `wrangler deploy --dry-run`. Baseline: nothing to build on trunk. Fail number: above 1,500 KiB, half the free plan's 3 MiB limit.
-- [ ] Metric: wall-clock minutes for the GitHub Actions run. Fail number: above 5.
+- [x] Metric: compressed Worker size from `wrangler deploy --dry-run`. Baseline: nothing to build on trunk. Fail number: above 1,500 KiB, half the free plan's 3 MiB limit.
+- [x] Metric: wall-clock minutes for the GitHub Actions run. Fail number: above 5.
 
 ### m1-02-sign-in-proof
 
@@ -266,7 +266,7 @@ Files
 
 Change
 - [ ] Wire WorkOS through `configure()` with keys from `import { env } from "cloudflare:workers"`. `GET /sign-in` sends the person to WorkOS's hosted page. `GET /callback` sets the session cookie. `GET /whoami` shows the signed-in email or sends to sign-in. Record in this file's proof log: whether the helper ran unchanged in a Worker or the fallback was needed, the cookie's flags, and what WorkOS does after repeated wrong passwords.
-- [ ] Declare the names of the WorkOS keys and the cookie password under `secrets.required` in `wrangler.jsonc`, so `doppler run` hands them to the Worker on the local runner. Add no `.dev.vars` file. Add `scripts/ops/push-secrets.ts`, which reads one Doppler config and pipes its keys into `wrangler secret bulk` for the deployed Worker, or into `wrangler preview base-config secret bulk` for the previews. It prints key names, never values. Until `m1-24-go-live`, both get `stg`. Give `.github/workflows/checks.yml` the same names with placeholder values.
+- [ ] Declare the names of the WorkOS keys and the cookie password under `secrets.required` in `wrangler.jsonc`, so `doppler run` hands them to the Worker on the local runner. Add no `.dev.vars` file. Add `scripts/ops/push-secrets.ts`, which reads one Doppler config and pipes its keys into `wrangler secret bulk` for the deployed Worker, or, for the previews, into `wrangler preview base-config secret bulk` and then into `wrangler preview secret bulk --name <preview>` for each preview that already exists. The base push reaches only previews created after it, so an open PR's preview keeps its old keys until it is pushed to by name. It prints key names, never values. Until `m1-24-go-live`, both get `stg`. Give `.github/workflows/checks.yml` the same names with placeholder values.
 
 Result
 - [ ] On the deployed address you choose Sign in, type a staging user's password on WorkOS's page, and land on a page that shows your email.
@@ -281,7 +281,7 @@ Live
 - [ ] `test/live/sign-in.ts` (finding 9) completes the round trip against WorkOS staging on the local runner and reads the email from `/whoami`.
 - [ ] The same round trip is done by hand on the deployed address.
 - [ ] With no `.dev.vars` in the worktree, `doppler run -- npm run live` passes `test/live/sign-in.ts`. That proves `doppler run` reaches the Worker on the local runner.
-- [ ] After `scripts/ops/push-secrets.ts` pushes `stg` to the previews, this PR's preview address completes the round trip by hand. The script's output shows no key value.
+- [ ] After `scripts/ops/push-secrets.ts` pushes `stg` to the previews, this PR's own preview included, this PR's preview address completes the round trip by hand. A second preview opened after the push completes it too, without a second push. The script's output shows no key value.
 - [ ] This PR's GitHub Actions run is green with placeholder values, and its log shows `test/live/sign-in.ts` skipping the WorkOS round trip.
 - [ ] After `npm run build`, `build/` holds no `.dev.vars`. The Vite plugin writes one there when a build runs under `doppler run`, so builds and deploys never run under it.
 - [ ] Wrong-password behaviour is recorded: the number of tries before WorkOS refuses, from one run against staging or from WorkOS's documentation if their terms do not allow the run (finding 7).
