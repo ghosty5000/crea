@@ -314,30 +314,30 @@ Live
 ### m1-04-crea-blue-shell
 
 Depends on
-- [ ] `m1-01a-scaffold` merged.
+- [x] `m1-01a-scaffold` merged.
 
 Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] Add `DESIGN.md` and the token stylesheet, copied from the capstone's `app/globals.css` light theme. Where the capstone's `DESIGN.md` and its code disagree, the code wins. Page `#FFFFFF`, quiet surface `#F4F4F4` (R16). Host Grotesk and Inter served from `public/fonts/` (R17). Weights 400 and 500 only. `Shell` renders the top bar: organization name, Events, New event as the one primary button, member name, Sign out. Selection, focus ring and caret use `#1665FE`. Add `test/live/lib/design-checks.ts`, the shared design check described under "Checks that every PR runs", with `@playwright/test` and `@axe-core/playwright` at exact versions.
+- [x] Add `DESIGN.md` and the token stylesheet, copied from the capstone's `app/globals.css` light theme. Where the capstone's `DESIGN.md` and its code disagree, the code wins. Page `#FFFFFF`, quiet surface `#F4F4F4` (R16). Host Grotesk and Inter served from `public/fonts/` (R17). Weights 400 and 500 only. `Shell` renders the top bar: organization name, Events, New event as the one primary button, member name, Sign out. Selection, focus ring and caret use `#1665FE`. Add `test/live/lib/design-checks.ts`, the shared design check described under "Checks that every PR runs", with `@playwright/test` and `@axe-core/playwright` at exact versions.
 
 Result
-- [ ] The root page shows the Crea Blue top bar and a heading in Host Grotesk, with no request to any other company's server.
+- [x] The root page shows the Crea Blue top bar and a heading in Host Grotesk, with no request to any other company's server.
 
 Verification
 
 Unit
-- [ ] The rendered shell contains the five top-bar items in order and exactly one primary button.
-- [ ] The stylesheet defines every colour in the design document's palette and no font weight above 500.
+- [x] The rendered shell contains the five top-bar items in order and exactly one primary button.
+- [x] The stylesheet defines every colour in the design document's palette and no font weight above 500.
 
 Live
-- [ ] `test/live/shell.ts` loads the page and asserts every requested address is on Crea's own host.
-- [ ] At 375 px wide the top bar wraps to two rows and nothing is hidden behind a menu.
-- [ ] Design: the shell page passes the design checks. A copy of the page with one 30 px button and one unlabelled input fails them, which shows the check can fail.
+- [x] `test/live/shell.ts` loads the page and asserts every requested address is on Crea's own host.
+- [x] At 375 px wide the top bar wraps to two rows and nothing is hidden behind a menu.
+- [x] Design: the shell page passes the design checks. A copy of the page with one 30 px button and one unlabelled input fails them, which shows the check can fail.
 
 Perf
-- [ ] Metric: total compressed bytes of CSS and fonts on first load. Baseline: 0 on the parent. Fail number: above 250 KB.
+- [x] Metric: total compressed bytes of CSS and fonts on first load. Baseline: 0 on the parent. Fail number: above 250 KB.
 
 Operator review
 - [ ] The operator has opened the page on a laptop and a phone and approved the merge.
