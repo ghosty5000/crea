@@ -97,6 +97,7 @@ function remote(): LiveResult {
   const a = `${run}a`;
   const b = `${run}b`;
   const problems: string[] = [];
+  let result: LiveResult;
   try {
     const valid = d1("remote-1-valid.txt", `INSERT INTO proof_events VALUES ('${a}', 'Event a'); INSERT INTO proof_history VALUES ('${a}', 'filed');`);
     const afterValid = remoteIds("remote-2-after-valid.txt", run);
@@ -111,12 +112,13 @@ function remote(): LiveResult {
     if (JSON.stringify(afterBroken) !== JSON.stringify(afterValid)) {
       problems.push(`a batch breaking UNIQUE on crea-test left ${JSON.stringify(afterBroken)}`);
     }
-    const result = { remoteAfterValid: afterValid, remoteAfterBroken: afterBroken };
-    if (problems.length === 0) return { ok: true, ...result };
-    return { ok: false, error: `${problems.join("; ")}, run ${NEXT} --remote`, ...result };
+    result = { ok: true, remoteAfterValid: afterValid, remoteAfterBroken: afterBroken };
   } finally {
-    d1("remote-5-cleanup.txt", `DELETE FROM proof_history WHERE event_id LIKE '${run}%'; DELETE FROM proof_events WHERE id LIKE '${run}%';`);
+    const cleanup = d1("remote-5-cleanup.txt", `DELETE FROM proof_history WHERE event_id LIKE '${run}%'; DELETE FROM proof_events WHERE id LIKE '${run}%';`);
+    if (!cleanup.ok) problems.push(`deleting this run's rows ${run}* from crea-test failed: ${cleanup.out.trim()}`);
   }
+  if (problems.length === 0) return result;
+  return { ...result, ok: false, error: `${problems.join("; ")}, run ${NEXT} --remote` };
 }
 
 let result: LiveResult;
