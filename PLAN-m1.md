@@ -266,7 +266,7 @@ Files
 
 Change
 - [ ] Wire WorkOS through `configure()` with keys from `import { env } from "cloudflare:workers"`. `GET /sign-in` sends the person to WorkOS's hosted page. `GET /callback` sets the session cookie. `GET /whoami` shows the signed-in email or sends to sign-in. Record in this file's proof log: whether the helper ran unchanged in a Worker or the fallback was needed, the cookie's flags, and what WorkOS does after repeated wrong passwords.
-- [ ] Declare the names of the WorkOS keys and the cookie password under `secrets.required` in `wrangler.jsonc`, so `doppler run` hands them to the Worker on the local runner. Add no `.dev.vars` file. Add `scripts/ops/push-secrets.ts`, which reads one Doppler config and pipes its keys into `wrangler secret bulk` for the deployed Worker, or into `wrangler preview base-config secret bulk` for the previews. It prints key names, never values. Until `m1-24-go-live`, both get `stg`. Give `.github/workflows/checks.yml` the same names with placeholder values.
+- [ ] Declare the names of the WorkOS keys and the cookie password under `secrets.required` in `wrangler.jsonc`, so `doppler run` hands them to the Worker on the local runner. Add no `.dev.vars` file. Add `scripts/ops/push-secrets.ts`, which reads one Doppler config and pipes its keys into `wrangler secret bulk` for the deployed Worker, or, for the previews, into `wrangler preview base-config secret bulk` and then into `wrangler preview secret bulk --name <preview>` for each preview that already exists. The base push reaches only previews created after it, so an open PR's preview keeps its old keys until it is pushed to by name. It prints key names, never values. Until `m1-24-go-live`, both get `stg`. Give `.github/workflows/checks.yml` the same names with placeholder values.
 
 Result
 - [ ] On the deployed address you choose Sign in, type a staging user's password on WorkOS's page, and land on a page that shows your email.
@@ -281,7 +281,7 @@ Live
 - [ ] `test/live/sign-in.ts` (finding 9) completes the round trip against WorkOS staging on the local runner and reads the email from `/whoami`.
 - [ ] The same round trip is done by hand on the deployed address.
 - [ ] With no `.dev.vars` in the worktree, `doppler run -- npm run live` passes `test/live/sign-in.ts`. That proves `doppler run` reaches the Worker on the local runner.
-- [ ] After `scripts/ops/push-secrets.ts` pushes `stg` to the previews, this PR's preview address completes the round trip by hand. The script's output shows no key value.
+- [ ] After `scripts/ops/push-secrets.ts` pushes `stg` to the previews, this PR's own preview included, this PR's preview address completes the round trip by hand. A second preview opened after the push completes it too, without a second push. The script's output shows no key value.
 - [ ] This PR's GitHub Actions run is green with placeholder values, and its log shows `test/live/sign-in.ts` skipping the WorkOS round trip.
 - [ ] After `npm run build`, `build/` holds no `.dev.vars`. The Vite plugin writes one there when a build runs under `doppler run`, so builds and deploys never run under it.
 - [ ] Wrong-password behaviour is recorded: the number of tries before WorkOS refuses, from one run against staging or from WorkOS's documentation if their terms do not allow the run (finding 7).
