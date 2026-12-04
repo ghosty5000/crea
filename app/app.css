@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+/* Crea Blue, light theme, copied from the capstone's Iterations/crea-blue/app/globals.css. DESIGN.md says what each
+   token is for. Every colour a page may use is written in this file and nowhere else: test/live/lib/design-checks.ts
+   reads its colours from here. */
+
+/* Fonts are served by Crea itself (R17). Both files are the capstone's variable latin subsets; the weight range keeps
+   them to 400 and 500. Other scripts fall back to the device's fonts. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Host Grotesk";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("/fonts/host-grotesk-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The palette (owner, 9 Nov 2026): Off-white, Digital Blue, Offline, and nothing else. Pages use the roles in @theme
+   below, never a step by name. */
+:root {
+  --off-white-1: #ffffff;
+  --off-white-2: #f4f4f4;
+  --off-white-3: #dcdcdc;
+  --off-white-4: #bdbdbd;
+  --off-white-5: #989898;
+  --digital-blue-1: #8ac6ff;
+  --digital-blue-2: #51a8ff;
+  --digital-blue-3: #2984ff;
+  --digital-blue-4: #1665fe;
+  --digital-blue-5: #0b4bea;
+  --digital-blue-6: #103ebd;
+  --digital-blue-7: #11245a;
+  --offline-1: #0c0c0c;
+  --offline-2: #161616;
+  --offline-3: #1e1e1e;
+  --offline-4: #3d3d3d;
+
+  --dur-tap: 100ms;
+  --dur-state: 160ms;
+}
+
+/* Tailwind's own colours, fonts, weights, sizes and corners are switched off, so only these exist as utilities. */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --font-weight-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+
+  --color-base: var(--off-white-1);
+  --color-quiet: var(--off-white-2);
+  --color-label: var(--offline-1);
+  --color-label-2: rgb(12 12 12 / 0.72);
+  --color-label-3: rgb(12 12 12 / 0.5);
+  --color-accent: var(--digital-blue-4);
+  --color-action: var(--digital-blue-4);
+  --color-action-press: var(--digital-blue-5);
+  --color-on-action: var(--off-white-1);
+  --color-line: rgb(12 12 12 / 0.1);
+  --color-line-strong: rgb(12 12 12 / 0.2);
+  --color-line-field: rgb(12 12 12 / 0.5);
+  --color-line-state: var(--digital-blue-4);
+  --color-red: #b0000f;
+  --color-green: #1f7a36;
+  --color-orange: #c93400;
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, system-ui, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Host Grotesk", "Inter", system-ui, sans-serif;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+
+  --radius-small: 2px;
+  --radius-inner: 4px;
+  --radius-ctl: 6px;
+  --radius-group: 8px;
+  --radius-sheet: 12px;
+
+  --spacing-gutter: 20px;
+  --spacing-index: 64px;
+  --spacing-label: 76px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+html {
+  background: var(--color-base);
+  color: var(--color-label);
+  caret-color: var(--color-action);
+}
+body {
+  min-height: 100dvh;
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+::selection {
+  background: var(--color-action);
+  color: var(--color-on-action);
+}
+/* A 2 px action-blue ring, 2 px out, on every control. */
+:focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 2px;
+}
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+@layer base {
+  button, input, textarea, select { letter-spacing: normal; }
+  ::placeholder { color: var(--color-label-2); opacity: 1; }
+  h1 { @apply t-title1; }
+}
+
+/* ---------- Type ramp: every size on a page is one of these. Titles are Host Grotesk at 400 (the two large sizes)
+   or 500, never bold; emphasis comes from blue and grey, not weight. Each size reads its tracking through
+   --caps-track first, so `caps` on the same element wins whatever order the utilities land in. Numbers are never set
+   in the heading face: `tnum` sets --num-font, which a title size reads first. ---------- */
+@property --caps-track { syntax: "*"; inherits: false; }
+@property --num-font { syntax: "*"; inherits: false; }
+@property --name-weight { syntax: "*"; inherits: false; }
+@utility t-large { font-family: var(--num-font, var(--font-display)); font-size: 34px; line-height: 41px; font-weight: 400; letter-spacing: var(--caps-track, -0.022em); }
+@utility t-title1 { font-family: var(--num-font, var(--font-display)); font-size: 28px; line-height: 34px; font-weight: 400; letter-spacing: var(--caps-track, -0.018em); }
+@utility t-title2 { font-family: var(--num-font, var(--font-display)); font-size: 22px; line-height: 28px; font-weight: 500; letter-spacing: var(--caps-track, -0.012em); }
+@utility t-title3 { font-family: var(--num-font, var(--font-display)); font-size: 20px; line-height: 25px; font-weight: 500; letter-spacing: var(--caps-track, -0.008em); }
+@utility t-headline { font-size: 17px; line-height: 22px; font-weight: var(--name-weight, 500); letter-spacing: var(--caps-track, -0.004em); }
+@utility t-body { font-size: 17px; line-height: 22px; letter-spacing: var(--caps-track, -0.002em); }
+@utility t-callout { font-size: 16px; line-height: 21px; letter-spacing: var(--caps-track, 0em); }
+@utility t-sub { font-size: 15px; line-height: 20px; letter-spacing: var(--caps-track, 0.002em); }
+@utility t-foot { font-size: 13px; line-height: 18px; letter-spacing: var(--caps-track, 0.006em); }
+@utility t-cap { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: var(--caps-track, 0.01em); }
+@utility t-cap2 { font-size: 11px; line-height: 13px; font-weight: 500; letter-spacing: var(--caps-track, 0.02em); }
+/* Host Grotesk for headings and event names at any size; Inter for everything else. */
+@utility name { font-family: var(--num-font, var(--font-display)); font-weight: 500; --name-weight: 500; letter-spacing: var(--caps-track, -0.006em); }
+@utility tnum { font-variant-numeric: tabular-nums; font-family: var(--font-sans); --num-font: var(--font-sans); }
+/* Labels only. Source text stays sentence case. */
+@utility caps { text-transform: uppercase; --caps-track: 0.07em; letter-spacing: 0.07em; }
+@utility index-label { font-size: 11px; line-height: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.07em; color: var(--color-label-2); }
+
+/* ---------- Rows, not boxes: content sits on the page between hairlines, 0.5 px on dense screens and 1 px on 1x. */
+@utility rule-t { box-shadow: inset 0 0.5px 0 var(--color-line); }
+@utility rule-b { box-shadow: inset 0 -0.5px 0 var(--color-line); }
+@utility rule-y { box-shadow: inset 0 0.5px 0 var(--color-line), inset 0 -0.5px 0 var(--color-line); }
+@utility label-rule { flex: 1 1 auto; min-width: 16px; height: 0.5px; align-self: center; background: var(--color-line); }
+@media (max-resolution: 1.5dppx) {
+  .rule-t { box-shadow: inset 0 1px 0 var(--color-line); }
+  .rule-b { box-shadow: inset 0 -1px 0 var(--color-line); }
+  .rule-y { box-shadow: inset 0 1px 0 var(--color-line), inset 0 -1px 0 var(--color-line); }
+  .label-rule { height: 1px; }
+}
+
+/* The one primary on a page: action blue, white words, no shadow. */
+@utility btn-primary {
+  background: var(--color-action);
+  color: var(--color-on-action);
+  transition: scale var(--dur-state) var(--ease-out), background-color var(--dur-state) var(--ease-out);
+  &:active { scale: 0.98; background: var(--color-action-press); transition-duration: var(--dur-tap); }
+}
