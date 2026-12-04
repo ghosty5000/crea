@@ -31,9 +31,16 @@ export type EventState = { organization_id: string; status: string; approved_by:
 
 // Two rows that both lack an organization id must not match each other, so the id has to be there
 // as well as equal. A membership that names nobody is no membership: its user id is what gets
-// written as the author and the approver.
+// written as the author and the approver. An id is a non-empty string, so a number that a
+// malformed row holds in its place is not one.
 function isMemberOf(member: Membership | null, organization_id: string): member is Membership {
-  return !!member?.workos_user_id && !!organization_id && member.organization_id === organization_id;
+  return (
+    typeof member?.workos_user_id === "string" &&
+    member.workos_user_id !== "" &&
+    typeof organization_id === "string" &&
+    organization_id !== "" &&
+    member.organization_id === organization_id
+  );
 }
 
 export function file(
@@ -66,8 +73,12 @@ export function approve(event: EventState, approver: Membership | null): Approva
   if (event.status !== "pending_approval" && event.status !== "published") {
     return { refused: true };
   }
-  // || and not ??: an empty approved_by names nobody, so it is not kept as the first approver.
-  return { status: "published", approved_by: event.approved_by || approver.workos_user_id };
+  // Only a non-empty string names the first approver. Anything else is not kept.
+  const { approved_by } = event;
+  return {
+    status: "published",
+    approved_by: typeof approved_by === "string" && approved_by !== "" ? approved_by : approver.workos_user_id,
+  };
 }
 
 export function isPublic(event: Pick<EventState, "status" | "approved_by">): boolean {

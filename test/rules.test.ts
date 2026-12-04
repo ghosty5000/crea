@@ -23,6 +23,7 @@ const input = {
 const pending: EventState = { organization_id: "film-club", status: "pending_approval", approved_by: null };
 // What a malformed row can hold where its type says string.
 const missing = ["", null, undefined] as string[];
+const notIds = [...missing, 1] as string[];
 
 // A refusal has no status, so a test that reads one says first that the filing was accepted.
 function statusOf(filing: Filing) {
@@ -74,8 +75,8 @@ test("a filer from another organization, or with no membership, is refused", () 
   assert.deepEqual(file(openClub, null, input), { refused: true });
 });
 
-test("an organization id that is missing or empty matches no membership", () => {
-  for (const id of missing) {
+test("an organization id that is missing, empty or a number matches no membership", () => {
+  for (const id of notIds) {
     const lead = { ...ana, organization_id: id };
     const event = { ...pending, organization_id: id };
     assert.deepEqual(file({ id, who_must_approve: "lead" }, lead, input), { refused: true });
@@ -90,16 +91,18 @@ test("with no membership and no organization id the answer is still a refusal, n
   }
 });
 
-test("a membership whose user id is missing or empty files nothing and approves nothing", () => {
-  for (const workos_user_id of missing) {
+test("a membership whose user id is missing, empty or a number files nothing and approves nothing", () => {
+  for (const workos_user_id of notIds) {
     const nobody = { ...ana, workos_user_id };
     assert.deepEqual(file(filmClub, nobody, input), { refused: true });
     assert.deepEqual(approve(pending, nobody), { refused: true });
   }
 });
 
-test("approve does not keep an empty approver: the lead who approves is named", () => {
+test("approve does not keep an empty approver or one that is not a string: the lead who approves is named", () => {
   assert.deepEqual(approve({ ...pending, approved_by: "" }, ana), { status: "published", approved_by: "ana" });
+  // @ts-expect-error a number is not a person's id
+  assert.deepEqual(approve({ ...pending, approved_by: 1 }, ana), { status: "published", approved_by: "ana" });
 });
 
 test("a refusal has no status that a store function could write", () => {
