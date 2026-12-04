@@ -90,10 +90,12 @@ test("with no membership and no organization id the answer is still a refusal, n
   }
 });
 
-test("a membership with an empty user id files nothing and approves nothing", () => {
-  const nobody = { ...ana, workos_user_id: "" };
-  assert.deepEqual(file(filmClub, nobody, input), { refused: true });
-  assert.deepEqual(approve(pending, nobody), { refused: true });
+test("a membership whose user id is missing or empty files nothing and approves nothing", () => {
+  for (const workos_user_id of missing) {
+    const nobody = { ...ana, workos_user_id };
+    assert.deepEqual(file(filmClub, nobody, input), { refused: true });
+    assert.deepEqual(approve(pending, nobody), { refused: true });
+  }
 });
 
 test("approve does not keep an empty approver: the lead who approves is named", () => {
@@ -193,8 +195,10 @@ test("isPublic is false for a published event with no approved revision", () => 
   assert.equal(isPublic({ status: "published" }), false);
 });
 
-test("isPublic is false for a published event whose approver is an empty string", () => {
+test("isPublic is false for a published event whose approver is an empty string or not a string", () => {
   assert.equal(isPublic({ status: "published", approved_by: "" }), false);
+  // @ts-expect-error a number is not a person's id
+  assert.equal(isPublic({ status: "published", approved_by: 1 }), false);
 });
 
 const rules = new URL("../app/lib/rules.ts", import.meta.url);
