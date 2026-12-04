@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { approve, file, isPublic } from "../app/lib/rules.ts";
@@ -180,10 +181,27 @@ test("isPublic is false for a published event whose approver is an empty string"
   assert.equal(isPublic({ status: "published", approved_by: "" }), false);
 });
 
+const rules = new URL("../app/lib/rules.ts", import.meta.url);
+
 test("node app/lib/rules.ts prints the three filing outcomes", () => {
-  const rules = fileURLToPath(new URL("../app/lib/rules.ts", import.meta.url));
   assert.equal(
-    execFileSync(process.execPath, [rules], { encoding: "utf8" }),
+    execFileSync(process.execPath, [fileURLToPath(rules)], { encoding: "utf8" }),
     "member: pending_approval\nlead: published\nno policy: published\n",
   );
+});
+
+test("rules.ts prints nothing when another file imports it or a build inlines it", () => {
+  const imported = execFileSync(
+    process.execPath,
+    ["--input-type=module", "--eval", `import ${JSON.stringify(rules.href)};`],
+    { encoding: "utf8" },
+  );
+  assert.equal(imported, "");
+  // Read from standard input, the same source is the main module at another address, which is
+  // what a build that inlines it into the Worker's main module makes of it.
+  const inlined = execFileSync(process.execPath, ["--input-type=module-typescript"], {
+    input: readFileSync(rules),
+    encoding: "utf8",
+  });
+  assert.equal(inlined, "");
 });
