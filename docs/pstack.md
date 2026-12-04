@@ -22,7 +22,7 @@ Verification means an agent can prove its own work by driving the real app. With
 Crea has two verification skills:
 
 - `verify-crea` drives the app. Its file is `.cursor/skills/verify-crea/SKILL.md`. In the main folder, `/verify-crea` also loads it, but a fresh checkout does not have that shortcut, so name the skill instead. `verify.ts` drives the new app, and `verify.mjs` drives the old server until `m1-16` deletes it. Each feature has one file in `features/`, which says what a person sees and how to prove it.
-- `verify-publish-rule` proves the publish rule in `STACK.md` (hard limit 6) by checking every reachable state. Its file is `.cursor/skills/verify-publish-rule/SKILL.md`. Read it before any change to filing, approving, publishing or public pages.
+- `verify-publish-rule` proves the publish rule in `STACK.md` (hard limit 6) by checking every reachable state of the old server in `src/server.js`. It does not cover the new app yet. Its file, `.cursor/skills/verify-publish-rule/SKILL.md`, says when the check must move to the new code. Read it before any change to filing, approving, publishing or public pages.
 
 Both skills drift as the code changes, so keep them current:
 
@@ -110,6 +110,30 @@ Look after an open PR:
 
 Continue once the chat already holds the task: `do it`, `continue`, or `keep going until done`.
 
+## Workflow for each PR
+
+Give each PR its own session and its own worktree. A fresh session holds only that PR, so earlier work cannot confuse it, and parallel PRs cannot overwrite each other. The plan already says what each PR does, so a session needs no history from other chats.
+
+There are two ways to run this. A coordinator session can run a wave and start one worker for each PR, which is how M1 is being built. Or the founder can open one session for each PR. Either way, every PR goes through the same steps.
+
+1. **Start.** Open a new session in a fresh worktree off the latest `main`, at `../crea-worktrees/<branch>`, with the branch named as `PLAN-m1.md` names the PR. Send this prompt:
+
+   ```
+   /pstack:poteto-mode build <PR name> from PLAN-m1.md. First restate in plain English what this PR changes for a person. Then build it and prove it with the verify-crea skill.
+   ```
+
+2. **Understand.** The agent reads the PR's section in `PLAN-m1.md`, its row in "Dependency graph", `STACK.md` and `AGENTS.md`. It runs `/pstack:how` and `/pstack:why` on code it has not read. It restates the PR before writing code. The founder reads the restatement and corrects it if it is wrong.
+3. **Design.** When the PR adds code that other code will call, such as the store or sign-in, the agent runs `/pstack:architect` first.
+4. **Build.** The agent edits only the files in the PR's row, plus that PR's own row of the folder map in `AGENTS.md`.
+5. **Verify.** The PR is verified when every box in its section of `PLAN-m1.md` is checked. "Checks that every PR runs" in the plan says what each box means. For a change a person can see, the agent also drives the feature with `verify-crea` and updates the feature file. For a change to filing, approving, publishing or public pages, it also runs `verify-publish-rule`.
+6. **Open the PR.** The agent opens it ready for review, with the title `type(scope): subject` and the real proof in the body.
+7. **Review.** CodeRabbit reviews it. The agent fixes or answers every comment, with Auto-fix on. The GitHub checks and the Cloudflare preview must be green.
+8. **Founder review.** The plan's "Review-gated PRs" lists the PRs that change a page. For those, the founder opens the preview address and says whether the page is right. The others merge once every box is checked.
+9. **Merge and clean up.** The PR is squash-merged. Then its branch, its worktree and its Cloudflare preview are deleted.
+10. **After each wave.** Run `/pstack:maintain-verification-skill`. Run `/pstack:maintain-formal-verification-skill` when the wave touched code that `verify-publish-rule` covers.
+
+The founder's part is short: send the start prompt, read the restatement, review the page for review-gated PRs, and say when to merge.
+
 ## Which skill for which job
 
 | You want to | Use |
@@ -148,6 +172,6 @@ The pstack author works in Cursor. These parts of the author's guide do not appl
 - If the Skill tool refuses a pstack skill, read its `SKILL.md` from the installed plugin folder, `~/.claude/plugins/cache/cursor-plugins/pstack/<version>/skills/<name>/`, and follow it.
 - Read `~/.claude/plugins/cache/cursor-plugins/pstack/<version>/docs/harness/claude-code.md` once per session. It maps pstack's Cursor names to Claude Code.
 - The founder's model choices for each role are in the founder's pstack model rule, which Claude Code loads in every session. Do not pick models outside it.
-- Prove every change on the real app with `verify-crea`. A passing build is not proof.
+- Prove a change that alters what a person sees or does on the real app with `verify-crea`. A passing build is not proof. Other changes need the checks that apply to them, such as unit tests for pure code.
 - Explain choices to the founder in plain language. The founder decides product, cost and risk. Agents decide implementation details.
 - `STACK.md` still rules. pstack does not add any tool or package to Crea.
