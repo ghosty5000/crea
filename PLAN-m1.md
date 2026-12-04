@@ -383,7 +383,7 @@ Files
 - [x] Only `app/lib/rules.ts` and `test/rules.test.ts`.
 
 Change
-- [x] Port `file` and `approve` to TypeScript. `file(organization, filer, input)` returns `published` when the policy is null or the filer is a lead of that organization, otherwise `pending_approval`. `approve(event, approver)` refuses anyone who is not a lead of the event's organization. A second approve returns the same result. `isPublic(event)` is the allow-list.
+- [x] Port `file` and `approve` to TypeScript. `file(organization, filer, input)` refuses a filer who is not a member of that organization. For a member it returns `published` when the policy is null or the filer is a lead of that organization, otherwise `pending_approval`. `approve(event, approver)` refuses anyone who is not a lead of the event's organization, and acts only on an event whose status is `pending_approval` or `published`. A second approve returns the same result. `isPublic(event)` is the allow-list.
 
 Result
 - [x] `npm test` shows a lead's own event published and a member's pending.
