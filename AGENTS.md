@@ -59,6 +59,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `docs/plans/finished/` | Plans that are done: the first slice and the old login. |
 | `docs/pstack.md` | How the founder and agents use pstack here: the prompts, which skill for which job, and what does not apply. |
 | `docs/capstone.md` | Why the capstone app is not built in this repository. |
+| `docs/ui.md` | How a page gets its parts: which skill decides what, which component libraries parts may be copied from, and how each borrowed part is logged. Each page PR keeps its own log in `docs/ui-log/`. |
 
 The root holds these documents and no others:
 
