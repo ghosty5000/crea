@@ -1,14 +1,19 @@
-// Cloudflare hands a Worker only requests for the hostnames routed to it, and the request's address
-// carries the scheme the visitor used. So a loopback hostname in the address can only be the local
-// runner on this laptop, which has no TLS. Host and X-Forwarded-* headers are not read: a client can set them.
+// The local runner has no TLS, so a development build serves loopback addresses over http as they are.
+// A deployed build exempts nothing: Cloudflare does not promise that a request's address never names localhost.
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 // No includeSubDomains or preload: the policy covers only the host that sent it.
 const HSTS = "max-age=31536000";
 
-export async function httpsOnly(request: Request, serve: (request: Request) => Promise<Response>): Promise<Response> {
+// devBuild is Vite's import.meta.env.DEV: true under `react-router dev`, false in a `react-router build`.
+// Only the request's address is read, never Host or X-Forwarded-*, which a client can set.
+export async function httpsOnly(
+  request: Request,
+  serve: (request: Request) => Promise<Response>,
+  devBuild: boolean,
+): Promise<Response> {
   const url = new URL(request.url);
-  if (LOCAL.has(url.hostname)) return serve(request);
+  if (devBuild && LOCAL.has(url.hostname)) return serve(request);
   if (url.protocol === "http:") {
     url.protocol = "https:";
     url.port = "";

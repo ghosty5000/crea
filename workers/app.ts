@@ -8,6 +8,6 @@ const requestHandler = createRequestHandler(
 
 export default {
   async fetch(request) {
-    return httpsOnly(request, requestHandler);
+    return httpsOnly(request, requestHandler, import.meta.env.DEV);
   },
 } satisfies ExportedHandler<Env>;
