@@ -78,7 +78,7 @@ Each fail number was chosen before any measurement. A miss means the PR waited o
 
 Follow the benchmark checklist when you fill a perf box. Use 10 runs. Report the median, the range, the error count, and the limiter. Take the profile from one extra run, and keep that run out of the median. If the range is wider than the gap between the median and the fail number, mark the perf box failed as noise. Confirm that the timed work happened. Confirm that the responses match the live pass predicate.
 
-The runtime is Node with `node:test`, `node:http`, and `node:fs`. Do not add a dependency. Do not add a compile step.
+The old server runs on Node with `node:test`, `node:http`, and `node:fs`. Outside packages and the build step now follow "Outside packages" in `PLAN-m1.md`, which replaces the ban on dependencies and a compile step.
 
 ## pr-1-seed
 
