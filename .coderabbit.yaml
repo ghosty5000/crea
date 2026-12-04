@@ -2,6 +2,9 @@
 reviews:
   # More findings than the default "chill". Crea's PRs are small, so the extra comments are cheap.
   profile: assertive
+  auto_review:
+    # Never pause on a busy PR: a paused review reports "skipping", which GitHub counts as passing.
+    auto_pause_after_reviewed_commits: 0
   auto_approvals:
     # Mark a PR "Changes requested" while any finding is open, and approve it
     # once every thread is fixed or answered and resolved.
