@@ -10,13 +10,13 @@ The root page shows the Crea Blue top bar and a heading in Host Grotesk, and loa
 - `phone-wrap` puts the top bar on one row at 1280 px and on two rows at 375 px, with all five items on screen and no menu.
 - `long-names` keeps the page 320 px wide at 320 px when both names are 40 characters with no spaces.
 - `polish-names` draws the organization's name `Łódzki Klub Filmowy` only in Host Grotesk and the member's name `Paweł Śliwiński-Żółć` only in Inter, every letter from a served file and none from a device font.
-- `design-checks` passes the root page and two fine copies of it, and reports its own reason on each broken copy. The broken copies cover the seven conditions: `scroll`, `height`, `label`, `focus`, `colour-and-weight`, `primary` and `accessibility`, plus `form` and `form-main-action` for a form in `<main>` with no primary of its own, with and without `pageHasMainAction`. `fine` holds a date-and-time field followed by a button, separate date and time fields and a radio group; `main-action` is the top bar of a page with its own main action and no form. Two copies sit behind a sign-in gate: `signed-in` is checked with the session cookie and reports its own break, and `signed-out` is checked without it and reports the redirect.
+- `design-checks` passes the root page and two fine copies of it, and reports its own reason on each broken copy. The broken copies cover the seven conditions: `scroll`, `height`, `label`, `focus`, `colour-and-weight`, `primary` and `accessibility`, plus `form` and `form-main-action` for a form in `<main>` with no primary of its own, with and without `pageHasMainAction`. `fine` holds an autofocused title field after the top bar, a date-and-time field followed by a button, separate date and time fields and a radio group; `main-action` is the top bar of a page with its own main action and no form. Two copies sit behind a sign-in gate: `signed-in` is checked with the session cookie and reports its own break, and `signed-out` is checked without it and reports the redirect.
 - `first-load-bytes` keeps the CSS (gzipped) and fonts of a first load with an empty cache at or under 250,000 bytes.
 
 ## How to get to it (user POV)
 
 - Run `npm run dev` and open `/` on the address it prints, usually `http://localhost:5173/`.
-- From a phone on the same Wi-Fi, run `npm run dev -- --host` and open the `Network` address it prints on the line that ends in `en0`, such as `http://192.168.1.20:5173/`. A line that ends in `lo0` is the laptop's own.
+- On a phone, open the PR's preview address, `https://<branch>-crea.amuir8274.workers.dev/`, such as `https://m1-04-crea-blue-shell-crea.amuir8274.workers.dev/`. The local runner serves plain `http://` only to the laptop's own addresses, so a phone on the same Wi-Fi is sent to `https://`, which the local runner does not answer.
 - Events, New event and Sign out lead to pages that later PRs add (m1-08, m1-10, m1-11). Until then each answers 404.
 
 ## Driving it with verify-crea

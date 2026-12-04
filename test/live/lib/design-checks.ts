@@ -145,7 +145,7 @@ function pageChecks({ tokens, primary, focusable }: { tokens: string[]; primary:
 async function focusChecks(page: Page): Promise<string[]> {
   const failures: string[] = [];
   const controls: { el: ElementHandle<Element>; name: string }[] = [];
-  for (const el of await page.$$(FOCUSABLE)) {
+  for (const el of await page.$$(`${FOCUSABLE}, [role=button]:not(:disabled)`)) {
     const name = await el.evaluate((node) => {
       const rendered = node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden";
       return rendered ? `<${node.localName}> "${node.textContent?.trim() ?? ""}"` : "";
@@ -155,6 +155,15 @@ async function focusChecks(page: Page): Promise<string[]> {
 
   // In Chromium a date-and-time field takes one press per part and one for its picker, 9 at most (with milliseconds). A
   // page that keeps focus for 10 presses per control has trapped it, and the controls after the trap are not reached.
+  // Tab moves on from wherever focus is, so an autofocused field would hide the controls before it. Start the walk from
+  // a mark at the top of the page that Tab itself never stops on.
+  await page.evaluate(() => {
+    const start = document.createElement("span");
+    start.id = "design-check-tab-start";
+    start.tabIndex = -1;
+    document.body.insertBefore(start, document.body.firstChild);
+    start.focus();
+  });
   const reached = await page.evaluateHandle(() => new Set<Element>());
   for (let press = 0; press < controls.length * 10; press++) {
     await page.keyboard.press("Tab");
@@ -166,6 +175,7 @@ async function focusChecks(page: Page): Promise<string[]> {
     }, reached);
     if (left) break;
   }
+  await page.evaluate(() => document.getElementById("design-check-tab-start")?.remove());
   const unreached = [];
   for (const { el, name } of controls) {
     const missed = await el.evaluate((node, reached) => {

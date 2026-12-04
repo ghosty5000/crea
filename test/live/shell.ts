@@ -78,8 +78,9 @@ const COPIES: { id: string; main: string; reports: RegExp[]; mainAction?: true; 
   {
     id: "fine",
     // Tab stops on each part of a date or time field and enters a radio group once; neither leaves a control unchecked.
+    // The title field is autofocused, and the top bar's links before it still count as reached.
     main:
-      '<p id="title-label">Title</p><input aria-labelledby="title-label" name="title" class="h-11">' +
+      '<p id="title-label">Title</p><input aria-labelledby="title-label" name="title" class="h-11" autofocus>' +
       '<p>Read <a href="/health" style="text-decoration:underline">the health page</a>.</p>' +
       '<label for="when">When</label><input id="when" name="when" type="datetime-local" class="h-11">' +
       `<button type="button" class="${PLAIN}">Clear</button>` +

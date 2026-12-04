@@ -188,4 +188,9 @@ body {
   color: var(--color-on-action);
   transition: scale var(--dur-state) var(--ease-out), background-color var(--dur-state) var(--ease-out);
   &:active { scale: 0.98; background: var(--color-action-press); transition-duration: var(--dur-tap); }
+  /* Under reduced motion the press only darkens. */
+  @media (prefers-reduced-motion: reduce) {
+    transition: background-color var(--dur-state) var(--ease-out);
+    &:active { scale: none; }
+  }
 }

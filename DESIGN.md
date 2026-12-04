@@ -104,7 +104,7 @@ Rows and hairlines, sentence case and the order of a page's content are for the 
 - Dark mode and its themes: the plan copies the light theme only, and the page is always `#FFFFFF` (R16).
 - `prefers-contrast: more`: it swaps in stronger greys (ink at 92, 80, 60 and 40 %) that are not tokens here. Add them to the palette first.
 - The underline focus for text fields: the capstone removes the ring from fields and shows a `line-state` underline instead. The ring stays on every field until the first form draws that underline, so no field is ever left without focus.
-- `prefers-reduced-motion`: the capstone's rule tames page, sheet and icon animations that Crea does not have. Crea's only motion is the primary's press. Add the rule with the first animation.
+- `prefers-reduced-motion`: the capstone's rule tames page, sheet and icon animations that Crea does not have. Crea's only motion is the primary's press, which under reduced motion darkens without shrinking. A new animation adds its own reduced-motion rule.
 - `t-stat` and `t-stat-lg`: 40 and 52 px numbers for statistics, which no M1 page shows.
 - The `hit`, `hit-text` and `hit-y` utilities: they grow a small control's tap area with an invisible box. Crea makes every control 44 px tall instead, which the design check can measure.
 - The `--float` shadow: it lifts floating sheets and menus. M1 has none, its shadow colours are not tokens, and Crea Blue is flat at rest.
