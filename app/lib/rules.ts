@@ -1,0 +1,84 @@
+// Crea's publish rules. Pure: no database and no request. Property names are D1's column
+// names, so a row the store has read can be passed in as it is.
+
+// Required, so a row without the column is a type error. Only an explicit null lets filing publish.
+export type ApprovalPolicy = "lead" | null;
+export type Role = "lead" | "member";
+
+export type Organization = { id: string; who_must_approve: ApprovalPolicy };
+// A role exists only inside one organization, so "is a lead" cannot be asked without saying of which.
+export type Membership = { workos_user_id: string; organization_id: string; role: Role };
+export type EventInput = { title: string; starts_at: string; place: string; summary: string };
+
+// The status and the approver are decided together, so "published with no approver" has no shape.
+type Decision =
+  | { status: "published"; approved_by: string }
+  | { status: "pending_approval"; approved_by: null };
+
+export type Status = Decision["status"] | "taken_down";
+export type Refused = { status: "refused" };
+export type Filing =
+  | (EventInput & Decision & { organization_id: string; created_by: string })
+  | Refused;
+export type Approval = Extract<Decision, { status: "published" }> | Refused;
+
+// An event row with approved_by taken from one of its revisions: the latest revision for approve,
+// the latest approved revision (null when there is none) for isPublic. status is the stored text,
+// which a newer release may have written, so it is not narrowed to Status.
+export type EventState = { organization_id: string; status: string; approved_by: string | null };
+
+export function file(
+  organization: Organization,
+  filer: Membership | null,
+  input: EventInput,
+): Filing {
+  if (filer?.organization_id !== organization.id) return { status: "refused" };
+  const decision: Decision =
+    organization.who_must_approve === null || filer.role === "lead"
+      ? { status: "published", approved_by: filer.workos_user_id }
+      : { status: "pending_approval", approved_by: null };
+  // Fields are copied by name: whatever else the form sent must not reach the record.
+  return {
+    organization_id: organization.id,
+    created_by: filer.workos_user_id,
+    title: input.title,
+    starts_at: input.starts_at,
+    place: input.place,
+    summary: input.summary,
+    ...decision,
+  };
+}
+
+export function approve(event: EventState, approver: Membership | null): Approval {
+  if (approver?.organization_id !== event.organization_id || approver.role !== "lead") {
+    return { status: "refused" };
+  }
+  // An allow-list: a lead's approval must not bring back a taken-down event.
+  if (event.status !== "pending_approval" && event.status !== "published") {
+    return { status: "refused" };
+  }
+  return { status: "published", approved_by: event.approved_by ?? approver.workos_user_id };
+}
+
+export function isPublic(event: Pick<EventState, "status" | "approved_by">): boolean {
+  return event.status === "published" && typeof event.approved_by === "string";
+}
+
+// `node app/lib/rules.ts` prints the three filing outcomes. Node sets import.meta.main on the file
+// it was asked to run. The Workers runtime sets it on a Worker's main module too, so the address
+// check keeps a build that inlines this file there from printing at every start. The cast is
+// there because Worker code is checked without Node's types.
+if ((import.meta as { main?: boolean }).main && import.meta.url.endsWith("/app/lib/rules.ts")) {
+  const input = {
+    title: "Winter screening",
+    starts_at: "2026-12-20T19:00:00-05:00",
+    place: "Room 1",
+    summary: "A film.",
+  };
+  const member: Membership = { workos_user_id: "sam", organization_id: "film-club", role: "member" };
+  const lead: Membership = { workos_user_id: "ana", organization_id: "film-club", role: "lead" };
+  const club: Organization = { id: "film-club", who_must_approve: "lead" };
+  console.log(`member: ${file(club, member, input).status}`);
+  console.log(`lead: ${file(club, lead, input).status}`);
+  console.log(`no policy: ${file({ ...club, who_must_approve: null }, member, input).status}`);
+}

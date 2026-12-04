@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { approve, file, isPublic } from "../app/lib/rules.ts";
+import type { EventState, Membership, Organization } from "../app/lib/rules.ts";
+
+const filmClub: Organization = { id: "film-club", who_must_approve: "lead" };
+const openClub: Organization = { id: "open-club", who_must_approve: null };
+const sam: Membership = { workos_user_id: "sam", organization_id: "film-club", role: "member" };
+const ana: Membership = { workos_user_id: "ana", organization_id: "film-club", role: "lead" };
+const lee: Membership = { workos_user_id: "lee", organization_id: "film-club", role: "lead" };
+const yuki: Membership = { workos_user_id: "yuki", organization_id: "tokyo-makers", role: "lead" };
+const omar: Membership = { workos_user_id: "omar", organization_id: "open-club", role: "member" };
+
+const input = {
+  title: "Winter screening",
+  starts_at: "2026-12-20T19:00:00-05:00",
+  place: "Student center room 1",
+  summary: "One public screening of a student film.",
+};
+const pending: EventState = { organization_id: "film-club", status: "pending_approval", approved_by: null };
+
+test("a member's event waits for a lead", () => {
+  assert.deepEqual(file(filmClub, sam, input), {
+    organization_id: "film-club",
+    created_by: "sam",
+    ...input,
+    status: "pending_approval",
+    approved_by: null,
+  });
+});
+
+test("a lead's own event is published at once (finding 1)", () => {
+  assert.equal(file(filmClub, ana, input).status, "published");
+  assert.deepEqual(file(filmClub, ana, input), {
+    organization_id: "film-club",
+    created_by: "ana",
+    ...input,
+    status: "published",
+    approved_by: "ana",
+  });
+});
+
+test("with no approval policy, a member's event and a lead's are both published", () => {
+  assert.deepEqual(file(openClub, omar, input), {
+    organization_id: "open-club",
+    created_by: "omar",
+    ...input,
+    status: "published",
+    approved_by: "omar",
+  });
+  assert.equal(file(openClub, { ...omar, role: "lead" }, input).status, "published");
+});
+
+test("a missing policy is not the same as no policy: the member's event still waits (R12)", () => {
+  // @ts-expect-error who_must_approve is required
+  const noPolicyField: Organization = { id: "film-club" };
+  assert.equal(file(noPolicyField, sam, input).status, "pending_approval");
+});
+
+test("a filer from another organization, or with no membership, is refused", () => {
+  assert.deepEqual(file(filmClub, yuki, input), { status: "refused" });
+  assert.deepEqual(file(openClub, sam, input), { status: "refused" });
+  assert.deepEqual(file(openClub, null, input), { status: "refused" });
+});
+
+test("what the filer typed cannot set the status, the approver, the author or the organization", () => {
+  const smuggled = {
+    ...input,
+    status: "published",
+    approved_by: "sam",
+    created_by: "ana",
+    organization_id: "tokyo-makers",
+    id: "winter-screening",
+  };
+  assert.deepEqual(file(filmClub, sam, smuggled), {
+    organization_id: "film-club",
+    created_by: "sam",
+    ...input,
+    status: "pending_approval",
+    approved_by: null,
+  });
+});
+
+test("a lead of the event's organization approves it, and a second approve returns the same result", () => {
+  const published = { status: "published", approved_by: "ana" };
+  assert.deepEqual(approve(pending, ana), published);
+  const stored: EventState = { organization_id: "film-club", status: "published", approved_by: "ana" };
+  assert.deepEqual(approve(stored, ana), published);
+  assert.deepEqual(approve(stored, lee), published);
+});
+
+test("approve by a member, by a lead of another organization, and by a person with no membership each fail (finding 2)", () => {
+  assert.deepEqual(approve(pending, sam), { status: "refused" });
+  assert.deepEqual(approve(pending, yuki), { status: "refused" });
+  assert.deepEqual(approve(pending, null), { status: "refused" });
+});
+
+test("a lead's approve does not bring back a taken-down event or one with an unknown status", () => {
+  assert.deepEqual(approve({ ...pending, status: "taken_down", approved_by: "ana" }, ana), { status: "refused" });
+  assert.deepEqual(approve({ ...pending, status: "archived" }, ana), { status: "refused" });
+});
+
+test("isPublic is true for a published event with an approved revision", () => {
+  assert.equal(isPublic({ status: "published", approved_by: "ana" }), true);
+});
+
+test("isPublic is false for pending_approval, taken_down and the made-up status archived", () => {
+  assert.equal(isPublic({ status: "pending_approval", approved_by: "ana" }), false);
+  assert.equal(isPublic({ status: "taken_down", approved_by: "ana" }), false);
+  assert.equal(isPublic({ status: "archived", approved_by: "ana" }), false);
+});
+
+test("isPublic is false for a published event with no approved revision", () => {
+  assert.equal(isPublic({ status: "published", approved_by: null }), false);
+  // @ts-expect-error approved_by is required: a row read without its revision is not public
+  assert.equal(isPublic({ status: "published" }), false);
+});
+
+test("node app/lib/rules.ts prints the three filing outcomes", () => {
+  const rules = fileURLToPath(new URL("../app/lib/rules.ts", import.meta.url));
+  assert.equal(
+    execFileSync(process.execPath, [rules], { encoding: "utf8" }),
+    "member: pending_approval\nlead: published\nno policy: published\n",
+  );
+});
