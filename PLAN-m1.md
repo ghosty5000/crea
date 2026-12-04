@@ -70,7 +70,7 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 
 | PR | Waits for | Files it may edit |
 | --- | --- | --- |
-| `m1-01a-scaffold` | trunk | `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, `tsconfig.cloudflare.json`, `tsconfig.node.json`, `workers/app.ts`, `app/root.tsx`, `app/routes.ts`, `app/routes/health.ts`, `scripts/live.ts`, `test/health.test.ts`, `test/runner.test.ts`, `test/live/health.ts`, `.gitignore`, `STACK.md` (the framework row only), `PLAN.md`, `.cursor/skills/verify-crea/SKILL.md`, `.cursor/skills/verify-crea/verify.ts`, `.cursor/skills/verify-crea/features/README.md`, `.cursor/skills/verify-crea/features/health.md`; moves the four old feature files to `.cursor/skills/verify-crea/features/old-server/` |
+| `m1-01a-scaffold` | trunk | `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, `tsconfig.cloudflare.json`, `tsconfig.node.json`, `workers/app.ts`, `app/root.tsx`, `app/routes.ts`, `app/routes/health.ts`, `scripts/live.ts`, `test/health.test.ts`, `test/runner.test.ts`, `test/live/health.ts`, `.gitignore`, `STACK.md` (the framework row only), `docs/plans/finished/PLAN.md`, `.cursor/skills/verify-crea/SKILL.md`, `.cursor/skills/verify-crea/verify.ts`, `.cursor/skills/verify-crea/features/README.md`, `.cursor/skills/verify-crea/features/health.md`; moves the four old feature files to `.cursor/skills/verify-crea/features/old-server/` |
 | `m1-01b-deploy` | 01a | `.github/workflows/checks.yml`, `wrangler.jsonc`, `package.json`, `README.md` (a "how to run the checks" paragraph) |
 | `m1-02-sign-in-proof` | 01b | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `.dev.vars.example` |
 | `m1-03-batch-proof` | 01b | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
@@ -86,7 +86,7 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 | `m1-13-approve` | 11, 12 | `app/routes/org.event.tsx`, `app/routes/org.event.approve.ts`, `app/routes.ts`, `test/approve.test.ts`, `test/isolation.test.ts`, `test/live/approve.ts`, `.cursor/skills/verify-crea/features/approve.md` |
 | `m1-14-history` | 13 | `app/routes/org.event.tsx`, `app/components/History.tsx`, `app/lib/store.ts`, `test/history.test.ts`, `test/live/history.ts`, `.cursor/skills/verify-crea/features/history.md` |
 | `m1-15-keyboard` (extra) | 14 | `app/components/Keys.tsx`, `app/root.tsx`, `app/routes/org.events.tsx`, `app/routes/org.event.tsx`, `test/keys.test.ts`, `test/live/keyboard.ts`, `.cursor/skills/verify-crea/features/keyboard.md` |
-| `m1-16-retire-old-server` | 13 | deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `PLAN.md`, `PLAN-login.md` |
+| `m1-16-retire-old-server` | 13 | deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
 | `m1-17-time-zones` | 13 | `app/lib/time.ts`, `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes/public.event.tsx`, `app/routes/org.events.tsx`, `test/time.test.ts`, `test/live/time-zones.ts`, `.cursor/skills/verify-crea/features/time-zones.md` |
 | `m1-18-any-text` | 17 | `app/lib/form.ts`, `app/routes/org.events.new.tsx`, `app/components/UserText.tsx`, `workers/app.ts`, `test/any-text.test.ts`, `test/live/any-text.ts`, `.cursor/skills/verify-crea/features/any-text.md` |
 | `m1-19-closing-pages` | 14, 18 | `app/routes/not-found.tsx`, `app/root.tsx` (the error boundary only), `test/closing-pages.test.ts`, `test/live/design-all.ts`, `.cursor/skills/verify-crea/features/closing-pages.md` |
@@ -150,7 +150,7 @@ D1 tables, final names. WorkOS holds people, passwords, sessions, invites and si
 
 ## Outside packages
 
-D6 and R5 replace the ban in `PLAN.md` line 81. `m1-01a-scaffold` edits that line to point here. Each package is pinned to an exact version, the lockfile is committed, and every PR's checks run `npm audit --omit=dev`.
+D6 and R5 replace the ban in `docs/plans/finished/PLAN.md` line 81. `m1-01a-scaffold` edits that line to point here. Each package is pinned to an exact version, the lockfile is committed, and every PR's checks run `npm audit --omit=dev`.
 
 | Package | Added in | Why |
 | --- | --- | --- |
@@ -182,7 +182,7 @@ A PR is verified when its unit and live boxes are checked, and its perf box wher
   - the accessibility scan reports zero failures.
 
   A page PR's "Design" box means this function passed for the pages named in the box. Rows and hairlines, sentence case and the page's order of content are what the operator looks at in review.
-- **Perf.** Run the probe on the parent commit first and record the error or the median. Use 10 runs after 1 warmup. Report median, range, error count and what limits it. If the range is wider than the gap to the fail number, the box fails as noise. Fail numbers were chosen before any measurement. Do not lower one in the same PR. Local-runner numbers are looser than `PLAN.md`'s because each request now crosses a real database.
+- **Perf.** Run the probe on the parent commit first and record the error or the median. Use 10 runs after 1 warmup. Report median, range, error count and what limits it. If the range is wider than the gap to the fail number, the box fails as noise. Fail numbers were chosen before any measurement. Do not lower one in the same PR. Local-runner numbers are looser than `docs/plans/finished/PLAN.md`'s because each request now crosses a real database.
 - **On GitHub.** From `m1-01b-deploy` on, `.github/workflows/checks.yml` runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. A PR merges only when that run is green. The repository is private at `origin` and stays private.
 - **CodeRabbit** reviews every PR on GitHub, on a 14-day trial from 3 December 2026. Judge each comment on its merits and answer it in the PR. It does not decide what merges. When the trial ends, whether to pay for it is the founder's call.
 - **Test copy.** Each PR's build gets a Cloudflare preview deployment with its own address. Checks that say "on the preview" use that address. Previews use a test D1 database and WorkOS's staging environment until `m1-24-go-live` creates the production database. That is a second D1 database for testing, not a second kind of database.
@@ -206,7 +206,7 @@ Files
 - [x] Only the files in the dependency table. `src/` and the old tests are not touched and still pass.
 
 Change
-- [x] Scaffold React Router on Cloudflare in strict TypeScript. Add `GET /health` returning `{"ok":true,"release":"<commit>"}`. Add `scripts/live.ts`, which gives each live script a free port. Add `npm run dev` and `npm run live`. Record React Router in the framework row of `STACK.md`, which is the one edit that file allows an agent. Edit `PLAN.md` line 81 to point at "Outside packages" here (R12). `.gitignore` lists `.dev.vars`, `.wrangler/`, `.cursor/skills/verify-crea/run/` and `.cursor/skills/verify-crea/evidence/`. Start the new verification skill: `verify.ts` with its five commands, a rewritten `SKILL.md` whose old-server instructions move under one heading "Old server (deleted in m1-16)", a `features/README.md` holding the conventions, and `features/health.md`. The four old feature files move to `features/old-server/` unchanged.
+- [x] Scaffold React Router on Cloudflare in strict TypeScript. Add `GET /health` returning `{"ok":true,"release":"<commit>"}`. Add `scripts/live.ts`, which gives each live script a free port. Add `npm run dev` and `npm run live`. Record React Router in the framework row of `STACK.md`, which is the one edit that file allows an agent. Edit `docs/plans/finished/PLAN.md` line 81 to point at "Outside packages" here (R12). `.gitignore` lists `.dev.vars`, `.wrangler/`, `.cursor/skills/verify-crea/run/` and `.cursor/skills/verify-crea/evidence/`. Start the new verification skill: `verify.ts` with its five commands, a rewritten `SKILL.md` whose old-server instructions move under one heading "Old server (deleted in m1-16)", a `features/README.md` holding the conventions, and `features/health.md`. The four old feature files move to `features/old-server/` unchanged.
 
 Result
 - [x] `npm run dev` on this laptop serves a page at a local address, and `/health` shows `ok`.
@@ -556,7 +556,7 @@ Unit
 - [ ] An empty title returns 400, the form, the other three typed values, and a `role="alert"` message.
 
 Live
-- [ ] `test/live/propose.ts` (finding 9; this is the `live-file` script `PLAN-login.md` named) signs in as a member with a self-sealed cookie, files an event, and reads it back on the host view and in the lead's "Needs your approval".
+- [ ] `test/live/propose.ts` (finding 9; this is the `live-file` script `docs/plans/finished/PLAN-login.md` named) signs in as a member with a self-sealed cookie, files an event, and reads it back on the host view and in the lead's "Needs your approval".
 - [ ] Design: the New event form, the form with field errors, and the host view pass the design checks at 375 px and 1280 px.
 - [ ] Skill: `features/propose.md` is added, and `verify.ts drive propose` passes with its evidence kept after cleanup.
 
@@ -704,11 +704,11 @@ Depends on
 - [ ] `m1-13-approve` merged. Every behaviour the old tests covered has a named new test, listed in this PR's notes.
 
 Files
-- [ ] Delete `src/`, `data/` and the nine old `test/*.js` files. In the skill, delete only the old server's parts: `verify.mjs`, `features/old-server/`, `evidence/publish/`, `evidence/file/` and the "Old server" section of `SKILL.md`. The new skill files are not touched. Edit `package.json`, `README.md`, `PLAN.md` and `PLAN-login.md`.
+- [ ] Delete `src/`, `data/` and the nine old `test/*.js` files. In the skill, delete only the old server's parts: `verify.mjs`, `features/old-server/`, `evidence/publish/`, `evidence/file/` and the "Old server" section of `SKILL.md`. The new skill files are not touched. Edit `package.json`, `README.md`, `docs/plans/finished/PLAN.md` and `docs/plans/finished/PLAN-login.md`.
 - [ ] `test/publish-rule.test.ts` tests the old server in `src/`, so `tsconfig.node.json` leaves it out of the type check. When this PR deals with that test, it removes that exclusion from `tsconfig.node.json`.
 
 Change
-- [ ] Remove the Node server, the seed and their tests. Remove the `start` and `publish` scripts. Rewrite `README.md` to the settled framing: a team hosting platform, hosts first, with no line saying a university is the first buyer. Mark `PLAN.md` and `PLAN-login.md` as finished history and note that `test/live-sign-in.js` and `test/live-file.js` were delivered as `test/live/sign-in.ts` and `test/live/propose.ts`.
+- [ ] Remove the Node server, the seed and their tests. Remove the `start` and `publish` scripts. Rewrite `README.md` to the settled framing: a team hosting platform, hosts first, with no line saying a university is the first buyer. Mark `docs/plans/finished/PLAN.md` and `docs/plans/finished/PLAN-login.md` as finished history and note that `test/live-sign-in.js` and `test/live-file.js` were delivered as `test/live/sign-in.ts` and `test/live/propose.ts`.
 
 Result
 - [ ] The repository holds one app. `grep -r "4317\|winter-screening\|America/New_York" app test scripts` prints nothing.
@@ -987,7 +987,7 @@ In these tables "01" means `m1-01a-scaffold` and `m1-01b-deploy` together. The H
 | R3 | The operator creates teams and invites people | 09. One change from the row's wording: WorkOS emails the invite, as R19 says |
 | R5 | Approved package list and the rule for adding | "Outside packages" above, 01, 21 |
 | R11 | 200, 200, 5,000 characters and 64 KB; health reports the store; data-changing live scripts run on a throwaway copy; read-only smoke check | 18, 22, 01 and 03, 24 |
-| R12 | Finding 1 fixed; `PLAN.md` line 81; `npm run live` in per-PR checks; missing `whoMustApprove` rejected | 06, 01, 01, 05 |
+| R12 | Finding 1 fixed; `docs/plans/finished/PLAN.md` line 81; `npm run live` in per-PR checks; missing `whoMustApprove` rejected | 06, 01, 01, 05 |
 | R17 | Events is home; QR on the host's share panel; zone named; one fixed preview image; fonts served by Crea; text direction | 10, 21, 17, 20, 04, 18 |
 | Verification skill (founder's question, 3 December) | A working skill for the new app at every step, old parts removed only when the old server goes | 01a (new skill, health), each feature PR's Skill box (08 to 15, 17 to 21), 22 and 24 (updates), 16 (old parts deleted) |
 | Design review passes 1 to 7 | Crea Blue on every page, phone and laptop, accessibility | 04 (tokens and the shared check), each page PR's Design box (10 to 14, 20, 21), 19 (closing pages and the all-pages scan) |
