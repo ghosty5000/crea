@@ -4,7 +4,7 @@ The health address tells a person or a monitor that Crea is up and which commit 
 
 ## Sub-features
 
-- `health-ok` answers `GET /health` with 200 and `{"ok":true,"release":"<commit>"}`. `<commit>` is the 40-character hash that `git rev-parse HEAD` gave when the runner started.
+- `health-ok` answers `GET /health` with 200 and `{"ok":true,"release":"<commit>"}`. `<commit>` is the 40-character hash Vite read when it started: `WORKERS_CI_COMMIT_SHA` on Cloudflare's Workers Builds, and `git rev-parse HEAD` locally and in GitHub Actions.
 - `home-page` answers `GET /` with 200 and a page that contains `<h1>Crea</h1>`.
 
 ## How to get to it (user POV)
