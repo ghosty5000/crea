@@ -31,7 +31,7 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 
 Cost rule: free plans first. The WorkOS sign-in page stays on WorkOS's free address for now. Moving to a paid plan anywhere needs the founder's yes.
 
-Code review: CodeRabbit reviews every PR on GitHub (14-day trial from 3 December 2026). Judge each of its comments on its merits; it does not decide what merges.
+Code review: CodeRabbit reviews every PR on GitHub (14-day trial from 3 December 2026). Judge each of its comments on its merits; it does not decide what merges. `.coderabbit.yaml` turns on its request-changes workflow: a PR shows "Changes requested" from CodeRabbit while a finding is open, and CodeRabbit approves once every thread is fixed, or answered with a reason and resolved. A PR merges only when every check is green, CodeRabbit shows Approved, and no conversation is unresolved.
 
 ## Planned, not built yet
 

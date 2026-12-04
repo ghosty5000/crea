@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  # Mark a PR "Changes requested" while any finding is open, and approve it
+  # once every thread is fixed or answered and resolved.
+  request_changes_workflow: true
