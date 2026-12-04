@@ -92,12 +92,36 @@ export async function stopRunner(runner: Runner): Promise<void> {
   started.delete(runner);
 }
 
-// Starts Cloudflare's local runner (react-router dev) on a free port, with its own empty
-// state folder, and waits until /health answers with any status. Whether the answer is
-// healthy is for doctor and the live scripts to say.
+// Applies every file in migrations/ to the local D1 database kept in stateDir. Wrangler and the
+// local runner both keep D1 under <stateDir>/v3/, so the runner opens the database made here.
+export function migrate(stateDir: string, output: number | "ignore" = "ignore"): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      join(repo, "node_modules/.bin/wrangler"),
+      ["d1", "migrations", "apply", "DB", "--local", "--persist-to", stateDir],
+      { cwd: repo, stdio: ["ignore", output, output] },
+    );
+    child.once("error", reject);
+    child.once("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`wrangler d1 migrations apply DB --local exited with ${code}`));
+    });
+  });
+}
+
+// Starts Cloudflare's local runner (react-router dev) on a free port, with its own state
+// folder holding an empty database with every migration applied, and waits until /health
+// answers with any status. Whether the answer is healthy is for doctor and the live scripts to say.
 export async function startRunner(output: number | "ignore"): Promise<Runner> {
-  const port = await freePort();
   const stateDir = mkdtempSync(join(tmpdir(), "crea-live-"));
+  try {
+    await migrate(stateDir, output);
+  } catch (err) {
+    rmSync(stateDir, { recursive: true, force: true });
+    throw err;
+  }
+  // Picked after the migrations, so the port is free for as short a time as possible before the runner takes it.
+  const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const child = spawn(
     join(repo, "node_modules/.bin/react-router"),

@@ -15,14 +15,14 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 | Language | TypeScript, strict mode | Plain JavaScript for new code, any other language |
 | Pages | React, rendered on the server first | Vue, Svelte, Angular, HTMX, hand-built HTML strings for new pages |
 | Framework on React | React Router, on Cloudflare's Vite plugin. Chosen in `m1-01a-scaffold`; the reasons are in `PLAN-m1.md`, "Framework decision". | Next.js, or a second framework beside React Router |
-| Styling | Tailwind with the Crea Blue tokens (see `DESIGN.md` once it exists) | Other CSS frameworks, component kits with their own look, inline colour values that are not tokens |
+| Styling and parts | Tailwind with the Crea Blue tokens in `app/app.css` (see `DESIGN.md`). Parts and techniques may be copied as source code from shadcn/ui, React Bits, 21st.dev (only parts whose own licence allows it), Animate UI, Cult UI, Animata and Magic UI, restyled to Crea Blue and logged as `docs/ui.md` says. Aceternity UI is for reference only. | Other CSS frameworks; a component library installed as a package or set up with its own init; any part that keeps its library's look (its colours, type, corners, shadows or signature effects); inline colour values that are not tokens |
 | Where it runs | Cloudflare Workers | Fly.io, Vercel, Netlify, Render, AWS, any always-on server |
 | Database | Cloudflare D1 | Supabase, Postgres, MongoDB, Firebase, files on disk, `node:sqlite` |
 | Sign-in, sessions, invites, password reset, sign-in limits | WorkOS | Hand-written passwords or sessions, Clerk, Auth0, Supabase Auth, Auth.js |
 | QR codes | `qrcode-generator` | Other QR packages |
 | Deploy tool | `wrangler` | Other deploy tools |
 | Browser tests (test-only, never shipped to users) | `@playwright/test` and `@axe-core/playwright` | Cypress, Selenium, other browser test tools |
-| Code backup and checks on every PR | GitHub, private repository, GitHub Actions | A public repository |
+| Code backup and checks on every PR | GitHub, private repository, GitHub Actions, on the GitHub Pro plan (the founder's yes, 4 December 2026) so GitHub can block merges into `main` | A public repository |
 | Error alerts | Sentry | Other error trackers |
 | Uptime check | Cloudflare health checks | Paid monitoring services |
 | Test copy of the site | Cloudflare preview deployments | A second hosting account |
@@ -31,7 +31,7 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 
 Cost rule: free plans first. The WorkOS sign-in page stays on WorkOS's free address for now. Moving to a paid plan anywhere needs the founder's yes.
 
-Code review: CodeRabbit reviews every PR on GitHub (14-day trial from 3 December 2026). Judge each of its comments on its merits; it does not decide what merges.
+Code review: CodeRabbit reviews every PR on GitHub (14-day trial from 3 December 2026). Judge each of its comments on its merits. `.coderabbit.yaml` makes it review closely, with extra checks on `app/`, `workers/` and `migrations/`, and turns on automatic approval: a PR shows "Changes requested" from CodeRabbit while a finding is open, and CodeRabbit approves once its threads are resolved. The PR's author cannot use the top-level `@coderabbitai approve` or `@coderabbitai resolve` commands on their own PR. A reply in a thread or another reviewer can still resolve findings, so the rule below still applies to every finding. Its approval alone does not prove each finding was handled, so the merge rule checks that too. A PR merges only when every check is green, CodeRabbit shows Approved, and every finding, whether in a thread or only in CodeRabbit's review summary (such as a nitpick or an outside-diff comment), is fixed or answered in the PR with a reason, and no conversation is left unresolved. GitHub enforces part of this on `main`, for everyone including the founder: the `checks`, `Workers Builds: crea` and `CodeRabbit` checks must pass, the branch must be up to date with `main`, and every conversation must be resolved. A "Changes requested" from CodeRabbit blocks the merge until CodeRabbit approves. GitHub counts a skipped CodeRabbit review as passing, so when CodeRabbit skips one, ask for a review with `@coderabbitai review` and wait for it. The trial ends on 17 December 2026. The founder decides then what replaces CodeRabbit's approval if it stops reviewing, and that decision also changes GitHub's required `CodeRabbit` check, which otherwise keeps blocking merges.
 
 ## Planned, not built yet
 
