@@ -3,10 +3,11 @@
 	"name": "crea",
 	"compatibility_date": "2026-11-29",
 	"main": "./workers/app.ts",
-	// Deploying main writes both settings to the Worker: main answers at crea.<subdomain>.workers.dev,
-	// and each PR's Preview at <branch>-crea.<subdomain>.workers.dev. Preview URLs stay off unless set here.
+	// Deploying main writes both settings to the Worker: main answers at crea.<subdomain>.workers.dev, and each PR's
+	// Preview at <branch>-crea.<subdomain>.workers.dev. Omitted, preview_urls leaves an existing setting alone, even if off.
 	"workers_dev": true,
 	"preview_urls": true,
-	// wrangler preview refuses to run without this block. Empty means Previews use the settings above.
+	// wrangler preview refuses to run without this block. Previews do not inherit top-level vars, define or
+	// bindings such as D1, so each must be repeated here, pointed at a Preview-safe resource.
 	"previews": {}
 }
