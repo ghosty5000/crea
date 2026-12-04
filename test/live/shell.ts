@@ -35,9 +35,9 @@ const COPIES: { id: string; main: string; reports: RegExp[] }[] = [
     main:
       '<input name="unlabelled" class="h-11">' +
       '<label for="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">Hidden</label>' +
-      '<input id="sr" name="sr-only" class="h-11">' +
+      '<input id="sr" name="reader-only" class="h-11">' +
       '<label for="off" style="position:absolute;left:-9999px">Moved away</label><input id="off" name="off-screen" class="h-11">',
-    reports: [/name=unlabelled has no visible label/, /name=sr-only has no visible label/, /name=off-screen has no visible label/],
+    reports: [/name=unlabelled has no visible label/, /name=reader-only has no visible label/, /name=off-screen has no visible label/],
   },
   {
     id: "focus",

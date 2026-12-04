@@ -30,7 +30,7 @@ Preconditions:
 - **Shell.** Run `node .cursor/skills/verify-crea/verify.ts drive shell`. It runs `test/live/shell.ts` against the launched runner. The output has `ok: true` and one result with `script: "shell"`, `status: 200`, `elsewhere: []`, `rows: {"375":2,"1280":1}`, `design: []`, `longNamesWidth: 320`, `polish: [["Host Grotesk Light"],["Inter"]]`, and a `copies` object. In `copies`, `fine` is `[]` and each of the seven broken copies lists its own failure at one or both widths:
   - `scroll`: `375 px: the page scrolls sideways`;
   - `height`: `"Too small"`, `"Disabled"` and the inline `"Painted link"`, each `under 44`;
-  - `label`: `name=unlabelled`, `name=sr-only` and `name=off-screen`, each `has no visible label`;
+  - `label`: `name=unlabelled`, `name=reader-only` and `name=off-screen`, each `has no visible label`;
   - `focus`: `focus is not visible on <button> "No ring"` and on `<a> "Skip to content": it stays off-screen when focused`;
   - `colour-and-weight`: `rgb(51, 51, 51) on <p> "Grey words" is not a Crea Blue token` and `"Heavy words" is set at weight 600, above 500`;
   - `primary`: `2 primary buttons`;
@@ -42,7 +42,7 @@ Preconditions:
 
 - A drive opens Chromium ten times (the script's own checks, the design check on the page, and the design check on each of the eight copies) and takes about 35 seconds.
 - The copies are not routes of the app. The script serves them on a free port beside the runner, with the page's scripts removed so hydration cannot undo a change: `/copy/<id>` adds the copy's HTML to `<main>`, and `/names?org=…&member=…` swaps the two placeholders.
-- Tailwind takes class names from every file in the repository, tests and Markdown included, not only from `app/`. A class written only in a copy would grow the stylesheet every visitor downloads, so the copies use the app's own classes and inline styles.
+- The stylesheet holds only classes written in `app/`, because `app/app.css` imports Tailwind with `source(".")`. A copy can use only classes the app already uses; anything else needs an inline style.
 - On the local runner the CSS arrives twice: once as the stylesheet `/@react-router/critical.css`, and again inside the page's scripts for hot reload. `--bench` counts stylesheets and fonts only, so the dev-only copy is not counted.
 - Playwright starts Chromium in its own process group, which the 5-minute limit's kill does not reach. Chromium still exits within about 200 ms of its script, because its control pipe closes. If a `chrome-headless-shell` process outlives a drive, that has changed.
 - The design check reads the allowed colours from `app/app.css`. A colour written anywhere else fails it, even if it looks right.

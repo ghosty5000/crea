@@ -1,4 +1,6 @@
-@import "tailwindcss";
+/* Classes come from app/ only. Without source(), Tailwind reads every file in the repository and turns words in tests
+   and documents, such as "border" or "hidden", into classes that every visitor downloads. */
+@import "tailwindcss" source(".");
 
 /* Crea Blue, light theme, copied from the capstone's Iterations/crea-blue/app/globals.css. DESIGN.md says what each
    token is for. Every colour a page may use is written in this file and nowhere else: test/live/lib/design-checks.ts

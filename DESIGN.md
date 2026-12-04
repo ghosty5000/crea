@@ -1,6 +1,6 @@
 # Crea Blue
 
-Crea's design system. Read this before you build or change a page. It was copied on 4 December 2026 from the capstone's `Iterations/crea-blue/app/globals.css` (light theme) and its `DESIGN.md`. Where those two disagreed, the code's value is the one here. The tokens live in `app/app.css`; a page uses the names below and never writes a colour, size or weight of its own.
+Crea's design system. Read this before you build or change a page. It was copied on 4 December 2026 from the capstone's `Iterations/crea-blue/app/globals.css` (light theme) and its `DESIGN.md`. Where those two disagreed, the code's value is the one here. The tokens live in `app/app.css`; a page uses the names below and never writes a colour, size or weight of its own. Tailwind makes a class only when a file in `app/` uses it.
 
 ## The idea
 
