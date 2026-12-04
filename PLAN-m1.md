@@ -71,8 +71,8 @@ There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so ever
 | PR | Waits for | Files it may edit |
 | --- | --- | --- |
 | `m1-01a-scaffold` | trunk | `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, `tsconfig.cloudflare.json`, `tsconfig.node.json`, `workers/app.ts`, `app/root.tsx`, `app/routes.ts`, `app/routes/health.ts`, `scripts/live.ts`, `test/health.test.ts`, `test/runner.test.ts`, `test/live/health.ts`, `.gitignore`, `STACK.md` (the framework row only), `PLAN.md`, `.cursor/skills/verify-crea/SKILL.md`, `.cursor/skills/verify-crea/verify.ts`, `.cursor/skills/verify-crea/features/README.md`, `.cursor/skills/verify-crea/features/health.md`; moves the four old feature files to `.cursor/skills/verify-crea/features/old-server/` |
-| `m1-01b-deploy` | 01a | `.github/workflows/checks.yml`, `wrangler.jsonc`, `package.json`, `README.md` (a "how to run the checks" paragraph) |
-| `m1-02-sign-in-proof` | 01b | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `.dev.vars.example` |
+| `m1-01b-deploy` | 01a | `.github/workflows/checks.yml`, `wrangler.jsonc`, `package.json`, `README.md` (a "how to run the checks" paragraph), `vite.config.ts` (the release line only), `.cursor/skills/verify-crea/features/health.md` (one line) |
+| `m1-02-sign-in-proof` | 01b | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `wrangler.jsonc` (the `secrets` block only), `scripts/ops/push-secrets.ts`, `.github/workflows/checks.yml` (placeholder values only) |
 | `m1-03-batch-proof` | 01b | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
 | `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/lib/design-checks.ts` |
 | `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/live/store.ts` |
@@ -114,7 +114,7 @@ File names follow Cloudflare's React Router scaffold. If the scaffold names a fi
                                   07 ── 23 ─┴─────────────────────────────── 09 ──┴─ 24
 ```
 
-- After `m1-01a-scaffold`: 01b, 04 and 06 touch different files and run side by side. After 01b, 02 and 03 join them.
+- After `m1-01a-scaffold`: 01b, 04 and 06 touch different files and run side by side. After 01b, 02 and 03 join them. Both edit `wrangler.jsonc`, so the second of them starts only after the first has merged.
 - `m1-12-public-page` runs beside 10 and 11.
 - After 13: the lane 14, and the lane 17 then 18, run beside each other. `m1-16-retire-old-server` runs beside both.
 - 22 and 23 touch only the health route, the log and scripts. They run beside anything from chunk 4 on.
@@ -171,7 +171,7 @@ A PR is verified when its unit and live boxes are checked, and its perf box wher
 
 - **Unit.** `npm test` runs `node --test` on `test/*.test.ts`. Node 22.23 on this machine runs TypeScript files directly. Rules tests import pure functions. Store tests get a real local D1 through wrangler's `getPlatformProxy`; `m1-03-batch-proof` proves that works, and if it does not, that PR switches store tests to Cloudflare's test pool and adds the package row.
 - **Live.** `npm run live` runs every script in `test/live/` through `scripts/live.ts`. Each script gets its own free port and its own empty local database folder, started on Cloudflare's local runner. Two `npm run live` runs at the same time must both pass. Scripts that change data never run against the deployed site. The deployed site gets `scripts/smoke.ts`, which only reads.
-- **Signed-in live scripts** build their own sealed session cookie from the local-only cookie password. There is no test sign-in route in the product. Only `test/live/sign-in.ts` talks to WorkOS, against the free staging environment, and it is skipped with a printed notice when `.dev.vars` has no staging keys.
+- **Signed-in live scripts** build their own sealed session cookie from the cookie password. There is no test sign-in route in the product. On this machine, `npm run live` runs under `doppler run`, which gives the scripts and the local runner the cookie password and the WorkOS staging keys from Doppler config `dev`. Only `test/live/sign-in.ts` talks to WorkOS, against the free staging environment. GitHub holds no Doppler or Cloudflare token, so its checks run with placeholder values, and `test/live/sign-in.ts` skips the WorkOS round trip there with a printed notice.
 - **Design checks.** `test/live/lib/design-checks.ts`, added in `m1-04-crea-blue-shell`, is one function that takes a page address. Every PR that adds or changes a page calls it from that page's own live script. It opens the page in a real browser at 375 px and 1280 px and passes when all of these hold:
   - no horizontal scroll at either width;
   - every button, link-button and input is at least 44 px tall;
@@ -231,10 +231,10 @@ Perf
 ### m1-01b-deploy
 
 Depends on
-- [ ] `m1-01a-scaffold` merged. The founder has a Cloudflare account, has run `npx wrangler login` once, and has connected the GitHub repository to Cloudflare in its dashboard so each PR gets a preview.
+- [x] `m1-01a-scaffold` merged. The founder has a Cloudflare account, has run `npx wrangler login` once, and has connected the GitHub repository to Cloudflare in its dashboard so each PR gets a preview.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table.
 
 Change
 - [ ] Add the GitHub Actions workflow that runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. Add `npm run deploy`. Turn on preview deployments. Deploy `main` to the account's `workers.dev` address.
@@ -245,27 +245,28 @@ Result
 Verification
 
 Unit
-- [ ] The workflow file parses, and its steps are the same four commands a person runs locally.
+- [x] The workflow file parses, and its steps are the same four commands a person runs locally.
 
 Live
-- [ ] This PR's GitHub Actions run is green. A throwaway PR with a deliberately failing test shows red and is closed unmerged.
-- [ ] This PR's preview deployment answers `/health` at its own address.
+- [x] This PR's GitHub Actions run is green. A throwaway PR with a deliberately failing test shows red and is closed unmerged.
+- [x] This PR's preview deployment answers `/health` at its own address.
 - [ ] `curl -sI https://crea.<account>.workers.dev/health` returns 200. The same address over `http://` redirects to HTTPS (finding 8).
 
 Perf
-- [ ] Metric: compressed Worker size from `wrangler deploy --dry-run`. Baseline: nothing to build on trunk. Fail number: above 1,500 KiB, half the free plan's 3 MiB limit.
-- [ ] Metric: wall-clock minutes for the GitHub Actions run. Fail number: above 5.
+- [x] Metric: compressed Worker size from `wrangler deploy --dry-run`. Baseline: nothing to build on trunk. Fail number: above 1,500 KiB, half the free plan's 3 MiB limit.
+- [x] Metric: wall-clock minutes for the GitHub Actions run. Fail number: above 5.
 
 ### m1-02-sign-in-proof
 
 Depends on
-- [ ] `m1-01b-deploy` merged. The founder has a WorkOS account, and its staging keys are in `.dev.vars` on this machine and set as Worker secrets. No key is in the repository.
+- [ ] `m1-01b-deploy` merged. The founder has a WorkOS account. Doppler configs `dev` and `stg` both hold its staging keys and a cookie password. No key is in the repository or in GitHub.
 
 Files
 - [ ] Only the files in the dependency table.
 
 Change
 - [ ] Wire WorkOS through `configure()` with keys from `import { env } from "cloudflare:workers"`. `GET /sign-in` sends the person to WorkOS's hosted page. `GET /callback` sets the session cookie. `GET /whoami` shows the signed-in email or sends to sign-in. Record in this file's proof log: whether the helper ran unchanged in a Worker or the fallback was needed, the cookie's flags, and what WorkOS does after repeated wrong passwords.
+- [ ] Declare the names of the WorkOS keys and the cookie password under `secrets.required` in `wrangler.jsonc`, so `doppler run` hands them to the Worker on the local runner. Add no `.dev.vars` file. Add `scripts/ops/push-secrets.ts`, which reads one Doppler config and pipes its keys into `wrangler secret bulk` for the deployed Worker, or, for the previews, into `wrangler preview base-config secret bulk` and then into `wrangler preview secret bulk --name <preview>` for each preview that already exists. The base push reaches only previews created after it, so an open PR's preview keeps its old keys until it is pushed to by name. It prints key names, never values. Until `m1-24-go-live`, both get `stg`. Give `.github/workflows/checks.yml` the same names with placeholder values.
 
 Result
 - [ ] On the deployed address you choose Sign in, type a staging user's password on WorkOS's page, and land on a page that shows your email.
@@ -279,6 +280,10 @@ Unit
 Live
 - [ ] `test/live/sign-in.ts` (finding 9) completes the round trip against WorkOS staging on the local runner and reads the email from `/whoami`.
 - [ ] The same round trip is done by hand on the deployed address.
+- [ ] With no `.dev.vars` in the worktree, `doppler run -- npm run live` passes `test/live/sign-in.ts`. That proves `doppler run` reaches the Worker on the local runner.
+- [ ] After `scripts/ops/push-secrets.ts` pushes `stg` to the previews, this PR's own preview included, this PR's preview address completes the round trip by hand. A second preview opened after the push completes it too, without a second push. The script's output shows no key value.
+- [ ] This PR's GitHub Actions run is green with placeholder values, and its log shows `test/live/sign-in.ts` skipping the WorkOS round trip.
+- [ ] After `npm run build`, `build/` holds no `.dev.vars`. The Vite plugin writes one there when a build runs under `doppler run`, so builds and deploys never run under it.
 - [ ] Wrong-password behaviour is recorded: the number of tries before WorkOS refuses, from one run against staging or from WorkOS's documentation if their terms do not allow the run (finding 7).
 
 Perf
@@ -885,13 +890,13 @@ Operator review
 ### m1-22-health-and-logs
 
 Depends on
-- [ ] `m1-08-membership-gate` merged. The founder has a Sentry account and has set its key as a Cloudflare secret.
+- [ ] `m1-08-membership-gate` merged. The founder has a Sentry account and has put its key into Doppler configs `stg` and `prd`.
 
 Files
 - [ ] Only the files in the dependency table. Adds Sentry's Cloudflare package at an exact version.
 
 Change
-- [ ] `/health` also runs one read against D1 and reports `database: "ok"` or answers 503. Every request writes one JSON log line: path with event ids kept and nothing else personal, status, ms taken, organization, member id. Never a cookie, token, email or form text. A failed save logs the reason. Unhandled errors go to Sentry through `alerts.ts`, which strips the request body, cookies, headers and any person's name or email before sending, and sends only the path, status, release and organization id (`STACK.md` hard limit 4). The Sentry key is a Cloudflare secret.
+- [ ] `/health` also runs one read against D1 and reports `database: "ok"` or answers 503. Every request writes one JSON log line: path with event ids kept and nothing else personal, status, ms taken, organization, member id. Never a cookie, token, email or form text. A failed save logs the reason. Unhandled errors go to Sentry through `alerts.ts`, which strips the request body, cookies, headers and any person's name or email before sending, and sends only the path, status, release and organization id (`STACK.md` hard limit 4). The Sentry key lives in Doppler and reaches the Worker as a Cloudflare secret pushed by `scripts/ops/push-secrets.ts`.
 
 Result
 - [ ] With the database unbound, `/health` answers 503. A normal page view leaves exactly one log line. A page that throws shows the plain error page and the founder gets a Sentry alert.
@@ -939,13 +944,13 @@ Live
 ### m1-24-go-live
 
 Depends on
-- [ ] `m1-09`, `m1-19`, `m1-22` and `m1-23` merged. The extras (15, 20, 21) are not required. The founder has bought the web address through Cloudflare, and the WorkOS production environment exists. The sign-in page stays on WorkOS's free address.
+- [ ] `m1-09`, `m1-19`, `m1-22` and `m1-23` merged. The extras (15, 20, 21) are not required. The founder has bought the web address through Cloudflare, and the WorkOS production environment exists. Its keys and a cookie password are in Doppler config `prd`. The sign-in page stays on WorkOS's free address.
 
 Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] Point the web address at the Worker. Create the production D1 database and apply migrations. Set production WorkOS keys as secrets and set its redirect address. Confirm WorkOS's sign-in limits and password rules in the dashboard and record the settings in the runbook. Add `scripts/smoke.ts`, a read-only check of the health address, the sign-in redirect, a known public page and a 404. Add a Cloudflare health check on `/health` that notifies the operator when it fails. Crea stays on Cloudflare's free plan, which keeps 7 days of database history. The runbook gains a weekly step: run `export` and keep the file, so there is always a copy older than 7 days.
+- [ ] Point the web address at the Worker. Create the production D1 database and apply migrations. Push Doppler config `prd` to the deployed Worker with `scripts/ops/push-secrets.ts`, and set WorkOS's redirect address. Confirm WorkOS's sign-in limits and password rules in the dashboard and record the settings in the runbook. Add `scripts/smoke.ts`, a read-only check of the health address, the sign-in redirect, a known public page and a 404. Add a Cloudflare health check on `/health` that notifies the operator when it fails. Crea stays on Cloudflare's free plan, which keeps 7 days of database history. The runbook gains a weekly step: run `export` and keep the file, so there is always a copy older than 7 days.
 
 Result
 - [ ] A person who is not the founder opens their invite, proposes an event on the real address, a lead approves it, and the founder watches without helping.
@@ -1015,6 +1020,7 @@ Reported and not rerun, also covered: the 4 KB limit (18), two live scripts on o
 ## What stays unproven until its PR runs
 
 - Whether WorkOS's helper runs unchanged inside a Worker (`m1-02`). Fallback named above.
+- Whether `doppler run` reaches the Worker on the local runner through `secrets.required`, and whether a build under `doppler run` writes the keys into `build/` (`m1-02`). Both come from the vendors' pages and a reading of wrangler's and the Vite plugin's code. Nobody has run either in Crea yet.
 - Whether `getPlatformProxy` gives unit tests a real local D1 (`m1-03`). Fallback named in that PR.
 - What WorkOS does after repeated wrong passwords, and how long its tokens live. Their docs did not answer either. `m1-02` records the first. The second no longer matters because Crea checks its own `memberships` table.
 - Whether the capstone components need more than link and font swaps (`m1-04`).
@@ -1085,11 +1091,13 @@ Each PR that adds something you can see also teaches the verification skill how 
 | When | What | Time |
 | --- | --- | --- |
 | Before PR 1b | Setup step 1: Cloudflare login. Approve one login prompt in your browser. You may also be asked to connect the GitHub repository in Cloudflare's dashboard, if previews need it | 10 minutes |
-| Before PR 2 | Setup step 2: paste the WorkOS staging keys into the `.dev.vars` file on your machine. Git already ignores that file, so the keys never reach GitHub | 10 minutes |
+| Before PR 2 | Setup step 2: in Doppler, make sure configs `dev` and `stg` both hold the WorkOS staging keys and a cookie password. `dev` already has the two keys. The keys never go in a file or in GitHub | 10 minutes |
+| After PR 2 | Delete the old `.dev.vars` file from your Crea folder. While it exists, the app reads it instead of Doppler | 1 minute |
 | During | Look at each of the ten page PRs when it is ready, on your phone and laptop | 5 to 10 minutes each |
-| Before PR 22 | Create the Sentry account and set its key as a Cloudflare secret. The free plan is enough | 10 minutes |
+| Before PR 22 | Create the Sentry account and put its key into Doppler configs `stg` and `prd`. The free plan is enough | 10 minutes |
 | Around 17 December | CodeRabbit's trial ends. Decide whether to pay for it or drop it | 5 minutes |
 | Before PR 24 | Choose and buy the web address through Cloudflare, usually $10 to $15 a year | 15 minutes |
+| Before PR 24 | Create the WorkOS production environment and put its keys and a cookie password into Doppler config `prd` | 10 minutes |
 | At PR 24 | Find one person outside Crea to propose a real event while you watch | 30 minutes |
 
 ### Things to know about cost and risk

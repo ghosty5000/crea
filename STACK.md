@@ -27,7 +27,7 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 | Uptime check | Cloudflare health checks | Paid monitoring services |
 | Test copy of the site | Cloudflare preview deployments | A second hosting account |
 | Web address | Bought and managed through Cloudflare | Other registrars |
-| Secrets (keys, tokens) | Cloudflare secrets and local `.dev.vars`, never committed | Keys in code, in this repository, or in chat |
+| Secrets (keys, tokens) | Doppler, project `crea`. Config `dev` is for this machine, `stg` for the test copies and `prd` for the live site. Local runs get the keys through `doppler run`. Deployed and preview Workers get them as Cloudflare secrets pushed from Doppler. | Keys in code, in this repository, in chat, or in GitHub, and plain-text key files kept on one machine, such as `.dev.vars` or `.env` |
 
 Cost rule: free plans first. The WorkOS sign-in page stays on WorkOS's free address for now. Moving to a paid plan anywhere needs the founder's yes.
 
