@@ -231,7 +231,7 @@ Perf
 ### m1-01b-deploy
 
 Depends on
-- [ ] `m1-01a-scaffold` merged. The founder has a Cloudflare account, has run `npx wrangler login` once, and has connected the GitHub repository to Cloudflare in its dashboard so each PR gets a preview.
+- [x] `m1-01a-scaffold` merged. The founder has a Cloudflare account, has run `npx wrangler login` once, and has connected the GitHub repository to Cloudflare in its dashboard so each PR gets a preview.
 
 Files
 - [ ] Only the files in the dependency table.
@@ -245,7 +245,7 @@ Result
 Verification
 
 Unit
-- [ ] The workflow file parses, and its steps are the same four commands a person runs locally.
+- [x] The workflow file parses, and its steps are the same four commands a person runs locally.
 
 Live
 - [ ] This PR's GitHub Actions run is green. A throwaway PR with a deliberately failing test shows red and is closed unmerged.
@@ -253,7 +253,7 @@ Live
 - [ ] `curl -sI https://crea.<account>.workers.dev/health` returns 200. The same address over `http://` redirects to HTTPS (finding 8).
 
 Perf
-- [ ] Metric: compressed Worker size from `wrangler deploy --dry-run`. Baseline: nothing to build on trunk. Fail number: above 1,500 KiB, half the free plan's 3 MiB limit.
+- [x] Metric: compressed Worker size from `wrangler deploy --dry-run`. Baseline: nothing to build on trunk. Fail number: above 1,500 KiB, half the free plan's 3 MiB limit.
 - [ ] Metric: wall-clock minutes for the GitHub Actions run. Fail number: above 5.
 
 ### m1-02-sign-in-proof
