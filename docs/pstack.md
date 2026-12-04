@@ -127,7 +127,7 @@ There are two ways to run this. A coordinator session can run a wave and start o
 4. **Build.** The agent edits only the files in the PR's row, plus that PR's own row of the folder map in `AGENTS.md`.
 5. **Verify.** The PR is verified when every box in its section of `PLAN-m1.md` is checked. "Checks that every PR runs" in the plan says what each box means. For a change a person can see, the agent also drives the feature with `verify-crea` and updates the feature file. For a change to filing, approving, publishing or public pages, it also runs `verify-publish-rule`.
 6. **Open the PR.** The agent opens it ready for review, with the title `type(scope): subject` and the real proof in the body.
-7. **Review.** CodeRabbit reviews it. The agent fixes or answers every comment, with Auto-fix on. The GitHub checks and the Cloudflare preview must be green.
+7. **Review.** CodeRabbit reviews it. The agent fixes or answers every comment, with Auto-fix on. The GitHub checks and the Cloudflare preview must be green. If CodeRabbit skips the review, for example with "no reviewable changes", the agent asks it for one with a PR comment, `@coderabbitai review`, and waits for it.
 8. **Founder review.** The plan's "Review-gated PRs" lists the PRs that change a page. For those, the founder opens the preview address and says whether the page is right. The others merge once every box is checked.
 9. **Merge and clean up.** The PR is squash-merged. Then its branch, its worktree and its Cloudflare preview are deleted.
 10. **After each wave.** Run `/pstack:maintain-verification-skill`. Run `/pstack:maintain-formal-verification-skill` when the wave touched code that `verify-publish-rule` covers.
