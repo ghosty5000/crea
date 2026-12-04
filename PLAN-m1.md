@@ -34,12 +34,13 @@ Sources: [Cloudflare Next.js guide](https://developers.cloudflare.com/workers/fr
 
 ## Landing order
 
-A PR (pull request) is one small bundle of code changes with its tests, proposed for merging into the main code and reviewed before it lands. There are 25.
+A PR (pull request) is one small bundle of code changes with its tests, proposed for merging into the main code and reviewed before it lands. There are 26.
 
 | # | PR | Chunk | One visible result |
 | --- | --- | --- | --- |
 | 1a | `m1-01a-scaffold` | 1 Foundation | An empty Crea answers "ok" on this laptop |
 | 1b | `m1-01b-deploy` | 1 | The same empty Crea answers at a Cloudflare address, and GitHub checks every PR |
+| 1c | `m1-01c-https-redirect` | 1 | An address typed with `http://` lands on the same address over HTTPS |
 | 2 | `m1-02-sign-in-proof` | 1 | You sign in through WorkOS and the Worker says who you are |
 | 3 | `m1-03-batch-proof` | 1 | A two-step database write that fails halfway leaves nothing behind |
 | 4 | `m1-04-crea-blue-shell` | 6 Crea Blue | A blank page in Crea Blue with the top bar and Crea's own fonts |
@@ -74,26 +75,27 @@ One file is open to every PR. A PR that adds, moves or removes a top-level folde
 | --- | --- | --- |
 | `m1-01a-scaffold` | trunk | `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, `tsconfig.cloudflare.json`, `tsconfig.node.json`, `workers/app.ts`, `app/root.tsx`, `app/routes.ts`, `app/routes/health.ts`, `scripts/live.ts`, `test/health.test.ts`, `test/runner.test.ts`, `test/live/health.ts`, `.gitignore`, `STACK.md` (the framework row only), `docs/plans/finished/PLAN.md`, `.cursor/skills/verify-crea/SKILL.md`, `.cursor/skills/verify-crea/verify.ts`, `.cursor/skills/verify-crea/features/README.md`, `.cursor/skills/verify-crea/features/health.md`; moves the four old feature files to `.cursor/skills/verify-crea/features/old-server/` |
 | `m1-01b-deploy` | 01a | `.github/workflows/checks.yml`, `wrangler.jsonc`, `package.json`, `README.md` (a "how to run the checks" paragraph), `vite.config.ts` (the release line only), `.cursor/skills/verify-crea/features/health.md` (one line) |
-| `m1-02-sign-in-proof` | 01b | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `wrangler.jsonc` (the `secrets` block only), `scripts/ops/push-secrets.ts`, `.github/workflows/checks.yml` (placeholder values only) |
-| `m1-03-batch-proof` | 01b | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
+| `m1-01c-https-redirect` | 01b | `workers/app.ts`, `workers/https.ts`, `test/https.test.ts`, `test/live/health.ts`, `.cursor/skills/verify-crea/features/health.md` |
+| `m1-02-sign-in-proof` | 01b, 01c | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `wrangler.jsonc` (the `secrets` block only), `scripts/ops/push-secrets.ts`, `.github/workflows/checks.yml` (placeholder values only) |
+| `m1-03-batch-proof` | 01b, 01c | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
 | `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/lib/design-checks.ts`, `vite.config.ts` (the Tailwind plugin lines), `.cursor/skills/verify-crea/features/shell.md`, `.cursor/skills/verify-crea/features/health.md` (two lines), `.github/workflows/checks.yml` (the browser install step), `README.md` (the browser install in "Running the checks") |
 | `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/live/store.ts` |
 | `m1-06-rules` | 01a | `app/lib/rules.ts`, `test/rules.test.ts` |
 | `m1-07-store-writes` | 05, 06 | `app/lib/store.ts`, `test/store-writes.test.ts`, `test/live/store-writes.ts` |
 | `m1-08-membership-gate` | 02, 05 | `app/lib/auth.ts`, `app/lib/gate.ts`, `app/routes/sign-out.ts`, `app/routes/callback.ts`, `app/routes/org.tsx`, `app/routes.ts`, `test/gate.test.ts`, `test/live/gate.ts`, `test/live/session.ts`, `.cursor/skills/verify-crea/features/sign-in.md` |
 | `m1-09-operator-commands` | 07, 08 | `scripts/ops/*.ts`, `app/lib/store.ts`, `test/ops.test.ts`, `test/live/operator-commands.ts`, `.cursor/skills/verify-crea/features/operator-commands.md` |
-| `m1-10-events-home` | 04, 07, 08 | `app/routes/org.events.tsx`, `app/routes.ts`, `app/lib/store.ts`, `test/events-home.test.ts`, `test/live/events-home.ts`, `.cursor/skills/verify-crea/features/events-home.md` |
-| `m1-11-propose` | 10 | `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes.ts`, `app/components/Shell.tsx`, `app/lib/form.ts`, `test/propose.test.ts`, `test/live/propose.ts`, `.cursor/skills/verify-crea/features/propose.md` |
-| `m1-12-public-page` | 04, 07 | `app/routes/public.event.tsx`, `app/routes.ts`, `test/public-page.test.ts`, `test/live/public-page.ts`, `.cursor/skills/verify-crea/features/public-page.md` |
-| `m1-13-approve` | 11, 12 | `app/routes/org.event.tsx`, `app/routes/org.event.approve.ts`, `app/routes.ts`, `app/components/Shell.tsx`, `test/approve.test.ts`, `test/isolation.test.ts`, `test/live/approve.ts`, `.cursor/skills/verify-crea/features/approve.md` |
-| `m1-14-history` | 13 | `app/routes/org.event.tsx`, `app/components/History.tsx`, `app/lib/store.ts`, `test/history.test.ts`, `test/live/history.ts`, `.cursor/skills/verify-crea/features/history.md` |
-| `m1-15-keyboard` (extra) | 14 | `app/components/Keys.tsx`, `app/components/Shell.tsx`, `app/root.tsx`, `app/routes/org.events.tsx`, `app/routes/org.event.tsx`, `test/keys.test.ts`, `test/live/keyboard.ts`, `.cursor/skills/verify-crea/features/keyboard.md` |
+| `m1-10-events-home` | 04, 07, 08 | `app/routes/org.events.tsx`, `app/routes.ts`, `app/lib/store.ts`, `test/events-home.test.ts`, `test/live/events-home.ts`, `.cursor/skills/verify-crea/features/events-home.md`, `docs/ui-log/m1-10-events-home.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-11-propose` | 10 | `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes.ts`, `app/components/Shell.tsx`, `app/lib/form.ts`, `test/propose.test.ts`, `test/live/propose.ts`, `.cursor/skills/verify-crea/features/propose.md`, `docs/ui-log/m1-11-propose.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-12-public-page` | 04, 07 | `app/routes/public.event.tsx`, `app/routes.ts`, `test/public-page.test.ts`, `test/live/public-page.ts`, `.cursor/skills/verify-crea/features/public-page.md`, `docs/ui-log/m1-12-public-page.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-13-approve` | 11, 12 | `app/routes/org.event.tsx`, `app/routes/org.event.approve.ts`, `app/routes.ts`, `app/components/Shell.tsx`, `test/approve.test.ts`, `test/isolation.test.ts`, `test/live/approve.ts`, `.cursor/skills/verify-crea/features/approve.md`, `docs/ui-log/m1-13-approve.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-14-history` | 13 | `app/routes/org.event.tsx`, `app/components/History.tsx`, `app/lib/store.ts`, `test/history.test.ts`, `test/live/history.ts`, `.cursor/skills/verify-crea/features/history.md`, `docs/ui-log/m1-14-history.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from), `app/app.css` (one motion duration token, if the history expansion needs it) |
+| `m1-15-keyboard` (extra) | 14 | `app/components/Keys.tsx`, `app/components/Shell.tsx`, `app/root.tsx`, `app/routes/org.events.tsx`, `app/routes/org.event.tsx`, `test/keys.test.ts`, `test/live/keyboard.ts`, `.cursor/skills/verify-crea/features/keyboard.md`, `docs/ui-log/m1-15-keyboard.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
 | `m1-16-retire-old-server` | 13 | deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
-| `m1-17-time-zones` | 13 | `app/lib/time.ts`, `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes/public.event.tsx`, `app/routes/org.events.tsx`, `test/time.test.ts`, `test/live/time-zones.ts`, `.cursor/skills/verify-crea/features/time-zones.md` |
-| `m1-18-any-text` | 17 | `app/lib/form.ts`, `app/routes/org.events.new.tsx`, `app/components/UserText.tsx`, `workers/app.ts`, `test/any-text.test.ts`, `test/live/any-text.ts`, `.cursor/skills/verify-crea/features/any-text.md` |
-| `m1-19-closing-pages` | 14, 18 | `app/routes/not-found.tsx`, `app/root.tsx` (the error boundary only), `test/closing-pages.test.ts`, `test/live/design-all.ts`, `.cursor/skills/verify-crea/features/closing-pages.md` |
-| `m1-20-share-links` (extra) | 17 | `app/routes/public.event.tsx`, `app/routes/public.event.ics.ts`, `app/lib/calendar.ts`, `public/preview.png`, `app/routes.ts`, `test/share.test.ts`, `test/live/share-links.ts`, `.cursor/skills/verify-crea/features/share-links.md` |
-| `m1-21-qr` (extra) | 14 | `package.json`, `package-lock.json`, `app/lib/qr.ts`, `app/routes/org.event.qr.ts`, `app/routes/org.event.tsx`, `app/routes.ts`, `test/qr.test.ts`, `test/live/qr.ts`, `.cursor/skills/verify-crea/features/qr.md` |
+| `m1-17-time-zones` | 13 | `app/lib/time.ts`, `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes/public.event.tsx`, `app/routes/org.events.tsx`, `test/time.test.ts`, `test/live/time-zones.ts`, `.cursor/skills/verify-crea/features/time-zones.md`, `docs/ui-log/m1-17-time-zones.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-18-any-text` | 17 | `app/lib/form.ts`, `app/routes/org.events.new.tsx`, `app/components/UserText.tsx`, `workers/app.ts`, `test/any-text.test.ts`, `test/live/any-text.ts`, `.cursor/skills/verify-crea/features/any-text.md`, `docs/ui-log/m1-18-any-text.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-19-closing-pages` | 14, 18 | `app/routes/not-found.tsx`, `app/root.tsx` (the error boundary only), `test/closing-pages.test.ts`, `test/live/design-all.ts`, `.cursor/skills/verify-crea/features/closing-pages.md`, `docs/ui-log/m1-19-closing-pages.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-20-share-links` (extra) | 17 | `app/routes/public.event.tsx`, `app/routes/public.event.ics.ts`, `app/lib/calendar.ts`, `public/preview.png`, `app/routes.ts`, `test/share.test.ts`, `test/live/share-links.ts`, `.cursor/skills/verify-crea/features/share-links.md`, `docs/ui-log/m1-20-share-links.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-21-qr` (extra) | 14 | `package.json`, `package-lock.json`, `app/lib/qr.ts`, `app/routes/org.event.qr.ts`, `app/routes/org.event.tsx`, `app/routes.ts`, `test/qr.test.ts`, `test/live/qr.ts`, `.cursor/skills/verify-crea/features/qr.md`, `docs/ui-log/m1-21-qr.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
 | `m1-22-health-and-logs` | 08 | `package.json`, `package-lock.json`, `app/routes/health.ts`, `workers/app.ts`, `app/lib/log.ts`, `app/lib/alerts.ts`, `test/log.test.ts`, `test/alerts.test.ts`, `test/live/health.ts`, `.cursor/skills/verify-crea/features/health.md` |
 | `m1-23-restore-drill` | 07 | `docs/runbook.md`, `scripts/ops/export.ts`, `scripts/ops/restore-check.ts`, `test/live/restore.ts` |
 | `m1-24-go-live` | 09, 19, 22, 23 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
@@ -103,20 +105,20 @@ File names follow Cloudflare's React Router scaffold. If the scaffold names a fi
 ### What can run side by side
 
 ```
- 01a ─┬─ 01b ─┬─ 02 ──────────┐
-      │       └─ 03 ── 05 ─┬──┴─ 08 ─┬─ 09
-      ├─ 06 ───────────────┴─ 07 ────┤
-      └─ 04 ─────────────────────────┴─ 10 ── 11 ─┐
-                               04+07 ── 12 ───────┴─ 13 ─┬─ 14 ─┬─ 15 (extra)
-                                                         │      ├─ 21 (extra)
-                                                         ├─ 16  └──────────┐
-                                                         └─ 17 ─┬─ 18 ─────┴─ 19 ─┐
-                                                                └─ 20 (extra)     │
-                                  08 ── 22 ─┐                                     │
-                                  07 ── 23 ─┴─────────────────────────────── 09 ──┴─ 24
+ 01a ─┬─ 01b ── 01c ─┬─ 02 ──────────┐
+      │              └─ 03 ── 05 ─┬──┴─ 08 ─┬─ 09
+      ├─ 06 ──────────────────────┴─ 07 ────┤
+      └─ 04 ────────────────────────────────┴─ 10 ── 11 ─┐
+                                      04+07 ── 12 ───────┴─ 13 ─┬─ 14 ─┬─ 15 (extra)
+                                                                │      ├─ 21 (extra)
+                                                                ├─ 16  └──────────┐
+                                                                └─ 17 ─┬─ 18 ─────┴─ 19 ─┐
+                                                                       └─ 20 (extra)     │
+                                         08 ── 22 ─┐                                     │
+                                         07 ── 23 ─┴─────────────────────────────── 09 ──┴─ 24
 ```
 
-- After `m1-01a-scaffold`: 01b, 04 and 06 touch different files and run side by side. After 01b, 02 and 03 join them. Both edit `wrangler.jsonc`, so the second of them starts only after the first has merged.
+- After `m1-01a-scaffold`: 01b, 04 and 06 touch different files and run side by side. After 01b comes 01c, and after 01c, 02 and 03 join them. Both edit `wrangler.jsonc`, so the second of them starts only after the first has merged.
 - `m1-12-public-page` runs beside 10 and 11.
 - After 13: the lane 14, and the lane 17 then 18, run beside each other. `m1-16-retire-old-server` runs beside both.
 - 22 and 23 touch only the health route, the log and scripts. They run beside anything from chunk 4 on.
@@ -184,6 +186,7 @@ A PR is verified when its unit and live boxes are checked, and its perf box wher
   - the accessibility scan reports zero failures.
 
   A page PR's "Design" box means this function passed for the pages named in the box. Rows and hairlines, sentence case and the page's order of content are what the operator looks at in review.
+- **UI guide.** Every PR that builds or changes a page follows `docs/ui.md`, logs each borrowed part in its own `docs/ui-log/` file, and adds no package without the founder's yes.
 - **Perf.** Run the probe on the parent commit first and record the error or the median. Use 10 runs after 1 warmup. Report median, range, error count and what limits it. If the range is wider than the gap to the fail number, the box fails as noise. Fail numbers were chosen before any measurement. Do not lower one in the same PR. Local-runner numbers are looser than `docs/plans/finished/PLAN.md`'s because each request now crosses a real database.
 - **On GitHub.** From `m1-01b-deploy` on, `.github/workflows/checks.yml` runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. A PR merges only when that run is green. The repository is private at `origin` and stays private.
 - **CodeRabbit** reviews every PR on GitHub, on a 14-day trial from 3 December 2026. Judge each comment on its merits and answer it in the PR. It does not decide what merges. When the trial ends, whether to pay for it is the founder's call.
@@ -239,10 +242,10 @@ Files
 - [x] Only the files in the dependency table.
 
 Change
-- [ ] Add the GitHub Actions workflow that runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. Add `npm run deploy`. Turn on preview deployments. Deploy `main` to the account's `workers.dev` address.
+- [x] Add the GitHub Actions workflow that runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. Add `npm run deploy`. Turn on preview deployments. Deploy `main` to the account's `workers.dev` address. `main` deployed on 4 December 2026.
 
 Result
-- [ ] Opening `https://crea.<account>.workers.dev/health` in a browser shows `ok`, over HTTPS. A PR on GitHub shows a green check and a link to its own preview address.
+- [x] Opening `https://crea.<account>.workers.dev/health` in a browser shows `ok`, over HTTPS. A PR on GitHub shows a green check and a link to its own preview address. On 4 December 2026 `https://crea.amuir8274.workers.dev/health` answered `{"ok":true,"release":"e227de9…"}` with HTTP 200 (seen by the lead).
 
 Verification
 
@@ -252,16 +255,48 @@ Unit
 Live
 - [x] This PR's GitHub Actions run is green. A throwaway PR with a deliberately failing test shows red and is closed unmerged.
 - [x] This PR's preview deployment answers `/health` at its own address.
-- [ ] `curl -sI https://crea.<account>.workers.dev/health` returns 200. The same address over `http://` redirects to HTTPS (finding 8).
+- [x] `curl -sI https://crea.<account>.workers.dev/health` returns 200 (seen by the lead on 4 December 2026). The other half of this box, that the same address over `http://` redirects to HTTPS (finding 8), moved to `m1-01c-https-redirect`.
 
 Perf
 - [x] Metric: compressed Worker size from `wrangler deploy --dry-run`. Baseline: nothing to build on trunk. Fail number: above 1,500 KiB, half the free plan's 3 MiB limit.
 - [x] Metric: wall-clock minutes for the GitHub Actions run. Fail number: above 5.
 
+### m1-01c-https-redirect
+
+Depends on
+- [x] `m1-01b-deploy` merged (`e227de9`). On 4 December 2026 `http://crea.amuir8274.workers.dev/health` still answered 200 with no redirect, so finding 8 stayed open. Nothing is needed from the founder.
+
+Files
+- [x] Only the files in the dependency table. `workers/https.ts` holds the decision because Node cannot import `workers/app.ts`, whose `import.meta.env` exists only under Vite.
+
+Change
+- [x] `workers/app.ts` hands every request that reaches the Worker to `httpsOnly` in `workers/https.ts` before React Router runs. An `http://` address gets a 301 to the same address on `https://`, with the path and query kept and any port dropped. An `https://` address is served with `Strict-Transport-Security: max-age=31536000`, without `includeSubDomains` or `preload`, so the policy covers only the host that sent it. `workers/app.ts` passes Vite's `import.meta.env.DEV`, which is true under `react-router dev` and false in a `react-router build`, and only when it is true are hostnames `localhost`, `127.0.0.1` and `[::1]` served as they are, so the local runner needs no certificate. A deployed build exempts nothing, because Cloudflare does not promise that a request's address never names `localhost`. The decision reads the request's address and never `Host` or `X-Forwarded-*`, which a client can set. The built files under `/assets/` are served by Cloudflare before the Worker runs, so they still answer over `http://`, which is accepted until `m1-24-go-live` because no page is ever served over `http://`, browsers refuse a plain-HTTP script on an HTTPS page, and the fix is Cloudflare's "Always Use HTTPS" on Crea's own domain.
+
+Result
+- [ ] After merge, `curl -sI http://crea.<account>.workers.dev/health` on the deployed address prints a 301 to `https://crea.<account>.workers.dev/health` (finding 8, moved here from `m1-01b-deploy`), and `curl -sI https://crea.<account>.workers.dev/health` prints 200 with `strict-transport-security`.
+
+Verification
+
+Unit
+- [x] `test/https.test.ts` (finding 8): `http://` on the `workers.dev` address, a preview address and a custom domain moves to `https://` with the path and query (301), in a development build and a deployed one; `http://` on port 8080 moves to the standard port; `https://` is served with the HSTS header; over `https://` the app's own 302 keeps its status, `Location` and body, and its 404 its status and body, each with the HSTS header added; in a development build `127.0.0.1`, `localhost` and `[::1]` are served with no redirect and no HSTS header; in a deployed build `http://localhost/health`, `http://127.0.0.1/` and `http://[::1]/` get a 301 and are never served; a public `http://` request that sends `Host: localhost`, `X-Forwarded-Host: 127.0.0.1` and `X-Forwarded-Proto: https` still moves, in either build. On the parent it fails, as `workers/https.ts` does not exist. On `2a15fb4` the deployed-build test fails with `expected: 301` `actual: 200`, and the status test fails with `expected: 302` `actual: 200` once the wrapper is changed to `new Response(response.body, { headers: response.headers })`. Each of the 7 tests is turned red by at least one of 23 one-line mutants of `workers/https.ts`, and all 23 are caught. Changing `import.meta.env.DEV` to `true` in `workers/app.ts` passes every unit test and live script. Only a look at the build catches that one: `npm run build` on this branch puts `httpsOnly(request, requestHandler, false)` in `build/server/index.js`, and `npx vite preview` on that build answers `http://localhost`, `http://127.0.0.1` and `http://[::1]` with a 301.
+
+Live
+- [x] `npm run live` passes `test/live/health.ts`: `/health` and `/` from `127.0.0.1` still answer 200; with `Host: 192.0.2.1` over `http://`, `/health?from=http` answers 301 to `https://192.0.2.1/health?from=http`; with `X-Forwarded-Proto: https` too, `/health` answers 200 with the HSTS header. On the parent the same script fails with `GET /health over http as 192.0.2.1 returned 200 to undefined`.
+- [x] Skill: `verify.ts launch`, `doctor`, `drive health`, `cleanup` run in that order. Afterwards no process it started is running and `evidence/health/` holds `redirect.txt` and `https.txt`. `http://localhost:<port>/health` on the launched runner answers 200 with no redirect.
+- [x] On this PR's preview, `m1-01c-https-redirect-crea.amuir8274.workers.dev`, each command prints what follows its arrow:
+  - `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' 'http://m1-01c-https-redirect-crea.amuir8274.workers.dev/health?from=curl'` → `301 https://m1-01c-https-redirect-crea.amuir8274.workers.dev/health?from=curl`, and the same with `-H 'X-Forwarded-Proto: https'`.
+  - `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' --request-target 'http://m1-01c-https-redirect-crea.amuir8274.workers.dev/health' -H 'Host: localhost' 'http://m1-01c-https-redirect-crea.amuir8274.workers.dev/'` → `301 https://m1-01c-https-redirect-crea.amuir8274.workers.dev/health`; the same with `-H 'Host: 127.0.0.1'` and with `-H 'Host: [::1]'`.
+  - `curl -sS -D - -o /dev/null https://m1-01c-https-redirect-crea.amuir8274.workers.dev/nope` → 404 with `strict-transport-security: max-age=31536000`.
+  - `curl -sS -D - -o /dev/null http://m1-01c-https-redirect-crea.amuir8274.workers.dev/health` → 301 with no `strict-transport-security`.
+  - `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://m1-01c-https-redirect-crea.amuir8274.workers.dev:8080/health` → `301 https://m1-01c-https-redirect-crea.amuir8274.workers.dev/health`.
+  - `curl -sS -o /dev/null -w '%{http_code}\n' -X POST http://m1-01c-https-redirect-crea.amuir8274.workers.dev/health` and `curl -sSI http://m1-01c-https-redirect-crea.amuir8274.workers.dev/health` → 301.
+
+No Perf box: the bench requests come from `127.0.0.1`, where the added code is one address parse. Five interleaved `npm run live -- health --bench` runs per side gave medians of 14.5 to 23.8 ms on the parent and 15.1 to 19.4 ms on this branch. In Node the HTTPS path adds about 2 µs a request.
+
 ### m1-02-sign-in-proof
 
 Depends on
-- [ ] `m1-01b-deploy` merged. The founder has a WorkOS account. Doppler configs `dev` and `stg` both hold its staging keys and a cookie password. No key is in the repository or in GitHub.
+- [ ] `m1-01b-deploy` and `m1-01c-https-redirect` merged. The founder has a WorkOS account. Doppler configs `dev` and `stg` both hold its staging keys and a cookie password. No key is in the repository or in GitHub.
 
 Files
 - [ ] Only the files in the dependency table.
@@ -953,7 +988,7 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] Point the web address at the Worker. Create the production D1 database and apply migrations. Push Doppler config `prd` to the deployed Worker with `scripts/ops/push-secrets.ts`, and set WorkOS's redirect address. Confirm WorkOS's sign-in limits and password rules in the dashboard and record the settings in the runbook. Add `scripts/smoke.ts`, a read-only check of the health address, the sign-in redirect, a known public page and a 404. Add a Cloudflare health check on `/health` that notifies the operator when it fails. Crea stays on Cloudflare's free plan, which keeps 7 days of database history. The runbook gains a weekly step: run `export` and keep the file, so there is always a copy older than 7 days.
+- [ ] Point the web address at the Worker. Turn on Cloudflare's "Always Use HTTPS" for it, so the built files under `/assets/`, which Cloudflare serves before the Worker runs, also move from `http://` to `https://`. Create the production D1 database and apply migrations. Push Doppler config `prd` to the deployed Worker with `scripts/ops/push-secrets.ts`, and set WorkOS's redirect address. Confirm WorkOS's sign-in limits and password rules in the dashboard and record the settings in the runbook. Add `scripts/smoke.ts`, a read-only check of the health address, the sign-in redirect, a known public page and a 404. Add a Cloudflare health check on `/health` that notifies the operator when it fails. Crea stays on Cloudflare's free plan, which keeps 7 days of database history. The runbook gains a weekly step: run `export` and keep the file, so there is always a copy older than 7 days.
 
 Result
 - [ ] A person who is not the founder opens their invite, proposes an event on the real address, a lead approves it, and the founder watches without helping.
@@ -982,12 +1017,12 @@ Operator review
 
 ### Ledger rows
 
-In these tables "01" means `m1-01a-scaffold` and `m1-01b-deploy` together. The HTTPS address, GitHub Actions and previews are 01b; everything else under 01 is 01a.
+In these tables "01" means `m1-01a-scaffold`, `m1-01b-deploy` and `m1-01c-https-redirect` together. The public address, GitHub Actions and previews are 01b; the move from `http://` to HTTPS is 01c; everything else under 01 is 01a.
 
 | Row | What it requires | PRs |
 | --- | --- | --- |
 | H1 | Ids not from titles, addresses scoped to the team, session checked against membership every request, author on every record | 05 (ids, scoping), 07 (author), 08 (membership check), 11, 12, 13 (isolation test) |
-| H2 | Safe at a public address: HTTPS, `Secure` cookie, sign-in limits, sessions survive a restart, health check, backups | 01 (HTTPS), 02 (cookie, limits recorded), 08 (survives restart), 22 (health), 23 (backups), 24 (all on production) |
+| H2 | Safe at a public address: HTTPS, `Secure` cookie, sign-in limits, sessions survive a restart, health check, backups | 01b (public address), 01c (HTTPS), 02 (cookie, limits recorded), 08 (survives restart), 22 (health), 23 (backups), 24 (all on production) |
 | H3 | Time zone per team, titles in any script, larger form limit that returns what was typed | 17, 18 |
 | H4 | Checks run in parallel, missing live scripts exist, old-rule tests rewritten, M0 status corrected | 01 (port per run), 03 (database per run), 02 and 11 (the two scripts), 06 (lead rule test), 16 (old tests retired, plans marked) |
 | E1 | Link preview, QR code, add-to-calendar file | 20, 21 |
@@ -1015,7 +1050,7 @@ Also covered though not asked for: R14 (20 and 21 are the extras that wait, and 
 | 5 | Titles in Japanese, Cyrillic and Arabic are rejected | 18 | 18 |
 | 6 | Every time is stamped New York | 17 | 17 |
 | 7 | Sign-in accepts unlimited guesses | 02 | 02 (behaviour recorded), 24 (checked on production) |
-| 8 | Local-only address, cookie not `Secure` | 01 | 01, 02, 24 |
+| 8 | Local-only address, cookie not `Secure` | 01c | 01b, 01c, 02, 24 |
 | 9 | `live-sign-in` and `live-file` do not exist; live checks collide on one port | 01 | 01, 02, 11 |
 
 Reported and not rerun, also covered: the 4 KB limit (18), two live scripts on one port (01), the seed without `whoMustApprove` (05).
@@ -1039,13 +1074,14 @@ Email from Crea (Resend), self-serve sign-up, payment (Stripe), image storage (R
 
 ### What a PR is
 
-A PR (pull request) is one small bundle of code changes with its tests, proposed for merging into the main code and reviewed before it lands. M1 is 25 of them. Each line below says what code gets written and what you can see when it is done.
+A PR (pull request) is one small bundle of code changes with its tests, proposed for merging into the main code and reviewed before it lands. M1 is 26 of them. Each line below says what code gets written and what you can see when it is done.
 
-### The 25 PRs, one line each
+### The 26 PRs, one line each
 
 Foundation
 - **1a. Scaffold.** Code: a new, empty Crea app in TypeScript and React Router, with a health address, the test runner, and a fresh version of the verification skill agents use to prove the app works. You see: it answers "ok" on this laptop.
 - **1b. Deploy.** Code: the settings that put that app on Cloudflare and make GitHub run the checks on every PR. You see: "ok" at a real Cloudflare address, and a green tick on each PR.
+- **1c. HTTPS only.** Code: a check in front of every page that sends a visit typed with `http://` to the secure `https://` address. You see: Crea never shows a page over an unsecured connection.
 - **2. Sign-in proof.** Code: the connection to WorkOS and the sign-in cookie. You see: you sign in and the page shows your email.
 - **3. Database proof.** Code: the database connection and a test that breaks a write on purpose. You see: a write that fails halfway leaves nothing behind.
 - **4. Crea Blue shell.** Code: colours, fonts, the top bar, and the automatic design check every later page must pass. You see: a blank page that already looks like Crea.
@@ -1109,7 +1145,7 @@ Each PR that adds something you can see also teaches the verification skill how 
 2. **Invite emails.** WorkOS sends the invite email itself, so the first email a team sees comes from WorkOS's sender, not Crea's.
 3. **One real risk.** WorkOS does not document running inside Cloudflare. PR 2 exists to find out in the first days. If its helper does not work, the fallback costs about a day and changes nothing you would see.
 4. **Uptime alerts.** Cloudflare's health checks may need a paid plan on the web address. If so, you will be asked before anything is switched on.
-5. **Time.** 25 small PRs is roughly three weeks of Claude Code sessions with some running side by side. That fits a March or April pitch with room to spare. If time gets short, PRs 15, 20 and 21 wait and nothing else moves.
+5. **Time.** 26 small PRs is roughly three weeks of Claude Code sessions with some running side by side. That fits a March or April pitch with room to spare. If time gets short, PRs 15, 20 and 21 wait and nothing else moves.
 
 ### Where this stands
 
