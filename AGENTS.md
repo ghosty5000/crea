@@ -4,6 +4,8 @@ Read `STACK.md` before writing or changing any code. It lists the only tools, se
 
 The product plan is `docs/designs/crea-team-hosting-platform.md`. The founder is not a coder: explain choices in plain language and decide implementation details yourself.
 
+Before any coding task, read `docs/pstack.md`. It says how to use pstack, the skill set this repository is built with.
+
 To prove a page works, use the verification skill in `.cursor/skills/verify-crea/` (start with its `SKILL.md`). A PR that changes what a person sees or does updates that skill's helper and feature file in the same PR. The commit hook in `.githooks/pre-commit` checks this; turn it on once per clone with `git config core.hooksPath .githooks`. `/pstack:maintain-verification-skill` is the periodic full check.
 
 ## Where things live
@@ -25,6 +27,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/plans/finished/` | Plans that are done: the first slice and the old login. |
+| `docs/pstack.md` | How the founder and agents use pstack here: the prompts, which skill for which job, and what does not apply. |
 | `docs/capstone.md` | Why the capstone app is not built in this repository. |
 
 The root holds these documents and no others:
