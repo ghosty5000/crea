@@ -118,7 +118,7 @@ Only the founder's yes and a new row in the "Outside packages" table of `PLAN-m1
 
    Also, the public page loads no script for keyboard keys (`m1-15`), and no page requests anything from another company's server (`m1-04`). That rules out fonts, images and scripts from a library's demo hosting.
 8. Pass the design checks at 375 and 1280 px: every control at least 44 px tall, a visible label on every input, visible keyboard focus, only Crea Blue tokens, no weight above 500, at most one primary and exactly one on a page with a form, and zero failures in the accessibility scan. The check reads text, background, border and caret colours and box shadows. It cannot see SVG fills and strokes, gradients or canvas pixels, so check those by eye under "Does it feel like ours?".
-9. Keep the licence notice. The copied file's first lines name the source address, the licence and its copyright line. The first PR that copies from a source adds that source's full licence text as `docs/licenses/<source>.md`.
+9. Keep the licence notice. The copied file's first lines name the source address, the licence and its copyright line. The notice does not replace the full text: before a part is copied, the full text of its licence must be in `docs/licenses/`. The file is `docs/licenses/<source>.md` when the whole source has one licence. A source whose licence differs per part (21st.dev) gets one file per licence in use, `docs/licenses/<source>-<licence>.md`, for example `docs/licenses/21st-apache-2.0.md`. The PR that copies the first part under a licence adds that file.
 10. Log it. Add a row to the PR's own file in `docs/ui-log/`, as "Provenance log" says.
 
 | A library writes | Crea uses |
