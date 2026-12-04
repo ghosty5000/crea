@@ -40,3 +40,14 @@ Those three fields are the first customization.
 4. Later, after hosts publish here. Comments brought back onto the event. An agent filing the same proposal. Event templates. A parent organization that contains other organizations. A way to browse events that were published here.
 
 Payment stays out of the loop. Creating an organization does not require a billing decision in this codebase yet.
+
+## Running the checks
+
+GitHub runs four checks on every pull request, as written in `.github/workflows/checks.yml`. To run the same checks on your machine, install Node 22.23.1, run `npm ci` once, then run these four commands from the repository root. Each one passes when it exits without an error.
+
+```
+npm run typecheck
+npm test
+npm run live
+npm audit --omit=dev
+```
