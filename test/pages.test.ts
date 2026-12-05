@@ -22,7 +22,7 @@ function undesigned(routes: string, live: string[]): string[] {
   return pages(routes).filter((path) => {
     // `:slug` in a route matches whatever the script puts in that one segment, such as ${slug}.
     const segments = path.split("/").map((s) => (s.startsWith(":") ? "[^/`?#]+" : s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    const address = path === "" ? /^(base|`\$\{base\}\/?`)$/ : new RegExp(`^\`\\$\\{base\\}/${segments.join("/")}([?#][^\`]*)?\`$`);
+    const address = path === "" ? /^(base|`\$\{base\}\/?([?#][^`]*)?`)$/ : new RegExp(`^\`\\$\\{base\\}/${segments.join("/")}([?#][^\`]*)?\`$`);
     return !addresses.some((a) => address.test(a));
   });
 }
@@ -46,6 +46,7 @@ test("another address held in a variable, or a route under another path, does no
   const added = routes('  index("routes/home.tsx"),\n');
   assert.deepEqual(undesigned(added, ["designChecks(whoamiUrl)", "designChecks(`${base}/other/whoami`)"]), ["whoami", ""]);
   assert.deepEqual(undesigned(added, ["designChecks(base)", "designChecks(`${base}/whoami?from=menu`)"]), []);
+  assert.deepEqual(undesigned(added, ["designChecks(`${base}/?from=menu`)", "designChecks(`${base}/whoami#top`)"]), []);
 });
 
 test("a check on another page, or a longer address, does not count", () => {

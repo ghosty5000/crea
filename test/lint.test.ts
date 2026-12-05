@@ -16,6 +16,7 @@ run("fetch-needs-deadline", {
     "await fetch(url, { method: 'POST', body, signal });",
     "await globalThis.fetch(url, { ...init, signal: deadline });",
     "await fetch(url, { 'signal': deadline });",
+    "const key = 'signal'; await fetch(url, { [key]: null, signal: deadline });",
     "await client.fetch(url);",
   ],
   invalid: [
@@ -26,5 +27,6 @@ run("fetch-needs-deadline", {
     { code: "await globalThis['fetch'](url);", errors: 1 },
     { code: "const signal = 'headers'; await fetch(url, { [signal]: {} });", errors: 1 },
     { code: "await fetch(url, { signal: deadline, ...init });", errors: 1 },
+    { code: "const key = 'signal'; await fetch(url, { signal: deadline, [key]: null });", errors: 1 },
   ],
 });

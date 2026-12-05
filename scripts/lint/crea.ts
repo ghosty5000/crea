@@ -24,13 +24,14 @@ const isFetch = (callee: Node | undefined) =>
     ? callee.name === "fetch"
     : callee?.type === "MemberExpression" && callee.object?.name === "globalThis" && staticName(callee.property, callee.computed) === "fetch";
 
-// Only an init object written in place shows its signal, and only when no spread after it can replace the signal.
-// An init held in a variable could lack one, so it is refused too.
+// Only an init object written in place shows its signal, and only when nothing after it can replace the signal: no
+// spread and no key whose name is unknown here. An init held in a variable could lack one, so it is refused too.
 function hasSignal(init: Node | undefined): boolean {
   if (init?.type !== "ObjectExpression") return false;
   const properties = init.properties ?? [];
   const signal = properties.map((p) => p.type === "Property" && staticName(p.key, p.computed) === "signal").lastIndexOf(true);
-  return signal !== -1 && !properties.slice(signal + 1).some((p) => p.type === "SpreadElement");
+  const mayReplace = (p: Node) => p.type === "SpreadElement" || staticName(p.key, p.computed) === undefined;
+  return signal !== -1 && !properties.slice(signal + 1).some(mayReplace);
 }
 
 const fetchNeedsDeadline = {
