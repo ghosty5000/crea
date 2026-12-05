@@ -40,11 +40,15 @@ export function rowAdditions(plan: string, branch: string, basePlan: string): st
 if (import.meta.main) {
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const branch = process.env.GITHUB_HEAD_REF || git("branch", "--show-current");
-  // Locally a checkout may have no origin/main to compare with; that alone is a skip. Any other git failure throws, with
-  // git's message. GitHub always sets SCOPE_BASE, so it still checks.
-  if (!process.env.SCOPE_BASE && spawnSync("git", ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]).status !== 0) {
-    console.log("check-scope: skipped, no origin/main here to compare this branch with (run git fetch origin main)");
-    process.exit(0);
+  // Locally a checkout may have no origin/main to compare with; that alone is a skip. show-ref exits 1 only when the ref
+  // is absent; a broken ref or any other git failure throws, with git's message. GitHub always sets SCOPE_BASE.
+  if (!process.env.SCOPE_BASE) {
+    const ref = spawnSync("git", ["show-ref", "--verify", "--quiet", "refs/remotes/origin/main"], { encoding: "utf8" });
+    if (ref.status === 1) {
+      console.log("check-scope: skipped, no origin/main here to compare this branch with (run git fetch origin main)");
+      process.exit(0);
+    }
+    if (ref.status !== 0) throw new Error(`git show-ref refs/remotes/origin/main failed: ${ref.error?.message ?? ref.stderr.trim()}`);
   }
   const base = process.env.SCOPE_BASE || git("merge-base", "origin/main", "HEAD");
   // --no-renames lists a moved file at both paths, since removing the old one is a change too.
