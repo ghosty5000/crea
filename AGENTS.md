@@ -2,7 +2,7 @@
 
 Read `STACK.md` before writing or changing any code. It lists the only tools, services and packages allowed in Crea. Nothing outside it goes in without the founder's yes.
 
-The product plan is `docs/designs/crea-team-hosting-platform.md`. The founder is not a coder: explain choices in plain language and decide implementation details yourself.
+`README.md` says in one page what Crea is. Read it first. The product plan is `docs/designs/crea-team-hosting-platform.md`. The founder is not a coder: explain choices in plain language and decide implementation details yourself.
 
 Before any coding task, read `docs/pstack.md`. It says how to use pstack, the skill set this repository is built with.
 
