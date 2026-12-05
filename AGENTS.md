@@ -48,7 +48,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `workers/app.ts` | The entry point that Cloudflare runs. |
 | `migrations/` | The D1 database's migrations, in the order `wrangler` applies them. |
 | `public/` | Files the app serves as they are. `public/fonts/` holds Host Grotesk and Inter, with each family's licence. |
-| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules and `scripts/check-scope.ts` keeps a plan PR to its files; `npm run lint` runs both. |
+| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, and `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs. |
 | `test/` | Unit tests. `npm test` runs them. |
 | `test/live/` | Live scripts for the new app. `npm run live` runs them. Helpers they share go in `test/live/lib/`. |
 | `src/`, `data/`, `test/*.js` | The old Node server, its seed file and its tests. Do not add to them or copy from them. |

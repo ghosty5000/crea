@@ -1,8 +1,8 @@
 // The "Only the files in the dependency table" box of every PR in PLAN-m1.md, checked by a machine. On a branch named
-// after a plan PR, it fails when the PR changes a file its row of "Dependency graph" does not list. `npm run lint` runs
-// it; SCOPE_BASE is the commit the PR is compared with: in GitHub the merge commit's first parent, here the merge base
-// with origin/main. Other branches are skipped.
-import { execFileSync, spawnSync } from "node:child_process";
+// after a plan PR, it fails when the PR changes a file its row of "Dependency graph" does not list. `npm run
+// check-scope` runs it, apart from the lint because it needs git history. SCOPE_BASE is the commit the PR is compared
+// with: in GitHub the merge commit's first parent, here the merge base with origin/main. Other branches are skipped.
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 // Every PR ticks its own boxes in the plan, may update its row of the folder map in AGENTS.md, and must update
@@ -40,17 +40,15 @@ export function rowAdditions(plan: string, branch: string, basePlan: string): st
 if (import.meta.main) {
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const branch = process.env.GITHUB_HEAD_REF || git("branch", "--show-current");
-  // Locally a checkout may have no origin/main to compare with; that alone is a skip. show-ref exits 1 only when the ref
-  // is absent; a broken ref or any other git failure throws, with git's message. GitHub always sets SCOPE_BASE.
-  if (!process.env.SCOPE_BASE) {
-    const ref = spawnSync("git", ["show-ref", "--verify", "--quiet", "refs/remotes/origin/main"], { encoding: "utf8" });
-    if (ref.status === 1) {
-      console.log("check-scope: skipped, no origin/main here to compare this branch with (run git fetch origin main)");
-      process.exit(0);
+  // No skip: a checkout that cannot be compared fails, with git's own message and the fix.
+  let base = process.env.SCOPE_BASE;
+  if (!base) {
+    try {
+      base = git("merge-base", "origin/main", "HEAD");
+    } catch (err) {
+      throw new Error(`check-scope cannot compare this branch with origin/main. Run git fetch origin main, or set SCOPE_BASE.\n${err instanceof Error ? err.message : err}`);
     }
-    if (ref.status !== 0) throw new Error(`git show-ref refs/remotes/origin/main failed: ${ref.error?.message ?? ref.stderr.trim()}`);
   }
-  const base = process.env.SCOPE_BASE || git("merge-base", "origin/main", "HEAD");
   // --no-renames lists a moved file at both paths, since removing the old one is a change too.
   const changed = git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean);
   const [plan, basePlan] = [readFileSync("PLAN-m1.md", "utf8"), git("show", `${base}:PLAN-m1.md`)];
