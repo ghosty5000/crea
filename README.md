@@ -2,14 +2,14 @@
 
 Crea is a shared workspace where a team plans its events, agrees on every change, and publishes them. It works like Linear and Notion, made simple enough for someone who has never used either. Its purpose is people meeting in person.
 
-Everyone on the team can see what is planned, what is being changed, and who changed it. In a shared document, anyone who can edit changes the live version. In Crea, a change waits until it is approved, and then Crea publishes it. The published event is one public page that the host sends everywhere.
+Everyone on the team can see what is planned, what is being changed, and who changed it. In a shared document, anyone who can edit changes the live version. In Crea, when the organization's policy requires approval, a change waits until a lead approves it, and then Crea publishes it. The published event is one public page that the host sends everywhere.
 
 ## What a team does in Crea
 
 - **Plan.** Every event the organization is working on lives in one workspace. A calendar shows them all as blocks, so the team sees clashes and gaps.
 - **Ask.** Anyone on the team files a request on an event, such as "the room moved" or "the flyer needs the new date". A request can be assigned to someone and discussed.
 - **Change.** Someone takes a request and proposes a change to the event. Several proposed changes can be open on one event at once. Each shows exactly what it changes.
-- **Approve.** The organization's publish policy says who must approve. A lead accepts each proposed change, and the event's history records who did what and when. If two proposed changes edit the same detail, Crea says they conflict and the lead chooses one. The lead can message the people who made them before choosing.
+- **Approve.** The organization's publish policy says whether a change needs approval and who gives it. When it does, a lead accepts each proposed change, and the event's history records who did what and when. If two proposed changes edit the same detail, Crea says they conflict and the lead chooses one. The lead can message the people who made them before choosing.
 - **Publish.** The approved event becomes one public page. A guest opens the link. The guest does not install an app or create an account.
 - **Send.** That page is the record of the event. The host sends the same page to email and to other networks, such as Instagram and Facebook. The host does not recreate the event on each network.
 - **Learn.** Guests sign up and check in through Crea. The dashboard shows views, sign-ups, check-ins and headcount for each event, so the team plans the next one with better information.

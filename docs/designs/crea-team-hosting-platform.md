@@ -129,7 +129,7 @@ Lessons kept from the capstone: `node:sqlite` held the data with no dependency; 
 
 The founder settled these while rewriting `README.md`. Which milestone carries each one is not set.
 
-- **The workspace.** Crea is a shared workspace for a team's events, like Linear and Notion made simple. The screens never say branch, merge or pull request. What sets it apart from a shared document is that a change waits for approval instead of editing the live version.
+- **The workspace.** Crea is a shared workspace for a team's events, like Linear and Notion made simple. The screens never say branch, merge or pull request. What sets it apart from a shared document is that, when the organization's policy requires approval, a change waits for it instead of editing the live version.
 - **Requests.** Anyone on the team, or their AI assistant, files a request on an event, such as "the room moved". A request can be assigned and discussed, and someone turns it into a proposed change.
 - **Several proposed changes.** Open question 3 below.
 - **Conflicts.** When two proposed changes edit the same detail, Crea says they conflict and the lead chooses one. The lead can message the people who made them first: by email, by a message inside Crea, or later through Slack.
