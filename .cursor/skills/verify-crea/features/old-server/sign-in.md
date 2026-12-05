@@ -18,10 +18,10 @@ Sign in lets a Film Club member type a member id and a password, get a `crea-ses
 
 Preconditions:
 
-- `node .cursor/skills/verify-crea/verify.mjs doctor` prints `proposal=200` and `publish=yes`. Doctor signs in as the lead before it reads the proposal, so a pass also proves `sign-in-pass`.
-- The server was started by `launch` in this run.
+- `node .cursor/skills/verify-crea/verify.mjs doctor` prints `proposal=200` and `publish=yes`. Doctor signs in as the lead and requires a 303 with a cookie, but does not read the redirect's location, so `sign-in-pass` needs the `sign-in` step below.
+- The server was started by `launch` in this run. `sign-in` and `bench-sign-in` do not check that: they drive whatever listens on port 4317.
 
-- **Open the page.** Open the sign-in URL. `GET /sign-in` returns 200. The body contains `<h1>Sign in</h1>`, a form that posts to `/sign-in`, the inputs `member` and `password`, and `<button type="submit">Sign in</button>`. It does not contain `Publish`.
+- **Open the page.** Run `curl -si http://127.0.0.1:4317/sign-in`. It returns 200. The body contains `<h1>Sign in</h1>`, a form that posts to `/sign-in`, the inputs `member` and `password`, and `<button type="submit">Sign in</button>`. It does not contain `Publish`.
 - **Sign in as the lead.** Run `node .cursor/skills/verify-crea/verify.mjs sign-in --member film-club-lead --password lead-secret`. The command sends `POST /sign-in` and does not follow the redirect. It prints `{"ok":true,"member":"film-club-lead","location":"/proposals/winter-screening"}` and saves the cookie value to `.cursor/skills/verify-crea/run/session.cookie`.
 - **Use a wrong password.** Run the same command with `--password nope`. It prints one JSON object with `ok` false and `status` 401, and exits 1. The cookie file is gone.
 - **Measure it.** Run `node .cursor/skills/verify-crea/verify.mjs bench-sign-in`. It sends 1 warmup and 10 lead sign-ins, then prints `ok`, `median`, `range`, `errors`, and `n`. The median and the range are in milliseconds. A pass has `errors` 0 and `n` 10.
