@@ -48,6 +48,8 @@ GitHub runs four checks on every pull request, as written in `.github/workflows/
 ```
 npm run typecheck
 npm test
-npm run live
+doppler run -- npm run live
 npm audit --omit=dev
 ```
+
+The live scripts need Crea's keys. `doppler run --` hands them over from Doppler config `dev`, so no key file sits on this machine. GitHub uses placeholder values, and the one script that talks to WorkOS skips that part there.
