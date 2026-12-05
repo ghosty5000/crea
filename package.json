@@ -19,11 +19,15 @@
     "react-router": "8.5.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@cloudflare/vite-plugin": "1.70.2",
+    "@playwright/test": "1.65.2",
     "@react-router/dev": "8.5.3",
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vite": "8.4.1",
     "wrangler": "4.170.0"
