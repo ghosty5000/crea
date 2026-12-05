@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { finishSignIn, readSession, sessionCookie, startSignIn } from "../app/lib/auth.ts";
 
 const keys = {
   WORKOS_API_KEY: "placeholder-not-a-key",
   WORKOS_CLIENT_ID: "client_placeholder",
-  WORKOS_COOKIE_PASSWORD: "a-cookie-password-for-the-unit-tests-only",
+  // Made new on every run, so this file holds no cookie password that a deployed build would accept.
+  WORKOS_COOKIE_PASSWORD: randomBytes(32).toString("base64url"),
 };
-const OTHER_PASSWORD = "another-password-that-sealed-this-cookie";
-const person = { userId: "user_01TEST", email: "lead@example.com" };
+const OTHER_PASSWORD = randomBytes(32).toString("base64url");
+// The one cookie password written in this repository: GitHub's checks and anyone's local runner may use it.
+const PLACEHOLDER = /WORKOS_COOKIE_PASSWORD: (\S+)/.exec(readFileSync(new URL("../.github/workflows/checks.yml", import.meta.url), "utf8"))?.[1] ?? "";
+const person = { userId: "user_01TEST", email: "lead@example.com", sessionId: "session_01TEST" };
+// The build argument of auth.ts is import.meta.env.DEV: true under `react-router dev`, false in a deployed build.
+const DEV = true;
+const DEPLOYED = false;
 const HTTPS = new URL("https://crea.amuir8274.workers.dev/callback");
 const LOCAL = new URL("http://127.0.0.1:5173/callback");
 
@@ -17,55 +25,104 @@ const pair = (setCookie: string) => setCookie.split(";")[0];
 const flags = (setCookie: string) => setCookie.split("; ").slice(1);
 const asking = (cookie?: string) => new Request("https://crea.amuir8274.workers.dev/whoami", { headers: cookie ? { Cookie: cookie } : {} });
 
+// Seals any record with auth.ts's key and cipher and leaves off the version mark, so a test can hold
+// cookies auth.ts would never make: one from before the mark, or one whose record is missing a field.
+async function seal(record: unknown, cookiePassword: string): Promise<string> {
+  const text = new TextEncoder();
+  const secret = await crypto.subtle.importKey("raw", text.encode(cookiePassword), "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: text.encode("crea-session") },
+    secret,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"],
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, text.encode(JSON.stringify(record)));
+  return Buffer.concat([iv, new Uint8Array(box)]).toString("base64url");
+}
+const inAnHour = () => Math.floor(Date.now() / 1000) + 3600;
+
 test("the session cookie is HttpOnly and SameSite=Lax, and Secure when the address is https (finding 8)", async () => {
-  const secure = flags(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS));
+  const secure = flags(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, DEPLOYED));
   for (const flag of ["HttpOnly", "SameSite=Lax", "Secure", "Path=/"]) assert.ok(secure.includes(flag), `${flag} missing from ${secure}`);
-  const local = flags(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, LOCAL));
+  const local = flags(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, LOCAL, DEPLOYED));
   for (const flag of ["HttpOnly", "SameSite=Lax", "Path=/"]) assert.ok(local.includes(flag), `${flag} missing from ${local}`);
   assert.ok(!local.includes("Secure"), "a browser would drop a Secure cookie set over http on the local runner");
 });
 
 test("a request with the session cookie is signed in as that person, and the cookie does not show the email", async () => {
-  const cookie = await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS);
-  assert.deepEqual(await readSession(asking(pair(cookie)), keys.WORKOS_COOKIE_PASSWORD), person);
-  assert.deepEqual(await readSession(asking(`theme=dark; ${pair(cookie)}; other=1`), keys.WORKOS_COOKIE_PASSWORD), person);
+  const cookie = await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, DEPLOYED);
+  assert.deepEqual(await readSession(asking(pair(cookie)), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person);
+  assert.deepEqual(await readSession(asking(`theme=dark; ${pair(cookie)}; other=1`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person);
   assert.ok(!cookie.includes("lead@example.com") && !cookie.includes(btoa("lead@example.com")));
 });
 
 test("a request with no cookie is signed out", async () => {
-  assert.equal(await readSession(asking(), keys.WORKOS_COOKIE_PASSWORD), null);
-  assert.equal(await readSession(asking("theme=dark"), keys.WORKOS_COOKIE_PASSWORD), null);
+  assert.equal(await readSession(asking(), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null);
+  assert.equal(await readSession(asking("theme=dark"), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null);
 });
 
 test("a request with a garbled cookie is signed out", async () => {
-  const [name, sealed] = pair(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS)).split("=");
-  const flipped = sealed.slice(0, -1) + (sealed.endsWith("A") ? "B" : "A");
+  const [name, sealed] = pair(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, DEPLOYED)).split("=");
+  // A character in the middle, because the last one can carry bits that are not part of the sealed bytes.
+  const flipped = sealed.slice(0, 30) + (sealed[30] === "A" ? "B" : "A") + sealed.slice(31);
   const forged = btoa(JSON.stringify({ ...person, exp: 9999999999 }));
-  for (const garbled of ["", "x", "not base64 !!", sealed.slice(0, 20), sealed.slice(4), flipped, `${sealed}AAAA`, forged]) {
-    assert.equal(await readSession(asking(`${name}=${garbled}`), keys.WORKOS_COOKIE_PASSWORD), null, `cookie value ${garbled}`);
+  for (const garbled of ["", "x", "v1.", "not base64 !!", sealed.slice(0, 20), sealed.slice(4), flipped, `${sealed}AAAA`, forged, `v1.${forged}`]) {
+    assert.equal(await readSession(asking(`${name}=${garbled}`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null, `cookie value ${garbled}`);
   }
 });
 
 test("a request with a cookie sealed with another password is signed out", async () => {
-  const cookie = await sessionCookie(person, OTHER_PASSWORD, HTTPS);
-  assert.deepEqual(await readSession(asking(pair(cookie)), OTHER_PASSWORD), person);
-  assert.equal(await readSession(asking(pair(cookie)), keys.WORKOS_COOKIE_PASSWORD), null);
+  const cookie = await sessionCookie(person, OTHER_PASSWORD, HTTPS, DEPLOYED);
+  assert.deepEqual(await readSession(asking(pair(cookie)), OTHER_PASSWORD, DEPLOYED), person);
+  assert.equal(await readSession(asking(pair(cookie)), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null);
 });
 
 test("a session cookie stops working when its seven days are over, whatever the browser does with it", async () => {
   const sealedAt = Date.parse("2026-12-05T12:00:00Z");
-  const cookie = await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, sealedAt);
+  const cookie = await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, DEPLOYED, sealedAt);
   assert.ok(flags(cookie).includes("Max-Age=604800"));
   const day = 24 * 60 * 60 * 1000;
-  assert.deepEqual(await readSession(asking(pair(cookie)), keys.WORKOS_COOKIE_PASSWORD, sealedAt + 7 * day - 1000), person);
-  assert.equal(await readSession(asking(pair(cookie)), keys.WORKOS_COOKIE_PASSWORD, sealedAt + 7 * day + 1000), null);
+  assert.deepEqual(await readSession(asking(pair(cookie)), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED, sealedAt + 7 * day - 1000), person);
+  assert.equal(await readSession(asking(pair(cookie)), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED, sealedAt + 7 * day + 1000), null);
 });
 
 test("a missing or short cookie password is an error, never a session anyone could seal", async () => {
-  const cookie = pair(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS));
-  for (const bad of [undefined, "", "short"]) {
-    await assert.rejects(sessionCookie(person, bad as string, HTTPS), /WORKOS_COOKIE_PASSWORD/);
-    await assert.rejects(readSession(asking(cookie), bad as string), /WORKOS_COOKIE_PASSWORD/);
+  const cookie = pair(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, DEPLOYED));
+  for (const build of [DEPLOYED, DEV]) {
+    for (const bad of [undefined, "", "short"]) {
+      await assert.rejects(sessionCookie(person, bad as string, HTTPS, build), /WORKOS_COOKIE_PASSWORD/);
+      await assert.rejects(readSession(asking(cookie), bad as string, build), /WORKOS_COOKIE_PASSWORD/);
+    }
+  }
+});
+
+test("a deployed build refuses the placeholder cookie password of checks.yml, which the local runner accepts", async () => {
+  assert.ok(PLACEHOLDER.length >= 32, "checks.yml no longer names a cookie password this test can read");
+  await assert.rejects(sessionCookie(person, PLACEHOLDER, HTTPS, DEPLOYED), /WORKOS_COOKIE_PASSWORD is a placeholder/);
+  const cookie = await sessionCookie(person, PLACEHOLDER, LOCAL, DEV);
+  await assert.rejects(readSession(asking(pair(cookie)), PLACEHOLDER, DEPLOYED), /WORKOS_COOKIE_PASSWORD is a placeholder/);
+  await assert.rejects(readSession(asking(), PLACEHOLDER, DEPLOYED), /WORKOS_COOKIE_PASSWORD is a placeholder/);
+  assert.deepEqual(await readSession(asking(pair(cookie)), PLACEHOLDER, DEV), person);
+});
+
+test("a cookie with no version mark, or with another one, is signed out even though the password opens it", async () => {
+  const old = await seal({ ...person, exp: inAnHour() }, keys.WORKOS_COOKIE_PASSWORD);
+  assert.equal(await readSession(asking(`crea-session=${old}`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null, "no version mark");
+  for (const mark of ["v0.", "v2.", "V1.", "v1", "."]) {
+    assert.equal(await readSession(asking(`crea-session=${mark}${old}`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null, `the mark ${mark}`);
+  }
+  // The same sealed bytes under v1 are a session, so the lines above were refused for their mark alone.
+  assert.deepEqual(await readSession(asking(`crea-session=v1.${old}`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person);
+  assert.match(pair(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, DEPLOYED)), /^crea-session=v1\.[\w-]+$/);
+});
+
+test("a session with no session id from WorkOS is signed out", async () => {
+  const { sessionId, ...withoutIt } = person;
+  for (const record of [withoutIt, { ...withoutIt, sessionId: 7 }, { ...withoutIt, sessionId: null }, { ...withoutIt, sessionId: [sessionId] }]) {
+    const cookie = `crea-session=v1.${await seal({ ...record, exp: inAnHour() }, keys.WORKOS_COOKIE_PASSWORD)}`;
+    assert.equal(await readSession(asking(cookie), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null, JSON.stringify(record));
   }
 });
 
@@ -111,14 +168,17 @@ function workos(t: test.TestContext, answer: () => Response) {
 }
 
 const workosUser = { object: "user", id: "user_01TEST", email: "lead@example.com", email_verified: true, first_name: "Lee" };
-const signedIn = () => Response.json({ user: workosUser, access_token: "an-access-token", refresh_token: "a-refresh-token" });
+// WorkOS's access token is a JWT. Its sid claim is the session id, which the answer carries nowhere else.
+const accessToken = (claims: unknown) => `${btoa(JSON.stringify({ alg: "RS256" }))}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.a-signature`;
+const signedIn = () =>
+  Response.json({ user: workosUser, access_token: accessToken({ sub: "user_01TEST", sid: "session_01TEST", exp: inAnHour() }), refresh_token: "a-refresh-token" });
 
 test("the callback swaps the code for the person at WorkOS, sets the session cookie and lands on /whoami", async (t) => {
   for (const origin of ["https://crea.amuir8274.workers.dev", "http://127.0.0.1:61234"]) {
     const { to, cookie } = await begin(`${origin}/sign-in`);
     const state = to.searchParams.get("state");
     const calls = workos(t, signedIn);
-    const res = await finishSignIn(new Request(`${origin}/callback?code=the-code&state=${state}`, { headers: { Cookie: pair(cookie) } }), keys);
+    const res = await finishSignIn(new Request(`${origin}/callback?code=the-code&state=${state}`, { headers: { Cookie: pair(cookie) } }), keys, DEPLOYED);
 
     const verifier = pair(cookie).split(".")[1];
     assert.deepEqual(calls, [
@@ -131,10 +191,12 @@ test("the callback swaps the code for the person at WorkOS, sets the session coo
     assert.equal(res.status, 302);
     assert.equal(res.headers.get("Location"), "/whoami");
     const [session, used] = res.headers.getSetCookie();
-    assert.deepEqual(await readSession(new Request(`${origin}/whoami`, { headers: { Cookie: pair(session) } }), keys.WORKOS_COOKIE_PASSWORD), person);
+    assert.deepEqual(await readSession(new Request(`${origin}/whoami`, { headers: { Cookie: pair(session) } }), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person);
     for (const flag of ["HttpOnly", "SameSite=Lax"]) assert.ok(flags(session).includes(flag));
     assert.equal(flags(session).includes("Secure"), origin.startsWith("https:"));
-    assert.ok(!session.includes("an-access-token") && !session.includes("a-refresh-token"));
+    // Sealing hides what is inside, so its size is the proof: the same as a cookie made from the person alone, with no token.
+    const fromThePersonAlone = await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, new URL(`${origin}/callback`), DEPLOYED);
+    assert.equal(pair(session).length, pair(fromThePersonAlone).length, "the cookie holds more than the person, the session id and its end time");
     assert.equal(pair(used), `${pair(cookie).split("=")[0]}=`);
     assert.ok(flags(used).includes("Max-Age=0"), "the one-time sign-in cookie is cleared");
     t.mock.restoreAll();
@@ -157,7 +219,7 @@ test("the callback refuses, without asking WorkOS and without a session, when th
   ];
   for (const request of refused) {
     const calls = workos(t, signedIn);
-    const res = await finishSignIn(request, keys);
+    const res = await finishSignIn(request, keys, DEPLOYED);
     assert.equal(res.status, 400, request.url);
     assert.deepEqual(calls, []);
     assert.ok(res.headers.getSetCookie().every((c) => flags(c).includes("Max-Age=0")), "no session cookie is set");
@@ -165,8 +227,17 @@ test("the callback refuses, without asking WorkOS and without a session, when th
   }
 });
 
-test("the callback sets no session when WorkOS refuses the code or answers without a person", async (t) => {
+test("the callback sets no session when WorkOS refuses the code or answers without a person and a session id", async (t) => {
+  const withToken = (access_token: unknown) => () => Response.json({ user: workosUser, access_token, refresh_token: "a-refresh-token" });
   const answers = [
+    () => Response.json({ user: workosUser, refresh_token: "a-refresh-token" }),
+    withToken("an-access-token"),
+    withToken(7),
+    withToken("a.b.c"),
+    withToken(accessToken("session_01TEST")),
+    withToken(accessToken({ sub: "user_01TEST" })),
+    withToken(accessToken({ sid: 7 })),
+    withToken(accessToken({ sid: "" })),
     () => Response.json({ error: "invalid_grant", error_description: "The code has expired." }, { status: 400 }),
     () => Response.json({ access_token: "an-access-token" }),
     () => Response.json({ user: { id: "user_01TEST" } }),
@@ -181,10 +252,24 @@ test("the callback sets no session when WorkOS refuses the code or answers witho
     const res = await finishSignIn(
       new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }),
       keys,
+      DEPLOYED,
     );
     assert.equal(calls.length, 1);
     assert.equal(res.status, 400);
     assert.ok(res.headers.getSetCookie().every((c) => flags(c).includes("Max-Age=0")), "no session cookie is set");
     t.mock.restoreAll();
   }
+});
+
+test("the callback on a deployed build with the placeholder cookie password is an error and sets no session; the local runner signs in", async (t) => {
+  const placeholderKeys = { ...keys, WORKOS_COOKIE_PASSWORD: PLACEHOLDER };
+  const callback = async (origin: string, build: boolean) => {
+    const { to, cookie } = await begin(`${origin}/sign-in`);
+    return finishSignIn(new Request(`${origin}/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), placeholderKeys, build);
+  };
+  workos(t, signedIn);
+  await assert.rejects(callback("https://crea.amuir8274.workers.dev", DEPLOYED), /WORKOS_COOKIE_PASSWORD is a placeholder/);
+  const res = await callback("http://127.0.0.1:61234", DEV);
+  assert.equal(res.status, 302);
+  assert.deepEqual(await readSession(new Request("http://127.0.0.1:61234/whoami", { headers: { Cookie: pair(res.headers.getSetCookie()[0]) } }), PLACEHOLDER, DEV), person);
 });
