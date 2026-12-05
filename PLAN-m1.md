@@ -382,7 +382,7 @@ Perf
 - [x] Metric: total compressed bytes of CSS and fonts on first load. Baseline: 0 on the parent. Fail number: above 250 KB.
 
 Operator review
-- [ ] The operator has opened the page on a laptop and a phone and approved the merge.
+- [x] The operator has opened the page on a laptop and a phone and approved the merge.
 
 ## Chunk 2: data
 
