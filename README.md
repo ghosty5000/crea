@@ -1,45 +1,57 @@
 # Crea
 
-Crea is the event publishing system for an organization. A host files a proposal. Crea publishes one public page. A guest opens the link. The guest does not install an app or create an account.
+Crea is a shared workspace where a team plans its events, agrees on every change, and publishes them. It works like Linear and Notion, made simple enough for someone who has never used either. Its purpose is people meeting in person.
 
-That page is the record of the event. The host sends that same page to email and to other networks. Instagram and Facebook are examples. The host does not recreate the event on each network.
+Everyone on the team can see what is planned, what is being changed, and who changed it. In a shared document, anyone who can edit changes the live version. In Crea, a change waits until it is approved, and then Crea publishes it. The published event is one public page that the host sends everywhere.
 
-College clubs are the first organizations. A club pays to use Crea. Every organization uses the same product. A company team can use it later.
+## What a team does in Crea
 
-A student suite has profiles, organization pages, messaging, discovery, and events. Mason360 is that suite. Crea starts as the event record.
+- **Plan.** Every event the organization is working on lives in one workspace. A calendar shows them all as blocks, so the team sees clashes and gaps.
+- **Ask.** Anyone on the team files a request on an event, such as "the room moved" or "the flyer needs the new date". A request can be assigned to someone and discussed.
+- **Change.** Someone takes a request and proposes a change to the event. Several proposed changes can be open on one event at once. Each shows exactly what it changes.
+- **Approve.** The organization's publish policy says who must approve. A lead accepts each proposed change, and the event's history records who did what and when. If two proposed changes edit the same detail, Crea says they conflict and the lead chooses one. The lead can message the people who made them before choosing.
+- **Publish.** The approved event becomes one public page. A guest opens the link. The guest does not install an app or create an account.
+- **Send.** That page is the record of the event. The host sends the same page to email and to other networks, such as Instagram and Facebook. The host does not recreate the event on each network.
+- **Learn.** Guests sign up and check in through Crea. The dashboard shows views, sign-ups, check-ins and headcount for each event, so the team plans the next one with better information.
 
-## Who uses it
+The screens never use words like branch, merge or pull request. A host who has never written code can do all of this.
 
-An organization hosts. A club is the first case. A person can host without an organization.
+## AI
 
-Guests get the event from a link or a poster the host already shares.
+A person can connect their own AI assistant, such as Claude, to Crea. The assistant can file requests, propose changes and read an event's history. Everything it proposes goes through the same approval as a person's. No AI model runs inside Crea.
 
-## The loop
+Crea is not a design tool. A host makes a flyer elsewhere and uploads it.
 
-1. A person or an agent proposes an event.
-2. The organization's publish policy decides what happens next.
-3. If the policy requires approval, a lead confirms the proposal in Crea. Then Crea publishes it.
-4. If there is no approval rule, Crea publishes it immediately. That is the personal-host case. It is also the default for a new organization until the organization tightens the policy.
-5. Guests open the public page.
+## Who it is for
 
-The same event form is used either way. The policy is the gate. The form contains only fields the public page uses.
+Any organization that hosts can sign up on its own: a nonprofit, a chapter, a community group, a small company. It fits best an organization that hosts many events. A university adopts Crea as a parent organization above its clubs, with one view of their approvals and attendance.
 
-A publish policy has three fields.
+Crea goes deep on hosting before it goes wide. The same request, change, approve and publish loop could later serve other team work, such as content. Events come first.
+
+## The publish policy
+
+The organization's publish policy decides what happens to a proposal. It has three fields.
 
 - Who may propose.
 - Who must approve.
 - An optional minimum lead time, such as ten days.
 
-Those three fields are the first customization.
+If the policy requires approval, a lead accepts the proposal and Crea publishes it. A lead's own proposal publishes at once. If there is no approval rule, Crea publishes immediately. That is the default for a new organization until it tightens its policy.
+
+The same event form is used either way. The policy is the gate. The form contains only fields the public page uses.
 
 ## Order
 
-1. First slice. One organization, one proposal, one approval, and one public link. Seeded data. No login, no payments, and no discovery feed.
-2. Organization login. Members sign in and file or approve proposals. Guests still do not need an account.
-3. Send the published page out from Crea to email and to other networks.
-4. Later, after hosts publish here. Comments brought back onto the event. An agent filing the same proposal. Event templates. A parent organization that contains other organizations. A way to browse events that were published here.
+The product plan, `docs/designs/crea-team-hosting-platform.md`, has the detail. `PLAN-m1.md` is the milestone being built now.
 
-Payment stays out of the loop. Creating an organization does not require a billing decision in this codebase yet.
+1. **M1, real base.** Durable storage, many organizations, real accounts, one public address, Crea Blue on every page, and a public page ready to share.
+2. **M2, team hosting.** Anyone creates an organization and invites a team. Proposal, approval and publishing under the policy, an activity history on every event, proposed changes to published events, sign-up with no guest account, plans and payment, and the first connection for AI assistants.
+3. **M3, the door.** A guest pass, check-in, the attendee list and email to attendees.
+4. **M4, dashboard.** Insights for each event and each organization, and the first modules an organization can turn on.
+5. **M5 and M6, organizations of organizations.** Parent organizations, then single sign-on and what an institution needs before it buys.
+6. **M7, guests.** Guest accounts, browsing events published on Crea, and people hosting without an organization.
+
+Requests, several open proposed changes on one event, and the calendar were decided on 5 December 2026. Their milestone is not set yet.
 
 ## Running the checks
 
