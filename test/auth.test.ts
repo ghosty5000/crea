@@ -165,6 +165,16 @@ test("a session with no session id from WorkOS is signed out", async () => {
   }
 });
 
+test("a sealed record that is not an object, or has a field of the wrong type, is signed out", async () => {
+  const valid = { ...person, exp: inAnHour() };
+  const cookieFor = async (record: unknown) => `crea-session=v1.${await seal(record, keys.WORKOS_COOKIE_PASSWORD)}`;
+  assert.deepEqual(await readSession(asking(await cookieFor(valid)), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person, "the control record opens");
+  const malformed = [null, 1, "user_01TEST", true, [valid], { ...valid, userId: 7 }, { ...valid, email: null }, { ...valid, exp: String(valid.exp) }];
+  for (const record of malformed) {
+    assert.equal(await readSession(asking(await cookieFor(record)), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null, JSON.stringify(record));
+  }
+});
+
 // The first leg of sign-in, as a browser sees it: where it is sent, and the cookie it is given to bring back.
 async function begin(address: string) {
   const res = await startSignIn(new Request(address), keys);
