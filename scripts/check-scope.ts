@@ -37,6 +37,10 @@ export function rowAdditions(plan: string, branch: string, basePlan: string): st
   return filesOf(row).filter((file) => !before.includes(file));
 }
 
+// A PR that writes its own row for the first time is not checked (the target's plan has no row for it), so this is
+// reported for review instead: its files and its new row are both unreviewed.
+export const addsOwnRow = (plan: string, branch: string, basePlan: string) => !!rowOf(plan, branch) && !rowOf(basePlan, branch);
+
 const rows = (plan: string) =>
   new Map(
     (plan.split("## Dependency graph")[1]?.split("\n### ")[0] ?? "")
@@ -70,6 +74,7 @@ if (import.meta.main) {
   const added = rowAdditions(plan, branch, basePlan);
   // GitHub shows a ::warning line on the PR's checks page.
   if (added.length) console.log(`::warning file=PLAN-m1.md,title=check-scope::${branch} adds to its own row of the dependency graph: ${added.join(", ")}. Review must accept these.`);
+  if (addsOwnRow(plan, branch, basePlan)) console.log(`::warning file=PLAN-m1.md,title=check-scope::${branch} adds its own row to the dependency graph, so its files are not checked until that row is on main. Review must accept the row and the files.`);
   const others = otherRowChanges(plan, branch, basePlan);
   if (others.length) console.log(`::warning file=PLAN-m1.md,title=check-scope::${branch} adds, removes or changes these rows of the dependency graph: ${others.join(", ")}. Later PRs are held to them, so review must accept these.`);
   const outside = outsideScope(plan, branch, changed, basePlan);

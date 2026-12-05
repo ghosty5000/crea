@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { otherRowChanges, outsideScope, rowAdditions } from "../scripts/check-scope.ts";
+import { addsOwnRow, otherRowChanges, outsideScope, rowAdditions } from "../scripts/check-scope.ts";
 
 const plan = (row: string) =>
   `# Plan\n\n## Dependency graph\n\n| PR | Waits for | Files it may edit |\n| --- | --- | --- |\n${row}\n| \`m1-09-other\` | 03 | \`app/lib/other.ts\` |\n\n### What can run side by side\n`;
@@ -62,4 +62,12 @@ test("rows of other PRs that this PR adds, removes or changes are reported for r
   const addedRow = base.replace(missed, `${missed}\n| \`m1-11-new\` | 09 | \`app/lib/new.ts\` |`);
   assert.deepEqual(otherRowChanges(addedRow, "m1-03-batch-proof", base), ["m1-11-new"]);
   assert.deepEqual(otherRowChanges(base.replace("`app/lib/db.ts`", "`app/lib/db.ts`, `app/x.ts`"), "m1-03-batch-proof", base), [], "its own row is reported apart");
+});
+
+test("a PR that writes its own row for the first time is reported, and a planned or unplanned PR is not (review finding on #24)", () => {
+  const base = plan(missed);
+  const withNew = base.replace(missed, `${missed}\n| \`m1-11-new\` | 09 | \`app/lib/new.ts\` |`);
+  assert.equal(addsOwnRow(withNew, "m1-11-new", base), true);
+  assert.equal(addsOwnRow(base, "m1-03-batch-proof", base), false);
+  assert.equal(addsOwnRow(base, "ci-lint-review-checks", base), false);
 });
