@@ -18,7 +18,7 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 | Styling and parts | Tailwind with the Crea Blue tokens in `app/app.css` (see `DESIGN.md`). Parts and techniques may be copied as source code from shadcn/ui, React Bits, 21st.dev (only parts whose own licence allows it), Animate UI, Cult UI, Animata and Magic UI, restyled to Crea Blue and logged as `docs/ui.md` says. Aceternity UI is for reference only. | Other CSS frameworks; a component library installed as a package or set up with its own init; any part that keeps its library's look (its colours, type, corners, shadows or signature effects); inline colour values that are not tokens |
 | Where it runs | Cloudflare Workers | Fly.io, Vercel, Netlify, Render, AWS, any always-on server |
 | Database | Cloudflare D1 | Supabase, Postgres, MongoDB, Firebase, files on disk, `node:sqlite` |
-| Sign-in, sessions, invites, password reset, sign-in limits | WorkOS | Hand-written passwords or sessions, Clerk, Auth0, Supabase Auth, Auth.js |
+| Sign-in, sessions, invites, password reset, sign-in limits | WorkOS. It owns passwords, email confirmation, invites and sign-in limits. Crea may lock its own session cookie, only in `app/lib/auth.ts`, for at most 7 days, and every change to that file needs outside review (the founder's yes, 5 December 2026). | Hand-written passwords, session code anywhere but `app/lib/auth.ts`, Clerk, Auth0, Supabase Auth, Auth.js |
 | QR codes | `qrcode-generator` | Other QR packages |
 | Deploy tool | `wrangler` | Other deploy tools |
 | Browser tests (test-only, never shipped to users) | `@playwright/test` and `@axe-core/playwright` | Cypress, Selenium, other browser test tools |
