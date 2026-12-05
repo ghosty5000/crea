@@ -300,6 +300,31 @@ test("the callback sets no session when WorkOS refuses the code or answers witho
   }
 });
 
+test("the callback gives the retry answer, clears the sign-in cookie and asks once when WorkOS cannot be reached (CodeRabbit 4808237693)", async (t) => {
+  const { to, cookie } = await begin("https://crea.amuir8274.workers.dev/sign-in");
+  const asked = t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("fetch failed");
+  });
+  const logged = t.mock.method(console, "error", () => {});
+  const res = await finishSignIn(
+    new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }),
+    keys,
+    DEPLOYED,
+  );
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /Open \/sign-in to try again/);
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  const [used, ...more] = res.headers.getSetCookie();
+  assert.deepEqual(more, [], "no session cookie is set");
+  assert.equal(pair(used), `${pair(cookie).split("=")[0]}=`);
+  assert.ok(flags(used).includes("Max-Age=0"), "the one-time sign-in cookie is cleared");
+  assert.equal(asked.mock.callCount(), 1, "WorkOS may already have used the code, so it is not sent again");
+  assert.equal(logged.mock.callCount(), 1);
+  const line = logged.mock.calls[0].arguments.join(" ");
+  assert.match(line, /fetch failed/);
+  for (const secret of ["the-code", keys.WORKOS_API_KEY, pair(cookie).split(".")[1]]) assert.ok(!line.includes(secret), "the log line holds the code, the key or the verifier");
+});
+
 test("no cache may keep an answer of /sign-in or /callback, which carry one browser's cookies (review finding 2)", async (t) => {
   const origin = "https://crea.amuir8274.workers.dev";
   const callback = async (answer: () => Response, state?: string) => {
