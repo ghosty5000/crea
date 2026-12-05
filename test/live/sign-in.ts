@@ -21,7 +21,7 @@ const evidence = process.env.CREA_EVIDENCE_DIR;
 const cookiePassword = process.env.WORKOS_COOKIE_PASSWORD;
 const testEmail = process.env.WORKOS_TEST_EMAIL;
 const testPassword = process.env.WORKOS_TEST_PASSWORD;
-const NEXT = "doppler run -- npm run live -- sign-in";
+const NEXT = "doppler run -p crea -c dev -- npm run live -- sign-in";
 const AUTHORIZE = "https://api.workos.com/user_management/authorize";
 // A documentation address (RFC 5737), as in health.ts: the Worker sees a request for a public https host.
 const PUBLIC = "192.0.2.1";
