@@ -10,7 +10,7 @@ Everyone on the team can see what is planned, what is being changed, and who cha
 - **Ask.** Anyone on the team files a request on an event, such as "the room moved" or "the flyer needs the new date". A request can be assigned to someone and discussed.
 - **Change.** Someone takes a request and proposes a change to the event. Several proposed changes can be open on one event at once. Each shows exactly what it changes.
 - **Approve.** The organization's publish policy says whether a change needs approval and who gives it. When it does, a lead accepts each proposed change, and the event's history records who did what and when. If two proposed changes edit the same detail, Crea says they conflict and the lead chooses one. The lead can message the people who made them before choosing.
-- **Publish.** The approved event becomes one public page. A guest opens the link. The guest does not install an app or create an account.
+- **Publish.** Once approved, or at once when the policy needs no approval, the event becomes one public page. A guest opens the link. The guest does not install an app or create an account.
 - **Send.** That page is the record of the event. The host sends the same page to email and to other networks, such as Instagram and Facebook. The host does not recreate the event on each network.
 - **Learn.** Guests sign up and check in through Crea. The dashboard shows views, sign-ups, check-ins and headcount for each event, so the team plans the next one with better information.
 
@@ -18,7 +18,7 @@ The screens never use words like branch, merge or pull request. A host who has n
 
 ## AI
 
-A person can connect their own AI assistant, such as Claude, to Crea. The assistant can file requests, propose changes and read an event's history. Everything it proposes goes through the same approval as a person's. No AI model runs inside Crea.
+A person can connect their own AI assistant, such as Claude, to Crea. The assistant can file requests, propose changes and read an event's history. Everything it proposes follows the same publish policy as a person's. No AI model runs inside Crea.
 
 Crea is not a design tool. A host makes a flyer elsewhere and uploads it.
 
