@@ -1,7 +1,8 @@
 // Sign-in through WorkOS's hosted page, and the cookie that remembers who signed in.
 // WorkOS is asked once, in the callback. After that the sealed cookie alone says who a request is from,
 // so no page load waits on WorkOS and a live script can seal its own session from the cookie password.
-// The routes hand in the keys from `cloudflare:workers`, which keeps this file loadable by the unit tests.
+// The routes hand in the keys from `cloudflare:workers` and devBuild from Vite's import.meta.env.DEV (true under
+// `react-router dev`, false in a `react-router build`), which keeps this file loadable by the unit tests.
 
 const WORKOS = "https://api.workos.com";
 const SESSION_COOKIE = "crea-session";
@@ -30,9 +31,14 @@ function randomToken(): string {
 }
 
 // An unset secret would otherwise become a key anyone can derive, and with it a session anyone can seal.
-async function sealingKey(cookiePassword: string): Promise<CryptoKey> {
+// So would the placeholder that checks.yml gives the local runner, which anyone can read: only a
+// development build seals or opens with it.
+async function sealingKey(cookiePassword: string, devBuild: boolean): Promise<CryptoKey> {
   if (typeof cookiePassword !== "string" || cookiePassword.length < 32) {
     throw new Error("WORKOS_COOKIE_PASSWORD must be set to at least 32 characters");
+  }
+  if (!devBuild && cookiePassword.includes("placeholder")) {
+    throw new Error("WORKOS_COOKIE_PASSWORD is a placeholder, which only the local runner may use");
   }
   const secret = await crypto.subtle.importKey("raw", encoder.encode(cookiePassword), "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
@@ -57,8 +63,8 @@ function cookieValue(request: Request, name: string): string | undefined {
 }
 
 // The Set-Cookie value that signs `session` in on `address` for seven days from `now`.
-export async function sessionCookie(session: Session, cookiePassword: string, address: URL, now = Date.now()): Promise<string> {
-  const key = await sealingKey(cookiePassword);
+export async function sessionCookie(session: Session, cookiePassword: string, address: URL, devBuild: boolean, now = Date.now()): Promise<string> {
+  const key = await sealingKey(cookiePassword, devBuild);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const record = { userId: session.userId, email: session.email, exp: Math.floor(now / 1000) + SESSION_SECONDS };
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(JSON.stringify(record))));
@@ -67,8 +73,8 @@ export async function sessionCookie(session: Session, cookiePassword: string, ad
 
 // The one place a request becomes signed in or signed out. No cookie, a cookie that does not open with
 // this password, one that was changed, and one past its seven days are all signed out.
-export async function readSession(request: Request, cookiePassword: string, now = Date.now()): Promise<Session | null> {
-  const key = await sealingKey(cookiePassword);
+export async function readSession(request: Request, cookiePassword: string, devBuild: boolean, now = Date.now()): Promise<Session | null> {
+  const key = await sealingKey(cookiePassword, devBuild);
   const sealed = cookieValue(request, SESSION_COOKIE);
   if (!sealed) return null;
   try {
@@ -129,7 +135,7 @@ async function personFrom(answer: Response): Promise<Session | null> {
 
 // GET /callback. WorkOS sends the browser here with a one-time code. The code is accepted only with the
 // state this browser was given at /sign-in, then swapped at WorkOS for the person, once.
-export async function finishSignIn(request: Request, keys: Keys): Promise<Response> {
+export async function finishSignIn(request: Request, keys: Keys, devBuild: boolean): Promise<Response> {
   const address = new URL(request.url);
   const code = address.searchParams.get("code");
   const state = address.searchParams.get("state");
@@ -153,7 +159,7 @@ export async function finishSignIn(request: Request, keys: Keys): Promise<Respon
     return refused(address);
   }
   const headers = new Headers({ Location: "/whoami" });
-  headers.append("Set-Cookie", await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, address));
+  headers.append("Set-Cookie", await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, address, devBuild));
   headers.append("Set-Cookie", `${SIGN_IN_COOKIE}=; ${cookieFlags(address, 0)}`);
   return new Response(null, { status: 302, headers });
 }
