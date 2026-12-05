@@ -2,7 +2,7 @@
 // after a plan PR, it fails when the PR changes a file its row of "Dependency graph" does not list. `npm run lint` runs
 // it; SCOPE_BASE is the commit the PR is compared with: in GitHub the merge commit's first parent, here the merge base
 // with origin/main. Other branches are skipped.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 // Every PR ticks its own boxes in the plan, may update its row of the folder map in AGENTS.md, and must update
@@ -40,16 +40,13 @@ export function rowAdditions(plan: string, branch: string, basePlan: string): st
 if (import.meta.main) {
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const branch = process.env.GITHUB_HEAD_REF || git("branch", "--show-current");
-  let base = process.env.SCOPE_BASE;
-  if (!base) {
-    // Locally a checkout may have no origin/main to compare with. GitHub always sets SCOPE_BASE, so it still checks.
-    try {
-      base = git("merge-base", "origin/main", "HEAD");
-    } catch {
-      console.log("check-scope: skipped, no origin/main here to compare this branch with (run git fetch origin main)");
-      process.exit(0);
-    }
+  // Locally a checkout may have no origin/main to compare with; that alone is a skip. Any other git failure throws, with
+  // git's message. GitHub always sets SCOPE_BASE, so it still checks.
+  if (!process.env.SCOPE_BASE && spawnSync("git", ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]).status !== 0) {
+    console.log("check-scope: skipped, no origin/main here to compare this branch with (run git fetch origin main)");
+    process.exit(0);
   }
+  const base = process.env.SCOPE_BASE || git("merge-base", "origin/main", "HEAD");
   // --no-renames lists a moved file at both paths, since removing the old one is a change too.
   const changed = git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean);
   const [plan, basePlan] = [readFileSync("PLAN-m1.md", "utf8"), git("show", `${base}:PLAN-m1.md`)];

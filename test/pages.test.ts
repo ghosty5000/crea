@@ -18,12 +18,24 @@ function calls(source: string, name: string): ts.CallExpression[] {
 
 const literal = (node: ts.Node | undefined) => (node && ts.isStringLiteralLike(node) ? node.text : undefined);
 
-// A page is a route whose module is a .tsx component; .ts routes answer with data or a redirect.
-// shortcut: reads route() and index() calls whose path and module are literals; a route built another way is not seen.
+// A route's full address: its own path after the paths of the route() and prefix() calls it sits inside.
+function address(call: ts.CallExpression, own: string): string {
+  const parts = [own];
+  for (let node = call.parent; node; node = node.parent) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ["route", "prefix"].includes(node.expression.text)) {
+      parts.unshift(literal(node.arguments[0]) ?? "");
+    }
+  }
+  return parts.filter(Boolean).join("/");
+}
+
+// A page is a route whose module is a .tsx component; .ts routes answer with data or a redirect. An index page has
+// its parent's address.
+// shortcut: reads route(), index() and prefix() calls whose paths and modules are literals; a route built another way is not seen.
 function pages(routes: string): string[] {
   const named = calls(routes, "route").filter((c) => literal(c.arguments[1])?.endsWith(".tsx") && literal(c.arguments[0]) !== undefined);
   const index = calls(routes, "index").filter((c) => literal(c.arguments[0])?.endsWith(".tsx"));
-  return [...named.map((c) => literal(c.arguments[0]) as string), ...index.map(() => "")];
+  return [...named.map((c) => address(c, literal(c.arguments[0]) as string)), ...index.map((c) => address(c, ""))];
 }
 
 // The first argument of each designChecks call, as written, when it is one literal or one name, such as `${base}/whoami`.
@@ -76,6 +88,16 @@ test("a page declared with single quotes is seen, and a commented-out call does 
   const live = ["// designChecks(`${base}/account`);\n/* designChecks(`${base}/whoami`) */\nawait designChecks(`${base}/whoami`);"];
   assert.deepEqual(undesigned(added, live), ["account"]);
   assert.deepEqual(undesigned(added, [...live, "await designChecks(`${base}/account`, cookies);"]), []);
+});
+
+test("a nested page is checked at its full address, and a nested index page at its parent's (review finding on #24)", () => {
+  const nested =
+    '  route("account", "routes/account.tsx", [route("settings", "routes/settings.tsx"), index("routes/account-home.tsx")]),\n' +
+    '  ...prefix("o/:slug", [route("events", "routes/events.tsx")]),\n';
+  const live = ["await designChecks(`${base}/whoami`);", "await designChecks(`${base}/account/settings`);", "await designChecks(base);"];
+  assert.deepEqual(undesigned(routes(nested), live), ["account", "o/:slug/events", "account"]);
+  const fixed = [...live, "await designChecks(`${base}/account`);", "await designChecks(`${base}/o/${slug}/events`);"];
+  assert.deepEqual(undesigned(routes(nested), fixed), []);
 });
 
 test("a check on another page, or a longer address, does not count", () => {
