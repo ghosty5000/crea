@@ -1,0 +1,241 @@
+// node test/live/sign-in.ts [--bench], with CREA_URL set (npm run live does this), under `doppler run`.
+// Prints one JSON object. If CREA_EVIDENCE_DIR is set, saves each page it fetched there, without any
+// cookie value, code or password.
+//
+// It always checks Crea's own half of sign-in: signed-out and garbled requests go to /sign-in, /sign-in
+// sends the browser to WorkOS with this runner's own callback address, /callback refuses a state it did
+// not hand out, and a session sealed here with WORKOS_COOKIE_PASSWORD makes /whoami show its email.
+// With WORKOS_TEST_EMAIL and WORKOS_TEST_PASSWORD set (Doppler config dev) it also asks WorkOS staging
+// two things: does it accept this runner's callback address, and does it know the test person's password.
+// Typing that password into WorkOS's hosted page needs a real browser, which this script does not drive.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { join } from "node:path";
+import { sessionCookie } from "../../app/lib/auth.ts";
+import type { LiveResult } from "../../scripts/live.ts";
+
+const base = process.env.CREA_URL;
+const evidence = process.env.CREA_EVIDENCE_DIR;
+const cookiePassword = process.env.WORKOS_COOKIE_PASSWORD;
+const testEmail = process.env.WORKOS_TEST_EMAIL;
+const testPassword = process.env.WORKOS_TEST_PASSWORD;
+const NEXT = "doppler run -- npm run live -- sign-in";
+const AUTHORIZE = "https://api.workos.com/user_management/authorize";
+// A documentation address (RFC 5737), as in health.ts: the Worker sees a request for a public https host.
+const PUBLIC = "192.0.2.1";
+const NOT_DRIVEN = "not driven: typing the password into WorkOS's hosted page needs a real browser";
+
+type Got = { status: number; body: string; location: string | null; cookies: string[] };
+
+function save(file: string, got: Got, line: string): void {
+  if (!evidence) return;
+  mkdirSync(evidence, { recursive: true });
+  const lines = [`${got.status} ${line}`];
+  if (got.location) lines.push(`< Location: ${got.location}`);
+  // The name and the flags of each cookie, never its value.
+  for (const cookie of got.cookies) lines.push(`< Set-Cookie: ${name(cookie)}=<not saved>; ${flags(cookie).join("; ")}`);
+  writeFileSync(join(evidence, file), `${[...lines, got.body].join("\n")}\n`);
+}
+
+const pair = (setCookie: string) => setCookie.split(";")[0];
+const name = (setCookie: string) => pair(setCookie).split("=")[0];
+const flags = (setCookie: string) => setCookie.split("; ").slice(1);
+
+async function get(path: string, file: string, cookie?: string): Promise<Got> {
+  const res = await fetch(`${base}${path}`, { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
+  const got = { status: res.status, body: await res.text(), location: res.headers.get("Location"), cookies: res.headers.getSetCookie() };
+  save(file, got, `GET ${path.split("?")[0]}${cookie ? ` with the cookie ${cookie.split("=")[0]}` : ""}`);
+  return got;
+}
+
+// fetch does not send a Host header of the caller's choosing, so a request posing as a public https host uses node:http.
+function getAsPublic(path: string, file: string): Promise<Got> {
+  return new Promise((resolve, reject) => {
+    request(`${base}${path}`, { headers: { Host: PUBLIC, "X-Forwarded-Proto": "https" } }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => (body += chunk));
+      res.on("end", () => {
+        const got = { status: res.statusCode ?? 0, body, location: res.headers.location ?? null, cookies: res.headers["set-cookie"] ?? [] };
+        save(file, got, `GET ${path} as https://${PUBLIC}`);
+        resolve(got);
+      });
+    })
+      .on("error", reject)
+      .end();
+  });
+}
+
+// What /sign-in must answer for a browser that came in on `origin`.
+function signInProblems(got: Got, origin: string): string[] {
+  const problems: string[] = [];
+  const to = got.location ? new URL(got.location) : undefined;
+  if (got.status !== 302 || !to || to.origin + to.pathname !== AUTHORIZE) {
+    return [`GET /sign-in on ${origin} returned ${got.status} to ${to ? to.origin + to.pathname : "nowhere"}, not a 302 to ${AUTHORIZE}`];
+  }
+  if (to.searchParams.get("redirect_uri") !== `${origin}/callback`) {
+    problems.push(`GET /sign-in on ${origin} asked WorkOS to come back to ${to.searchParams.get("redirect_uri")}, not ${origin}/callback`);
+  }
+  const cookie = got.cookies.find((c) => pair(c).split("=")[1].startsWith(`${to.searchParams.get("state")}.`));
+  const secure = origin.startsWith("https:");
+  if (!cookie || !flags(cookie).includes("HttpOnly") || !flags(cookie).includes("SameSite=Lax") || flags(cookie).includes("Secure") !== secure) {
+    problems.push(`GET /sign-in on ${origin} set the cookie flags ${cookie ? flags(cookie).join("; ") : "of no cookie"}, not HttpOnly, SameSite=Lax and ${secure ? "Secure" : "no Secure"}`);
+  }
+  return problems;
+}
+
+type Person = { userId: string; email: string };
+
+// Asks WorkOS's API, not its page, whether the test person's password is right. The answer holds tokens, so only its status, id and email leave this function.
+async function testPerson(): Promise<{ status: number; code?: string; person?: Person }> {
+  const res = await fetch("https://api.workos.com/user_management/authenticate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      grant_type: "password",
+      client_id: process.env.WORKOS_CLIENT_ID,
+      client_secret: process.env.WORKOS_API_KEY,
+      email: testEmail,
+      password: testPassword,
+    }),
+  });
+  const answer = (await res.json().catch(() => ({}))) as { code?: unknown; user?: { id?: unknown; email?: unknown } };
+  const code = typeof answer.code === "string" ? answer.code : undefined;
+  const { id, email } = answer.user ?? {};
+  const person = res.ok && typeof id === "string" && typeof email === "string" ? { userId: id, email } : undefined;
+  if (evidence) {
+    mkdirSync(evidence, { recursive: true });
+    writeFileSync(join(evidence, "workos-password.txt"), `${res.status} POST https://api.workos.com/user_management/authenticate (grant_type password, as ${testEmail})\ncode: ${code}\nuser.email: ${person?.email}\n`);
+  }
+  return { status: res.status, code, person };
+}
+
+async function signedIn(person: Person, file: string): Promise<Got> {
+  if (!base || !cookiePassword) throw new Error("WORKOS_COOKIE_PASSWORD is not set");
+  return get("/whoami", file, pair(await sessionCookie(person, cookiePassword, new URL(base))));
+}
+
+const shows = (got: Got, email: string) => got.status === 200 && got.body.includes(`Signed in as ${email}`);
+
+async function check(): Promise<LiveResult> {
+  const problems: string[] = [];
+
+  const signedOut = await get("/whoami", "1-whoami-signed-out.txt");
+  if (signedOut.status !== 302 || signedOut.location !== "/sign-in") {
+    problems.push(`GET /whoami with no cookie returned ${signedOut.status} to ${signedOut.location}, not a 302 to /sign-in`);
+  }
+  const garbled = await get("/whoami", "2-whoami-garbled-cookie.txt", "crea-session=not-a-sealed-session");
+  if (garbled.status !== 302 || garbled.location !== "/sign-in") {
+    problems.push(`GET /whoami with a garbled cookie returned ${garbled.status} to ${garbled.location}, not a 302 to /sign-in`);
+  }
+
+  const signIn = await get("/sign-in", "3-sign-in.txt");
+  problems.push(...signInProblems(signIn, base as string));
+  const overHttps = await getAsPublic("/sign-in", "4-sign-in-https.txt");
+  problems.push(...signInProblems(overHttps, `https://${PUBLIC}`));
+
+  const signInCookie = signIn.cookies.map(pair).join("; ");
+  const refused = await get("/callback?code=not-a-code&state=not-the-state-this-browser-was-given", "5-callback-wrong-state.txt", signInCookie);
+  if (refused.status !== 400 || refused.cookies.some((c) => name(c) === "crea-session")) {
+    problems.push(`GET /callback with a state it did not hand out returned ${refused.status} and set ${refused.cookies.map(name).join(", ") || "no cookie"}, not a 400 without a session`);
+  }
+
+  let person: Person = { userId: "user_live_script", email: "live-script@example.com" };
+  let workos: Record<string, unknown>;
+  if (!testEmail || !testPassword) {
+    const notice = "skipped: WORKOS_TEST_EMAIL and WORKOS_TEST_PASSWORD are not set, so nothing was asked of WorkOS";
+    console.error(`sign-in: the WorkOS round trip was ${notice}. Run ${NEXT} to include it.`);
+    workos = { roundTrip: notice };
+  } else {
+    // WorkOS answers an address it does not allow with a redirect to its own /redirect-uri-invalid page.
+    const res = await fetch(signIn.location ?? AUTHORIZE, { redirect: "manual" });
+    await res.arrayBuffer();
+    const to = res.headers.get("Location");
+    const hosted = to ? new URL(to) : undefined;
+    const accepted = res.status >= 300 && res.status < 400 && hosted !== undefined && !hosted.pathname.includes("redirect-uri-invalid");
+    save("6-workos-authorize.txt", { status: res.status, body: "", location: hosted ? hosted.origin + hosted.pathname : null, cookies: [] }, `GET ${AUTHORIZE} with redirect_uri ${base}/callback`);
+    if (!accepted) {
+      problems.push(
+        `WorkOS staging does not allow the callback address ${base}/callback (it answered ${res.status} to ${hosted ? hosted.origin + hosted.pathname : "nowhere"}); add http://127.0.0.1:*/callback to the staging environment's redirect URIs in the WorkOS dashboard`,
+      );
+    }
+    const known = await testPerson();
+    if (!known.person || known.person.email !== testEmail) {
+      problems.push(
+        `WorkOS staging answered ${known.status}${known.code ? ` ${known.code}` : ""} when asked for WORKOS_TEST_EMAIL with WORKOS_TEST_PASSWORD; check both in Doppler config dev and that the person's email is verified in WorkOS`,
+      );
+    } else {
+      person = known.person;
+    }
+    workos = {
+      roundTrip: NOT_DRIVEN,
+      callbackAddressAllowed: accepted,
+      hostedPage: hosted ? hosted.origin + hosted.pathname : null,
+      passwordAcceptedByApi: known.person !== undefined,
+    };
+  }
+
+  let whoami: Got | undefined;
+  if (!cookiePassword) {
+    problems.push("WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed and the Worker has no password to open one with");
+  } else {
+    whoami = await signedIn(person, "7-whoami-signed-in.txt");
+    if (!shows(whoami, person.email)) {
+      problems.push(`GET /whoami with a session sealed here returned ${whoami.status} without "Signed in as ${person.email}"; the Worker did not open it with the same WORKOS_COOKIE_PASSWORD`);
+    }
+  }
+
+  const result = {
+    signedOut: signedOut.status,
+    garbled: garbled.status,
+    signIn: signIn.status,
+    callbackAddress: signIn.location ? new URL(signIn.location).searchParams.get("redirect_uri") : null,
+    wrongState: refused.status,
+    whoami: whoami?.status,
+    email: whoami && shows(whoami, person.email) ? person.email : null,
+    ...workos,
+  };
+  if (problems.length === 0) return { ok: true, ...result };
+  return { ok: false, error: `${problems.join("; ")}, run ${NEXT}`, ...result };
+}
+
+// 1 warmup and 10 timed GET /whoami with a valid session cookie.
+async function bench(): Promise<LiveResult> {
+  const person = { userId: "user_live_script", email: "live-script@example.com" };
+  const cookie = pair(await sessionCookie(person, cookiePassword as string, new URL(base as string)));
+  const once = async () => {
+    const res = await fetch(`${base}/whoami`, { redirect: "manual", headers: { Cookie: cookie } });
+    return res.status === 200 && (await res.text()).includes(`Signed in as ${person.email}`);
+  };
+  await once();
+  const times: number[] = [];
+  let errors = 0;
+  for (let i = 0; i < 10; i++) {
+    const start = performance.now();
+    const ok = await once();
+    times.push(performance.now() - start);
+    if (!ok) errors += 1;
+  }
+  times.sort((a, b) => a - b);
+  const round = (n: number) => Number(n.toFixed(3));
+  const numbers = { median: round((times[4] + times[5]) / 2), range: round(times[9] - times[0]), min: round(times[0]), max: round(times[9]), errors, n: 10 };
+  if (errors === 0) return { ok: true, ...numbers };
+  return { ok: false, error: `${errors} of 10 GET /whoami with a session cookie did not show the email, run ${NEXT}`, ...numbers };
+}
+
+let result: LiveResult;
+if (!base) {
+  result = { ok: false, error: `CREA_URL is not set, run ${NEXT}` };
+} else {
+  try {
+    if (process.argv.includes("--bench")) {
+      result = cookiePassword ? await bench() : { ok: false, error: `WORKOS_COOKIE_PASSWORD is not set, run ${NEXT} --bench` };
+    } else {
+      result = await check();
+    }
+  } catch (err) {
+    result = { ok: false, error: `${(err as Error).message} for ${base}, run ${NEXT}` };
+  }
+}
+console.log(JSON.stringify(result));
+if (!result.ok) process.exitCode = 1;
