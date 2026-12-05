@@ -15,12 +15,14 @@ function pages(routes: string): string[] {
 // The first argument of each designChecks call, as written, such as `${base}/whoami`.
 const checked = (live: string[]) => live.flatMap((source) => [...source.matchAll(/designChecks\(\s*(`[^`]*`|"[^"]*"|\w+)/g)].map((m) => m[1]));
 
+// Each live script names the runner's address `base`, so a page's address is `base`, or `${base}` then the whole route
+// path, then at most a query or fragment.
 function undesigned(routes: string, live: string[]): string[] {
   const addresses = checked(live);
   return pages(routes).filter((path) => {
-    // `:slug` in a route matches whatever the script puts there, such as ${slug}.
-    const segments = path.split("/").map((s) => (s.startsWith(":") ? "[^/`\"]+" : s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    const address = path === "" ? /^(\w+|`\$\{\w+\}\/?`)$/ : new RegExp(`/${segments.join("/")}[\`"?#]`);
+    // `:slug` in a route matches whatever the script puts in that one segment, such as ${slug}.
+    const segments = path.split("/").map((s) => (s.startsWith(":") ? "[^/`?#]+" : s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    const address = path === "" ? /^(base|`\$\{base\}\/?`)$/ : new RegExp(`^\`\\$\\{base\\}/${segments.join("/")}([?#][^\`]*)?\`$`);
     return !addresses.some((a) => address.test(a));
   });
 }
@@ -38,6 +40,12 @@ test("a page with no design check fails, and passes once its live script checks 
   assert.deepEqual(undesigned(added, live), ["o/:slug/e/:id", ""]);
   const fixed = [...live, "await designChecks(`${base}/o/${slug}/e/${event.id}`);", "await designChecks(base);"];
   assert.deepEqual(undesigned(added, fixed), []);
+});
+
+test("another address held in a variable, or a route under another path, does not count (review finding on #24)", () => {
+  const added = routes('  index("routes/home.tsx"),\n');
+  assert.deepEqual(undesigned(added, ["designChecks(whoamiUrl)", "designChecks(`${base}/other/whoami`)"]), ["whoami", ""]);
+  assert.deepEqual(undesigned(added, ["designChecks(base)", "designChecks(`${base}/whoami?from=menu`)"]), []);
 });
 
 test("a check on another page, or a longer address, does not count", () => {

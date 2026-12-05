@@ -23,7 +23,8 @@ export function outsideScope(plan: string, branch: string, changed: string[]): s
 if (import.meta.main) {
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
   const branch = process.env.GITHUB_HEAD_REF || git("branch", "--show-current");
-  const changed = git("diff", "--name-only", process.env.SCOPE_BASE ?? "origin/main...HEAD").split("\n").filter(Boolean);
+  // --no-renames lists a moved file at both paths, since removing the old one is a change too.
+  const changed = git("diff", "--name-only", "--no-renames", process.env.SCOPE_BASE ?? "origin/main...HEAD").split("\n").filter(Boolean);
   const outside = outsideScope(readFileSync("PLAN-m1.md", "utf8"), branch, changed);
   if (outside === null) console.log(`check-scope: ${branch} is not a PR in PLAN-m1.md's dependency graph, so its files are not checked`);
   else if (outside.length === 0) console.log(`check-scope: every file ${branch} changes is in its row`);

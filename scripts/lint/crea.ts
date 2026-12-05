@@ -1,17 +1,37 @@
 // Crea's own lint rules, loaded by .oxlintrc.json. Each rule turns a review comment that kept coming back into an
 // error, and its message says the fix, so an agent can act on it without the review.
 
-type Node = { type: string; name?: string; key?: Node; callee?: Node; object?: Node; property?: Node; arguments?: Node[]; properties?: Node[] };
+type Node = {
+  type: string;
+  name?: string;
+  value?: unknown;
+  computed?: boolean;
+  key?: Node;
+  callee?: Node;
+  object?: Node;
+  property?: Node;
+  arguments?: Node[];
+  properties?: Node[];
+};
 type Context = { report(problem: { node: Node; message: string }): void };
+
+// The name a key or member names as written: `fetch` and `"fetch"`, but not `[name]`, whose value is unknown here.
+const staticName = (key: Node | undefined, computed: boolean | undefined) =>
+  key?.type === "Literal" ? key.value : !computed && key?.type === "Identifier" ? key.name : undefined;
 
 const isFetch = (callee: Node | undefined) =>
   callee?.type === "Identifier"
     ? callee.name === "fetch"
-    : callee?.type === "MemberExpression" && callee.object?.name === "globalThis" && callee.property?.name === "fetch";
+    : callee?.type === "MemberExpression" && callee.object?.name === "globalThis" && staticName(callee.property, callee.computed) === "fetch";
 
-// Only an init object written in place shows its signal; an init held in a variable could lack one, so it is refused too.
-const hasSignal = (init: Node | undefined) =>
-  init?.type === "ObjectExpression" && (init.properties ?? []).some((p) => p.type === "Property" && p.key?.name === "signal");
+// Only an init object written in place shows its signal, and only when no spread after it can replace the signal.
+// An init held in a variable could lack one, so it is refused too.
+function hasSignal(init: Node | undefined): boolean {
+  if (init?.type !== "ObjectExpression") return false;
+  const properties = init.properties ?? [];
+  const signal = properties.map((p) => p.type === "Property" && staticName(p.key, p.computed) === "signal").lastIndexOf(true);
+  return signal !== -1 && !properties.slice(signal + 1).some((p) => p.type === "SpreadElement");
+}
 
 const fetchNeedsDeadline = {
   create: (context: Context) => ({

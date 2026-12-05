@@ -337,22 +337,33 @@ test("the callback gives the retry answer, clears the sign-in cookie and asks on
 
 test("the callback asks WorkOS with a deadline, and gives the retry answer and asks once when the deadline passes", async (t) => {
   const { to, cookie } = await begin("https://crea.amuir8274.workers.dev/sign-in");
-  const signals: unknown[] = [];
-  // What fetch does when its signal's deadline passes: it rejects with the signal's TimeoutError.
-  const asked = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
-    signals.push(init?.signal);
-    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  // The deadline is a signal this test aborts, so no test waits ten seconds.
+  const deadline = new AbortController();
+  const timeouts = t.mock.method(AbortSignal, "timeout", () => deadline.signal);
+  let reached = () => {};
+  const asking = new Promise<void>((resolve) => (reached = resolve));
+  // A WorkOS that never answers: fetch settles only when its signal aborts, with the signal's reason, as fetch does.
+  const asked = t.mock.method(globalThis, "fetch", (_input: RequestInfo | URL, init?: RequestInit) => {
+    reached();
+    const signal = init?.signal;
+    if (!signal) return Promise.reject(new Error("the request to WorkOS has no signal, so it would wait for good"));
+    return new Promise<Response>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
   });
   const logged = t.mock.method(console, "error", () => {});
-  const res = await finishSignIn(
+  const answer = finishSignIn(
     new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }),
     keys,
     DEPLOYED,
   );
+  await asking;
+  assert.deepEqual(
+    timeouts.mock.calls.map((call) => call.arguments),
+    [[10_000]],
+    "the request to WorkOS carries a 10 s deadline, so a server that never answers cannot hold /callback open",
+  );
+  deadline.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+  const res = await answer;
   assert.equal(asked.mock.callCount(), 1, "WorkOS may already have used the code, so it is not sent again");
-  const [signal] = signals;
-  assert.ok(signal instanceof AbortSignal, "the request to WorkOS carries a signal, so a server that never answers cannot hold /callback open");
-  assert.equal(signal.aborted, false, "the deadline has not passed when the request is sent");
   assert.equal(res.status, 400);
   assert.match(await res.text(), /Open \/sign-in to try again/);
   assert.equal(res.headers.get("Cache-Control"), "no-store");
