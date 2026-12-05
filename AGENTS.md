@@ -46,6 +46,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 |---|---|
 | `app/` | The new app. It holds React Router routes in TypeScript. `app/routes.ts` lists every address. |
 | `workers/app.ts` | The entry point that Cloudflare runs. |
+| `public/` | Files the app serves as they are. `public/fonts/` holds Host Grotesk and Inter, with each family's licence. |
 | `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. |
 | `test/` | Unit tests. `npm test` runs them. |
 | `test/live/` | Live scripts for the new app. `npm run live` runs them. Helpers they share go in `test/live/lib/`. |

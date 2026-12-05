@@ -1,4 +1,6 @@
-import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import { Links, Meta, Scripts, ScrollRestoration, useOutlet } from "react-router";
+import { Shell } from "./components/Shell.tsx";
+import "./app.css";
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -19,11 +21,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+// A page that matches a route brings its own shell. The bare root page shows the shell with names that say what goes
+// there, until sign-in knows the team and the person.
 export default function App() {
   return (
-    <main>
-      <h1>Crea</h1>
-      <Outlet />
-    </main>
+    useOutlet() ?? (
+      <Shell organization={{ name: "Your team", slug: "your-team" }} member={{ name: "Your name" }}>
+        <h1>Crea</h1>
+      </Shell>
+    )
   );
 }

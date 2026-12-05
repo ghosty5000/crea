@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { reactRouter } from "@react-router/dev/vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 // The commit this build was made from, served by /health. Read once when Vite starts.
@@ -19,6 +20,7 @@ export default defineConfig({
       viteEnvironment: { name: "ssr" },
       ...(stateDir ? { persistState: { path: stateDir }, inspectorPort: false } : {}),
     }),
+    tailwindcss(),
     reactRouter(),
   ],
 });
