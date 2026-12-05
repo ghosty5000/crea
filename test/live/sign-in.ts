@@ -29,13 +29,14 @@ const LOCAL_RUNNER = true;
 const SESSION_ID = "session_live_script";
 const NOT_DRIVEN = "not driven: typing the password into WorkOS's hosted page needs a real browser";
 
-type Got = { status: number; body: string; location: string | null; cookies: string[] };
+type Got = { status: number; body: string; location: string | null; cookies: string[]; cacheControl: string | null };
 
 function save(file: string, got: Got, line: string): void {
   if (!evidence) return;
   mkdirSync(evidence, { recursive: true });
   const lines = [`${got.status} ${line}`];
   if (got.location) lines.push(`< Location: ${got.location}`);
+  if (got.cacheControl) lines.push(`< Cache-Control: ${got.cacheControl}`);
   // The name and the flags of each cookie, never its value.
   for (const cookie of got.cookies) lines.push(`< Set-Cookie: ${name(cookie)}=<not saved>; ${flags(cookie).join("; ")}`);
   writeFileSync(join(evidence, file), `${[...lines, got.body].join("\n")}\n`);
@@ -47,7 +48,7 @@ const flags = (setCookie: string) => setCookie.split("; ").slice(1);
 
 async function get(path: string, file: string, cookie?: string): Promise<Got> {
   const res = await fetch(`${base}${path}`, { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
-  const got = { status: res.status, body: await res.text(), location: res.headers.get("Location"), cookies: res.headers.getSetCookie() };
+  const got = { status: res.status, body: await res.text(), location: res.headers.get("Location"), cookies: res.headers.getSetCookie(), cacheControl: res.headers.get("Cache-Control") };
   save(file, got, `GET ${path.split("?")[0]}${cookie ? ` with the cookie ${cookie.split("=")[0]}` : ""}`);
   return got;
 }
@@ -60,7 +61,7 @@ function getAsPublic(path: string, file: string): Promise<Got> {
       res.setEncoding("utf8");
       res.on("data", (chunk) => (body += chunk));
       res.on("end", () => {
-        const got = { status: res.statusCode ?? 0, body, location: res.headers.location ?? null, cookies: res.headers["set-cookie"] ?? [] };
+        const got = { status: res.statusCode ?? 0, body, location: res.headers.location ?? null, cookies: res.headers["set-cookie"] ?? [], cacheControl: res.headers["cache-control"] ?? null };
         save(file, got, `GET ${path} as https://${PUBLIC}`);
         resolve(got);
       });
@@ -70,12 +71,17 @@ function getAsPublic(path: string, file: string): Promise<Got> {
   });
 }
 
+// These answers carry one browser's cookies or one person's email, so no cache may keep them.
+function cacheProblems(got: Got, what: string, wanted: "no-store" | "private, no-store"): string[] {
+  return got.cacheControl === wanted ? [] : [`${what} answered with Cache-Control ${got.cacheControl ?? "unset"}, not ${wanted}`];
+}
+
 // What /sign-in must answer for a browser that came in on `origin`.
 function signInProblems(got: Got, origin: string): string[] {
-  const problems: string[] = [];
+  const problems = cacheProblems(got, `GET /sign-in on ${origin}`, "no-store");
   const to = got.location ? new URL(got.location) : undefined;
   if (got.status !== 302 || !to || to.origin + to.pathname !== AUTHORIZE) {
-    return [`GET /sign-in on ${origin} returned ${got.status} to ${to ? to.origin + to.pathname : "nowhere"}, not a 302 to ${AUTHORIZE}`];
+    return [...problems, `GET /sign-in on ${origin} returned ${got.status} to ${to ? to.origin + to.pathname : "nowhere"}, not a 302 to ${AUTHORIZE}`];
   }
   if (to.searchParams.get("redirect_uri") !== `${origin}/callback`) {
     problems.push(`GET /sign-in on ${origin} asked WorkOS to come back to ${to.searchParams.get("redirect_uri")}, not ${origin}/callback`);
@@ -128,10 +134,12 @@ async function check(): Promise<LiveResult> {
   if (signedOut.status !== 302 || signedOut.location !== "/sign-in") {
     problems.push(`GET /whoami with no cookie returned ${signedOut.status} to ${signedOut.location}, not a 302 to /sign-in`);
   }
+  problems.push(...cacheProblems(signedOut, "GET /whoami with no cookie", "private, no-store"));
   const garbled = await get("/whoami", "2-whoami-garbled-cookie.txt", "crea-session=not-a-sealed-session");
   if (garbled.status !== 302 || garbled.location !== "/sign-in") {
     problems.push(`GET /whoami with a garbled cookie returned ${garbled.status} to ${garbled.location}, not a 302 to /sign-in`);
   }
+  problems.push(...cacheProblems(garbled, "GET /whoami with a garbled cookie", "private, no-store"));
 
   const signIn = await get("/sign-in", "3-sign-in.txt");
   problems.push(...signInProblems(signIn, base as string));
@@ -143,6 +151,7 @@ async function check(): Promise<LiveResult> {
   if (refused.status !== 400 || refused.cookies.some((c) => name(c) === "crea-session")) {
     problems.push(`GET /callback with a state it did not hand out returned ${refused.status} and set ${refused.cookies.map(name).join(", ") || "no cookie"}, not a 400 without a session`);
   }
+  problems.push(...cacheProblems(refused, "GET /callback with a state it did not hand out", "no-store"));
 
   let person: Person = { userId: "user_live_script", email: "live-script@example.com" };
   let workos: Record<string, unknown>;
@@ -187,6 +196,7 @@ async function check(): Promise<LiveResult> {
     if (!shows(whoami, person.email)) {
       problems.push(`GET /whoami with a session sealed here returned ${whoami.status} without "Signed in as ${person.email}"; the Worker did not open it with the same WORKOS_COOKIE_PASSWORD`);
     }
+    problems.push(...cacheProblems(whoami, "GET /whoami with a session sealed here", "private, no-store"));
   }
 
   const result = {

@@ -290,6 +290,28 @@ test("the callback sets no session when WorkOS refuses the code or answers witho
   }
 });
 
+test("no cache may keep an answer of /sign-in or /callback, which carry one browser's cookies (review finding 2)", async (t) => {
+  const origin = "https://crea.amuir8274.workers.dev";
+  const callback = async (answer: () => Response, state?: string) => {
+    const { res, to, cookie } = await begin(`${origin}/sign-in`);
+    workos(t, answer);
+    const back = await finishSignIn(new Request(`${origin}/callback?code=the-code&state=${state ?? to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), keys, DEPLOYED);
+    t.mock.restoreAll();
+    return { signIn: res, back };
+  };
+  const signedInNow = await callback(signedIn);
+  assert.equal(signedInNow.back.status, 302);
+  const wrongState = await callback(signedIn, "not-the-state-this-browser-was-given");
+  assert.equal(wrongState.back.status, 400);
+  const refusedByWorkos = await callback(() => Response.json({ error: "invalid_grant" }, { status: 400 }));
+  assert.equal(refusedByWorkos.back.status, 400);
+
+  assert.equal(signedInNow.signIn.headers.get("Cache-Control"), "no-store", "/sign-in");
+  assert.equal(signedInNow.back.headers.get("Cache-Control"), "no-store", "/callback that signs in");
+  assert.equal(wrongState.back.headers.get("Cache-Control"), "no-store", "/callback with a state it did not hand out");
+  assert.equal(refusedByWorkos.back.headers.get("Cache-Control"), "no-store", "/callback when WorkOS refuses the code");
+});
+
 test("the callback on a deployed build with the placeholder cookie password is an error and sets no session; the local runner signs in", async (t) => {
   const placeholderKeys = { ...keys, WORKOS_COOKIE_PASSWORD: PLACEHOLDER };
   const callback = async (origin: string, build: boolean) => {
