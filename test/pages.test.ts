@@ -3,19 +3,38 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import ts from "typescript";
 
-// A page is a route whose module is a .tsx component; .ts routes answer with data or a redirect.
-// shortcut: reads route() and index() calls written with string literals; a route built another way is not seen.
-function pages(routes: string): string[] {
-  const named = [...routes.matchAll(/route\(\s*"([^"]*)"\s*,\s*"[^"]+\.tsx"/g)].map((match) => match[1]);
-  const index = [...routes.matchAll(/index\(\s*"[^"]+\.tsx"/g)].map(() => "");
-  return [...named, ...index];
+// Every call to `name` in the source, read by the TypeScript parser, so comments and quote styles cannot fool it.
+function calls(source: string, name: string): ts.CallExpression[] {
+  const found: ts.CallExpression[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name) found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("source.ts", source, ts.ScriptTarget.Latest, true));
+  return found;
 }
 
-// The first argument of each designChecks call when it is one literal or one name, such as `${base}/whoami`. An
-// argument built another way, such as base + "/whoami", is not read, so its page counts as unchecked.
+const literal = (node: ts.Node | undefined) => (node && ts.isStringLiteralLike(node) ? node.text : undefined);
+
+// A page is a route whose module is a .tsx component; .ts routes answer with data or a redirect.
+// shortcut: reads route() and index() calls whose path and module are literals; a route built another way is not seen.
+function pages(routes: string): string[] {
+  const named = calls(routes, "route").filter((c) => literal(c.arguments[1])?.endsWith(".tsx") && literal(c.arguments[0]) !== undefined);
+  const index = calls(routes, "index").filter((c) => literal(c.arguments[0])?.endsWith(".tsx"));
+  return [...named.map((c) => literal(c.arguments[0]) as string), ...index.map(() => "")];
+}
+
+// The first argument of each designChecks call, as written, when it is one literal or one name, such as `${base}/whoami`.
+// An argument built another way, such as base + "/whoami", is not read, so its page counts as unchecked.
 const checked = (live: string[]) =>
-  live.flatMap((source) => [...source.matchAll(/designChecks\(\s*(`[^`]*`|"[^"]*"|\w+)\s*[,)]/g)].map((m) => m[1]));
+  live.flatMap((source) =>
+    calls(source, "designChecks")
+      .map((c) => c.arguments[0])
+      .filter((a) => a && (ts.isIdentifier(a) || ts.isStringLiteralLike(a) || ts.isTemplateExpression(a)))
+      .map((a) => a.getText()),
+  );
 
 // Each live script names the runner's address `base`, so a page's address is `base`, or `${base}` then the whole route
 // path, then at most a query or fragment.
@@ -50,6 +69,13 @@ test("another address held in a variable, or a route under another path, does no
   assert.deepEqual(undesigned(added, ["designChecks(base)", "designChecks(`${base}/whoami?from=menu`)"]), []);
   assert.deepEqual(undesigned(added, ["designChecks(`${base}/?from=menu`)", "designChecks(`${base}/whoami#top`)"]), []);
   assert.deepEqual(undesigned(added, ['designChecks(base + "/whoami", cookies)']), ["whoami", ""], "base + a path is neither page");
+});
+
+test("a page declared with single quotes is seen, and a commented-out call does not count (review finding on #24)", () => {
+  const added = routes("  route('account', 'routes/account.tsx'),\n");
+  const live = ["// designChecks(`${base}/account`);\n/* designChecks(`${base}/whoami`) */\nawait designChecks(`${base}/whoami`);"];
+  assert.deepEqual(undesigned(added, live), ["account"]);
+  assert.deepEqual(undesigned(added, [...live, "await designChecks(`${base}/account`, cookies);"]), []);
 });
 
 test("a check on another page, or a longer address, does not count", () => {
