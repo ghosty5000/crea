@@ -17,5 +17,11 @@ export function headers() {
 }
 
 export default function Whoami({ loaderData }: Route.ComponentProps) {
-  return <p>{`Signed in as ${loaderData.email}`}</p>;
+  // No Shell: its top bar names a team and a person and links to pages that sign-in alone does not know or have yet.
+  return (
+    <main className="px-gutter py-8">
+      <h1>Your account</h1>
+      <p className="wrap-anywhere">{`Signed in as ${loaderData.email}`}</p>
+    </main>
+  );
 }
