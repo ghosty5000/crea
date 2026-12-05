@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import test from "node:test";
+import { outsideScope } from "../scripts/check-scope.ts";
+
+const plan = (row: string) =>
+  `# Plan\n\n## Dependency graph\n\n| PR | Waits for | Files it may edit |\n| --- | --- | --- |\n${row}\n| \`m1-09-other\` | 03 | \`app/lib/other.ts\` |\n\n### What can run side by side\n`;
+
+// m1-03-batch-proof as merged in #17: its row missed the proof route, and review found it (finding on app/routes.ts:6).
+const missed = "| `m1-03-batch-proof` | 01b, 01c | `wrangler.jsonc`, `app/lib/db.ts`, `test/live/batch.ts`, `scripts/ops/*.ts`, `public/fonts/` |";
+const changed = ["app/lib/db.ts", "app/routes.ts", "app/routes/proof.batch.ts", "test/live/batch.ts", "PLAN-m1.md"];
+
+test("a plan PR that changes a file its row does not list fails, naming the file", () => {
+  assert.deepEqual(outsideScope(plan(missed), "m1-03-batch-proof", changed), ["app/routes.ts", "app/routes/proof.batch.ts"]);
+});
+
+test("the same PR passes once its row lists the files", () => {
+  const fixed = missed.replace("`app/lib/db.ts`", "`app/lib/db.ts`, `app/routes.ts`, `app/routes/proof.batch.ts`");
+  assert.deepEqual(outsideScope(plan(fixed), "m1-03-batch-proof", changed), []);
+});
+
+test("a row's globs and folders cover the files under them, and the open files are open to every PR", () => {
+  const files = ["scripts/ops/export.ts", "public/fonts/inter.woff2", "AGENTS.md", ".cursor/skills/verify-crea/features/batch.md"];
+  assert.deepEqual(outsideScope(plan(missed), "m1-03-batch-proof", files), []);
+  assert.deepEqual(outsideScope(plan(missed), "m1-03-batch-proof", ["scripts/ops/deep/x.ts", "app/lib/other.ts"]), [
+    "scripts/ops/deep/x.ts",
+    "app/lib/other.ts",
+  ]);
+});
+
+test("a branch that is not a plan PR is not checked", () => {
+  assert.equal(outsideScope(plan(missed), "ci-lint-review-checks", changed), null);
+  assert.equal(outsideScope(plan(missed), "m1-03", changed), null);
+});
+
+test("the plan on this branch still has a dependency table the check can read", () => {
+  const real = execFileSync("git", ["show", "HEAD:PLAN-m1.md"], { encoding: "utf8" });
+  assert.deepEqual(outsideScope(real, "m1-06-rules", ["app/lib/rules.ts", "test/rules.test.ts"]), []);
+});
