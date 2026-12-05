@@ -16,8 +16,9 @@ const SIGN_IN_SECONDS = 600;
 
 export type Keys = { WORKOS_API_KEY: string; WORKOS_CLIENT_ID: string; WORKOS_COOKIE_PASSWORD: string };
 
-// A signed-in request. A signed-out one is null.
-export type Session = { userId: string; email: string };
+// A signed-in request. sessionId is WorkOS's id for this sign-in, which its logout address asks for.
+// A signed-out request is null.
+export type Session = { userId: string; email: string; sessionId: string };
 
 const encoder = new TextEncoder();
 
@@ -69,7 +70,7 @@ function cookieValue(request: Request, name: string): string | undefined {
 export async function sessionCookie(session: Session, cookiePassword: string, address: URL, devBuild: boolean, now = Date.now()): Promise<string> {
   const key = await sealingKey(cookiePassword, devBuild);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const record = { userId: session.userId, email: session.email, exp: Math.floor(now / 1000) + SESSION_SECONDS };
+  const record = { userId: session.userId, email: session.email, sessionId: session.sessionId, exp: Math.floor(now / 1000) + SESSION_SECONDS };
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(JSON.stringify(record))));
   return `${SESSION_COOKIE}=${SESSION_VERSION}${toBase64Url(new Uint8Array([...iv, ...sealed]))}; ${cookieFlags(address, SESSION_SECONDS)}`;
 }
@@ -85,10 +86,10 @@ export async function readSession(request: Request, cookiePassword: string, devB
     const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, key, bytes.subarray(12));
     const record: unknown = JSON.parse(new TextDecoder().decode(opened));
     if (typeof record !== "object" || record === null) return null;
-    const { userId, email, exp } = record as Record<string, unknown>;
-    if (typeof userId !== "string" || typeof email !== "string" || typeof exp !== "number") return null;
+    const { userId, email, sessionId, exp } = record as Record<string, unknown>;
+    if (typeof userId !== "string" || typeof email !== "string" || typeof sessionId !== "string" || typeof exp !== "number") return null;
     if (exp * 1000 <= now) return null;
-    return { userId, email };
+    return { userId, email, sessionId };
   } catch {
     return null;
   }
@@ -124,13 +125,19 @@ function refused(address: URL): Response {
   });
 }
 
-// WorkOS's answer comes from outside, so it is read as unknown and only an id and an email are taken from it.
+// WorkOS's answer comes from outside, so it is read as unknown and only an id, an email and the session id
+// are taken from it. WorkOS gives the session id in one place, the sid claim of the access token. That token
+// is not kept, and neither is the refresh token. Its signature is not checked: it arrived over TLS from
+// WorkOS itself, in answer to Crea's own key, as the user beside it did.
 async function personFrom(answer: Response): Promise<Session | null> {
   if (!answer.ok) return null;
   try {
-    const { user } = (await answer.json()) as { user?: Record<string, unknown> };
+    const { user, access_token } = (await answer.json()) as { user?: Record<string, unknown>; access_token?: unknown };
     if (typeof user?.id !== "string" || typeof user.email !== "string" || !user.id || !user.email) return null;
-    return { userId: user.id, email: user.email };
+    if (typeof access_token !== "string") return null;
+    const { sid } = JSON.parse(new TextDecoder().decode(fromBase64Url(access_token.split(".")[1]))) as { sid?: unknown };
+    if (typeof sid !== "string" || !sid) return null;
+    return { userId: user.id, email: user.email, sessionId: sid };
   } catch {
     return null;
   }
@@ -158,7 +165,7 @@ export async function finishSignIn(request: Request, keys: Keys, devBuild: boole
   });
   const person = await personFrom(answer);
   if (!person) {
-    console.error(`sign-in: WorkOS answered the code with ${answer.status} and no person`);
+    console.error(`sign-in: WorkOS answered the code with ${answer.status} and no person with a session id`);
     return refused(address);
   }
   const headers = new Headers({ Location: "/whoami" });

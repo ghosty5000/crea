@@ -25,6 +25,8 @@ const AUTHORIZE = "https://api.workos.com/user_management/authorize";
 const PUBLIC = "192.0.2.1";
 // sessionCookie's devBuild: this script only ever runs against the local runner, where the placeholder password of checks.yml is allowed.
 const LOCAL_RUNNER = true;
+// A session sealed here never came from WorkOS, so its session id is a stand-in. /whoami does not use it.
+const SESSION_ID = "session_live_script";
 const NOT_DRIVEN = "not driven: typing the password into WorkOS's hosted page needs a real browser";
 
 type Got = { status: number; body: string; location: string | null; cookies: string[] };
@@ -114,7 +116,7 @@ async function testPerson(): Promise<{ status: number; code?: string; person?: P
 
 async function signedIn(person: Person, file: string): Promise<Got> {
   if (!base || !cookiePassword) throw new Error("WORKOS_COOKIE_PASSWORD is not set");
-  return get("/whoami", file, pair(await sessionCookie(person, cookiePassword, new URL(base), LOCAL_RUNNER)));
+  return get("/whoami", file, pair(await sessionCookie({ ...person, sessionId: SESSION_ID }, cookiePassword, new URL(base), LOCAL_RUNNER)));
 }
 
 const shows = (got: Got, email: string) => got.status === 200 && got.body.includes(`Signed in as ${email}`);
@@ -204,7 +206,7 @@ async function check(): Promise<LiveResult> {
 // 1 warmup and 10 timed GET /whoami with a valid session cookie.
 async function bench(): Promise<LiveResult> {
   const person = { userId: "user_live_script", email: "live-script@example.com" };
-  const cookie = pair(await sessionCookie(person, cookiePassword as string, new URL(base as string), LOCAL_RUNNER));
+  const cookie = pair(await sessionCookie({ ...person, sessionId: SESSION_ID }, cookiePassword as string, new URL(base as string), LOCAL_RUNNER));
   const once = async () => {
     const res = await fetch(`${base}/whoami`, { redirect: "manual", headers: { Cookie: cookie } });
     return res.status === 200 && (await res.text()).includes(`Signed in as ${person.email}`);
