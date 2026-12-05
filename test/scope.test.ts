@@ -28,6 +28,14 @@ test("a row's globs and folders cover the files under them, and the open files a
   ]);
 });
 
+test("a plan PR that drops its own row is still checked, because the target's plan decides (review finding on #24)", () => {
+  const dropped = plan(missed).replace(`${missed}\n`, "");
+  assert.deepEqual(outsideScope(dropped, "m1-03-batch-proof", changed, plan(missed)), [
+    "PLAN-m1.md: this PR removes or renames its own row of the dependency graph",
+  ]);
+  assert.equal(outsideScope(plan(missed), "m1-10-new", changed, dropped), null, "a row new in this PR is not checked yet");
+});
+
 test("a branch that is not a plan PR is not checked", () => {
   assert.equal(outsideScope(plan(missed), "ci-lint-review-checks", changed), null);
   assert.equal(outsideScope(plan(missed), "m1-03", changed), null);
