@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { outsideScope } from "../scripts/check-scope.ts";
+import { outsideScope, rowAdditions } from "../scripts/check-scope.ts";
 
 const plan = (row: string) =>
   `# Plan\n\n## Dependency graph\n\n| PR | Waits for | Files it may edit |\n| --- | --- | --- |\n${row}\n| \`m1-09-other\` | 03 | \`app/lib/other.ts\` |\n\n### What can run side by side\n`;
@@ -33,7 +33,14 @@ test("a plan PR that drops its own row is still checked, because the target's pl
   assert.deepEqual(outsideScope(dropped, "m1-03-batch-proof", changed, plan(missed)), [
     "PLAN-m1.md: this PR removes or renames its own row of the dependency graph",
   ]);
-  assert.equal(outsideScope(plan(missed), "m1-10-new", changed, dropped), null, "a row new in this PR is not checked yet");
+  const added = plan(`${missed}\n| \`m1-10-new\` | 03 | \`app/lib/new.ts\` |`);
+  assert.equal(outsideScope(added, "m1-10-new", changed, plan(missed)), null, "a row new in this PR is not checked yet");
+});
+
+test("files a PR adds to its own row are reported for review, and an unchanged row reports none (review finding on #24)", () => {
+  const widened = missed.replace("`app/lib/db.ts`", "`app/lib/db.ts`, `app/routes.ts`");
+  assert.deepEqual(rowAdditions(plan(widened), "m1-03-batch-proof", plan(missed)), ["app/routes.ts"]);
+  assert.deepEqual(rowAdditions(plan(missed), "m1-03-batch-proof", plan(missed)), []);
 });
 
 test("a branch that is not a plan PR is not checked", () => {

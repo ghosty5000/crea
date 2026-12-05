@@ -12,8 +12,10 @@ function pages(routes: string): string[] {
   return [...named, ...index];
 }
 
-// The first argument of each designChecks call, as written, such as `${base}/whoami`.
-const checked = (live: string[]) => live.flatMap((source) => [...source.matchAll(/designChecks\(\s*(`[^`]*`|"[^"]*"|\w+)/g)].map((m) => m[1]));
+// The first argument of each designChecks call when it is one literal or one name, such as `${base}/whoami`. An
+// argument built another way, such as base + "/whoami", is not read, so its page counts as unchecked.
+const checked = (live: string[]) =>
+  live.flatMap((source) => [...source.matchAll(/designChecks\(\s*(`[^`]*`|"[^"]*"|\w+)\s*[,)]/g)].map((m) => m[1]));
 
 // Each live script names the runner's address `base`, so a page's address is `base`, or `${base}` then the whole route
 // path, then at most a query or fragment.
@@ -47,6 +49,7 @@ test("another address held in a variable, or a route under another path, does no
   assert.deepEqual(undesigned(added, ["designChecks(whoamiUrl)", "designChecks(`${base}/other/whoami`)"]), ["whoami", ""]);
   assert.deepEqual(undesigned(added, ["designChecks(base)", "designChecks(`${base}/whoami?from=menu`)"]), []);
   assert.deepEqual(undesigned(added, ["designChecks(`${base}/?from=menu`)", "designChecks(`${base}/whoami#top`)"]), []);
+  assert.deepEqual(undesigned(added, ['designChecks(base + "/whoami", cookies)']), ["whoami", ""], "base + a path is neither page");
 });
 
 test("a check on another page, or a longer address, does not count", () => {
