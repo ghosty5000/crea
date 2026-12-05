@@ -166,7 +166,7 @@ async function check(): Promise<LiveResult> {
     const to = res.headers.get("Location");
     const hosted = to ? new URL(to) : undefined;
     const accepted = res.status >= 300 && res.status < 400 && hosted !== undefined && !hosted.pathname.includes("redirect-uri-invalid");
-    save("6-workos-authorize.txt", { status: res.status, body: "", location: hosted ? hosted.origin + hosted.pathname : null, cookies: [] }, `GET ${AUTHORIZE} with redirect_uri ${base}/callback`);
+    save("6-workos-authorize.txt", { status: res.status, body: "", location: hosted ? hosted.origin + hosted.pathname : null, cookies: [], cacheControl: null }, `GET ${AUTHORIZE} with redirect_uri ${base}/callback`);
     if (!accepted) {
       problems.push(
         `WorkOS staging does not allow the callback address ${base}/callback (it answered ${res.status} to ${hosted ? hosted.origin + hosted.pathname : "nowhere"}); add http://127.0.0.1:*/callback to the staging environment's redirect URIs in the WorkOS dashboard`,
