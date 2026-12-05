@@ -52,4 +52,4 @@ doppler run -p crea -c dev -- npm run live
 npm audit --omit=dev
 ```
 
-The live scripts need Crea's keys. `doppler run -p crea -c dev --` hands them over from config `dev` of the Doppler project `crea`, so no key file sits on this machine. It needs the Doppler CLI installed and `doppler login` run once. GitHub uses placeholder values, and the one script that talks to WorkOS skips that part there.
+The live scripts need Crea's keys. `doppler run -p crea -c dev --` hands them over from config `dev` of the Doppler project `crea`, so no plain-text key file sits in the repository. Doppler itself keeps an encrypted fallback copy of the config in its own folder on this machine, so a run still works when Doppler cannot be reached. It needs the Doppler CLI installed and `doppler login` run once. GitHub uses placeholder values, and the one script that talks to WorkOS skips that part there.
