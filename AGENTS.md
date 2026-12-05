@@ -78,3 +78,16 @@ Files in `docs/plans/finished/`, `docs/designs/superseded/` and `docs/ideas/` ar
 Checkouts for PRs in progress live beside this repository in `../crea-worktrees/`, one folder for each branch. Do not create them inside this repository.
 
 A PR that adds, moves or removes a top-level folder updates the table above in the same PR. It changes only its own row. `PLAN-m1.md` allows this edit for every PR, under "Dependency graph".
+
+## Research outside this repository
+
+Two folders beside this repository hold research the founders wrote on 5 December 2026. They are not in git, so they exist only on the founder's Mac, and a check on GitHub cannot read them. Both are advice. Where either disagrees with `README.md`, `PLAN-m1.md`, `STACK.md` or `DESIGN.md`, this repository wins: follow it and report the conflict.
+
+| Folder | What it holds | Read first |
+|---|---|---|
+| `/Users/alexmuir/dev/crea-design` | How Crea looks beyond the app's tokens: dithered and halftone pictures in Crea Blue, the company website, the dashboard's data style, and the founder's verdict on 28 reference images. Its rules are numbered A1 to A8 and N1 to N11. | Its `AGENTS.md`, then `research/crea-design-direction.md` |
+| `/Users/alexmuir/dev/crea-planning` | Strategy research for the founders: positioning, pricing, growth, measurement and risks. Each rule has an ID and is marked `DECIDED`, `ADVICE` or `OPEN`. | Its `AGENTS.md` |
+
+- Cite a rule by its ID, such as A3 or MEAS-1, when a PR follows it.
+- Do not build an `ADVICE` or `OPEN` item from `crea-planning`, and do not settle an open item in section 9 of the design direction. Ask the founder, or use the fallback that section gives and say so.
+- The reference images in `crea-design/research/pinterest/` are other people's work. Never copy one into this repository or ship one.
