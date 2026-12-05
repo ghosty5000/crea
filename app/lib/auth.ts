@@ -154,17 +154,24 @@ export async function finishSignIn(request: Request, keys: Keys, devBuild: boole
   const [expected, verifier] = (cookieValue(request, SIGN_IN_COOKIE) ?? "").split(".");
   if (!code || !state || !verifier || state !== expected) return refused(address);
 
-  const answer = await fetch(`${WORKOS}/user_management/authenticate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      grant_type: "authorization_code",
-      client_id: keys.WORKOS_CLIENT_ID,
-      client_secret: keys.WORKOS_API_KEY,
-      code,
-      code_verifier: verifier,
-    }),
-  });
+  let answer: Response;
+  try {
+    answer = await fetch(`${WORKOS}/user_management/authenticate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "authorization_code",
+        client_id: keys.WORKOS_CLIENT_ID,
+        client_secret: keys.WORKOS_API_KEY,
+        code,
+        code_verifier: verifier,
+      }),
+    });
+  } catch (err) {
+    // Not sent again: WorkOS may have used the code before the connection failed.
+    console.error(`sign-in: WorkOS could not be reached with the code (${err instanceof Error ? `${err.name}: ${err.message}` : "not an Error"})`);
+    return refused(address);
+  }
   const person = await personFrom(answer);
   if (!person) {
     console.error(`sign-in: WorkOS answered the code with ${answer.status} and no person with a session id`);
