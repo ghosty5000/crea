@@ -61,7 +61,10 @@ function undesigned(routes: string, live: string[]): string[] {
       const one = `/${name.startsWith(":") ? "[^/`?#]+" : name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
       return optional ? `(?:${one})?` : one;
     };
-    const address = path === "" ? /^(base|`\$\{base\}\/?([?#][^`]*)?`)$/ : new RegExp(`^\`\\$\\{base\\}${path.split("/").map(segment).join("")}([?#][^\`]*)?\`$`);
+    const segments = path === "" ? [] : path.split("/");
+    const template = `\`\\$\\{base\\}${segments.map(segment).join("")}\\/?([?#][^\`]*)?\``;
+    // A bare `base` is the root, so it checks a page only when every segment of its route can be left out.
+    const address = new RegExp(`^(${segments.every((s) => s.endsWith("?")) ? "base|" : ""}${template})$`);
     return !addresses.some((a) => address.test(a));
   });
 }
@@ -112,6 +115,9 @@ test("an optional segment may be filled or left out, and a required one may not 
   assert.deepEqual(undesigned(optional, [...base, "await designChecks(`${base}/about`);"]), []);
   assert.deepEqual(undesigned(optional, [...base, "await designChecks(`${base}/${lang}/about`);"]), []);
   assert.deepEqual(undesigned(optional, ["await designChecks(`${base}/whoami`);", "await designChecks(`${base}/o`);", "await designChecks(`${base}/about`);"]), ["o/:slug"]);
+  const home = 'export default [...prefix(":lang?", [index("routes/home.tsx")])] satisfies RouteConfig;';
+  assert.deepEqual(undesigned(home, ["await designChecks(base);"]), [], "base checks a root reached by leaving :lang? out");
+  assert.deepEqual(undesigned(routes('  route("o/:slug", "routes/org.tsx"),\n'), ["designChecks(`${base}/whoami`)", "designChecks(base)"]), ["o/:slug"]);
 });
 
 test("a check on another page, or a longer address, does not count", () => {

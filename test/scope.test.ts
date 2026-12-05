@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { outsideScope, rowAdditions } from "../scripts/check-scope.ts";
+import { otherRowChanges, outsideScope, rowAdditions } from "../scripts/check-scope.ts";
 
 const plan = (row: string) =>
   `# Plan\n\n## Dependency graph\n\n| PR | Waits for | Files it may edit |\n| --- | --- | --- |\n${row}\n| \`m1-09-other\` | 03 | \`app/lib/other.ts\` |\n\n### What can run side by side\n`;
@@ -51,4 +51,15 @@ test("a branch that is not a plan PR is not checked", () => {
 test("the plan on this branch still has a dependency table the check can read", () => {
   const real = execFileSync("git", ["show", "HEAD:PLAN-m1.md"], { encoding: "utf8" });
   assert.deepEqual(outsideScope(real, "m1-06-rules", ["app/lib/rules.ts", "test/rules.test.ts"]), []);
+});
+
+test("rows of other PRs that this PR adds, removes or changes are reported for review (review finding on #24)", () => {
+  const base = plan(missed);
+  const changedOther = base.replace("`app/lib/other.ts`", "`app/lib/other.ts`, `app/routes.ts`");
+  assert.deepEqual(otherRowChanges(changedOther, "m1-03-batch-proof", base), ["m1-09-other"]);
+  const removedOther = base.replace(/\| `m1-09-other`.*\n/, "");
+  assert.deepEqual(otherRowChanges(removedOther, "ci-plan-edit", base), ["m1-09-other"]);
+  const addedRow = base.replace(missed, `${missed}\n| \`m1-11-new\` | 09 | \`app/lib/new.ts\` |`);
+  assert.deepEqual(otherRowChanges(addedRow, "m1-03-batch-proof", base), ["m1-11-new"]);
+  assert.deepEqual(otherRowChanges(base.replace("`app/lib/db.ts`", "`app/lib/db.ts`, `app/x.ts`"), "m1-03-batch-proof", base), [], "its own row is reported apart");
 });

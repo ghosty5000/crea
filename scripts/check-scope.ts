@@ -37,6 +37,21 @@ export function rowAdditions(plan: string, branch: string, basePlan: string): st
   return filesOf(row).filter((file) => !before.includes(file));
 }
 
+const rows = (plan: string) =>
+  new Map(
+    (plan.split("## Dependency graph")[1]?.split("\n### ")[0] ?? "")
+      .split("\n")
+      .filter((line) => line.startsWith("| `m1-"))
+      .map((line) => [line.slice(3, line.indexOf("`", 3)), line] as const),
+  );
+
+// The other PRs' rows this PR adds, removes or changes. Each becomes the scope later PRs are held to, so it is reported
+// for review too.
+export function otherRowChanges(plan: string, branch: string, basePlan: string): string[] {
+  const [after, before] = [rows(plan), rows(basePlan)];
+  return [...new Set([...before.keys(), ...after.keys()])].filter((id) => id !== branch && after.get(id) !== before.get(id));
+}
+
 if (import.meta.main) {
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const branch = process.env.GITHUB_HEAD_REF || git("branch", "--show-current");
@@ -55,6 +70,8 @@ if (import.meta.main) {
   const added = rowAdditions(plan, branch, basePlan);
   // GitHub shows a ::warning line on the PR's checks page.
   if (added.length) console.log(`::warning file=PLAN-m1.md,title=check-scope::${branch} adds to its own row of the dependency graph: ${added.join(", ")}. Review must accept these.`);
+  const others = otherRowChanges(plan, branch, basePlan);
+  if (others.length) console.log(`::warning file=PLAN-m1.md,title=check-scope::${branch} adds, removes or changes these rows of the dependency graph: ${others.join(", ")}. Later PRs are held to them, so review must accept these.`);
   const outside = outsideScope(plan, branch, changed, basePlan);
   if (outside === null) console.log(`check-scope: ${branch} is not a PR in PLAN-m1.md's dependency graph, so its files are not checked`);
   else if (outside.length === 0) console.log(`check-scope: every file ${branch} changes is in its row`);
