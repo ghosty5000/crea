@@ -1,6 +1,6 @@
 # Health
 
-The health address tells a person or a monitor that Crea is up and which commit it runs. Beside it, Crea serves one plain page whose heading is `Crea`.
+The health address tells a person or a monitor that Crea is up and which commit it runs. Beside it, Crea serves the root page: the Crea Blue top bar over the heading `Crea`, which `shell.md` proves.
 
 ## Sub-features
 
@@ -11,7 +11,7 @@ The health address tells a person or a monitor that Crea is up and which commit 
 ## How to get to it (user POV)
 
 - Run `npm run dev` and open `/health` on the address it prints, usually `http://localhost:5173/health`.
-- Open `/` on the same address to see the plain page.
+- Open `/` on the same address to see the root page, with the top bar over the heading `Crea`.
 - Type `http://<deployed address>/health`, such as `http://crea.amuir8274.workers.dev/health`, into a browser. It lands on the same address over `https://`.
 
 ## Driving it with verify-crea

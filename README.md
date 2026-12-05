@@ -43,7 +43,7 @@ Payment stays out of the loop. Creating an organization does not require a billi
 
 ## Running the checks
 
-GitHub runs four checks on every pull request, as written in `.github/workflows/checks.yml`. To run the same checks on your machine, install Node 22.23.1, run `npm ci` once, then run these four commands from the repository root. Each one passes when it exits without an error.
+GitHub runs four checks on every pull request, as written in `.github/workflows/checks.yml`. To run the same checks on your machine, install Node 22.23.1, run `npm ci` and `npx playwright install chromium` once (the live checks open pages in that browser), then run these four commands from the repository root. Each one passes when it exits without an error.
 
 ```
 npm run typecheck
