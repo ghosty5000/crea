@@ -37,12 +37,12 @@ function randomToken(): string {
 
 // An unset secret would otherwise become a key anyone can derive, and with it a session anyone can seal.
 // So would the placeholder that checks.yml gives the local runner, which anyone can read: only a
-// development build seals or opens with it.
+// development build seals or opens with it, or with any password that says placeholder in any letter case.
 async function sealingKey(cookiePassword: string, devBuild: boolean): Promise<CryptoKey> {
   if (typeof cookiePassword !== "string" || cookiePassword.length < 32) {
     throw new Error("WORKOS_COOKIE_PASSWORD must be set to at least 32 characters");
   }
-  if (!devBuild && cookiePassword.includes("placeholder")) {
+  if (!devBuild && cookiePassword.toLowerCase().includes("placeholder")) {
     throw new Error("WORKOS_COOKIE_PASSWORD is a placeholder, which only the local runner may use");
   }
   const secret = await crypto.subtle.importKey("raw", encoder.encode(cookiePassword), "HKDF", false, ["deriveKey"]);
