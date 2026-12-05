@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { addsOwnRow, otherRowChanges, outsideScope, rowAdditions } from "../scripts/check-scope.ts";
+import { addsOwnRow, duplicateRows, otherRowChanges, outsideScope, rowAdditions } from "../scripts/check-scope.ts";
 
 const plan = (row: string) =>
   `# Plan\n\n## Dependency graph\n\n| PR | Waits for | Files it may edit |\n| --- | --- | --- |\n${row}\n| \`m1-09-other\` | 03 | \`app/lib/other.ts\` |\n\n### What can run side by side\n`;
@@ -70,4 +70,11 @@ test("a PR that writes its own row for the first time is reported, and a planned
   assert.equal(addsOwnRow(withNew, "m1-11-new", base), true);
   assert.equal(addsOwnRow(base, "m1-03-batch-proof", base), false);
   assert.equal(addsOwnRow(base, "ci-lint-review-checks", base), false);
+});
+
+test("a plan with two rows for one PR is refused, and the real plan has one row per PR (review finding on #24)", () => {
+  const base = plan(missed);
+  assert.deepEqual(duplicateRows(base.replace(missed, `${missed}\n| \`m1-03-batch-proof\` | 01b | \`app/x.ts\` |`)), ["m1-03-batch-proof"]);
+  assert.deepEqual(duplicateRows(base), []);
+  assert.deepEqual(duplicateRows(execFileSync("git", ["show", "HEAD:PLAN-m1.md"], { encoding: "utf8" })), []);
 });

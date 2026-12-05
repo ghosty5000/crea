@@ -41,13 +41,19 @@ export function rowAdditions(plan: string, branch: string, basePlan: string): st
 // reported for review instead: its files and its new row are both unreviewed.
 export const addsOwnRow = (plan: string, branch: string, basePlan: string) => !!rowOf(plan, branch) && !rowOf(basePlan, branch);
 
-const rows = (plan: string) =>
-  new Map(
-    (plan.split("## Dependency graph")[1]?.split("\n### ")[0] ?? "")
-      .split("\n")
-      .filter((line) => line.startsWith("| `m1-"))
-      .map((line) => [line.slice(3, line.indexOf("`", 3)), line] as const),
-  );
+const rowLines = (plan: string) =>
+  (plan.split("## Dependency graph")[1]?.split("\n### ")[0] ?? "")
+    .split("\n")
+    .filter((line) => line.startsWith("| `m1-"))
+    .map((line) => [line.slice(3, line.indexOf("`", 3)), line] as const);
+
+const rows = (plan: string) => new Map(rowLines(plan));
+
+// PRs with more than one row. The check reads the first and the warnings compare the last, so one row each is required.
+export function duplicateRows(plan: string): string[] {
+  const ids = rowLines(plan).map(([id]) => id);
+  return [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+}
 
 // The other PRs' rows this PR adds, removes or changes. Each becomes the scope later PRs are held to, so it is reported
 // for review too.
@@ -71,6 +77,11 @@ if (import.meta.main) {
   // --no-renames lists a moved file at both paths, since removing the old one is a change too.
   const changed = git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean);
   const [plan, basePlan] = [readFileSync("PLAN-m1.md", "utf8"), git("show", `${base}:PLAN-m1.md`)];
+  const twice = duplicateRows(plan);
+  if (twice.length) {
+    console.error(`check-scope: PLAN-m1.md's dependency graph has more than one row for ${twice.join(", ")}. Keep one row per PR, so its scope is unambiguous.`);
+    process.exit(1);
+  }
   const added = rowAdditions(plan, branch, basePlan);
   // GitHub shows a ::warning line on the PR's checks page.
   if (added.length) console.log(`::warning file=PLAN-m1.md,title=check-scope::${branch} adds to its own row of the dependency graph: ${added.join(", ")}. Review must accept these.`);
