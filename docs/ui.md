@@ -8,7 +8,7 @@ Status: approved by the founder in words on 4 December 2026. The "Styling and pa
 
 The design itself lives in `DESIGN.md` and the tokens in `app/app.css`, both added by `m1-04-crea-blue-shell`. This file does not repeat them. Where this file and `DESIGN.md` disagree, `DESIGN.md` wins. Where either disagrees with `STACK.md` or `PLAN-m1.md`, those win.
 
-For brand imagery, the company website and the dashboard's data style, follow the rules in `/Users/alexmuir/dev/crea-design/research/crea-design-direction.md`, as "Research outside this repository" in `AGENTS.md` says. `DESIGN.md` wins where they disagree. When a page PR follows one of those rules, its log under `docs/ui-log/` names the rule by number.
+For brand imagery, the company website and the dashboard's data style, follow the rules in `/Users/alexmuir/dev/crea-design/research/crea-design-direction.md`, as "Research outside this repository" in `AGENTS.md` says. `DESIGN.md` wins where they disagree. When a page PR follows one of those rules, its log under `docs/ui-log/` names the rule by number. An agent that cannot read that folder, such as one running on GitHub or in the cloud, builds from `DESIGN.md` alone, adds no brand imagery, and says in its PR that it did not read the design direction.
 
 ## The rule in three lines
 

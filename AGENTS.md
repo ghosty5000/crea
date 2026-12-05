@@ -81,7 +81,7 @@ A PR that adds, moves or removes a top-level folder updates the table above in t
 
 ## Research outside this repository
 
-Two folders beside this repository hold research the founders wrote on 5 December 2026. They are not in git, so they exist only on the founder's Mac, and a check on GitHub cannot read them. Both are advice. Where either disagrees with `README.md`, `PLAN-m1.md`, `STACK.md` or `DESIGN.md`, this repository wins: follow it and report the conflict.
+Two folders beside this repository hold research the founders wrote on 5 December 2026. They are not in git, so they exist only on the founder's Mac, and a check on GitHub cannot read them. Both rank below this repository: `crea-planning` is advice, and `crea-design` is the founder's direction for imagery. Where either disagrees with `README.md`, `PLAN-m1.md`, `STACK.md` or `DESIGN.md`, this repository wins: follow it and report the conflict.
 
 | Folder | What it holds | Read first |
 |---|---|---|
