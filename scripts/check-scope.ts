@@ -38,9 +38,18 @@ export function rowAdditions(plan: string, branch: string, basePlan: string): st
 }
 
 if (import.meta.main) {
-  const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+  const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const branch = process.env.GITHUB_HEAD_REF || git("branch", "--show-current");
-  const base = process.env.SCOPE_BASE ?? git("merge-base", "origin/main", "HEAD");
+  let base = process.env.SCOPE_BASE;
+  if (!base) {
+    // Locally a checkout may have no origin/main to compare with. GitHub always sets SCOPE_BASE, so it still checks.
+    try {
+      base = git("merge-base", "origin/main", "HEAD");
+    } catch {
+      console.log("check-scope: skipped, no origin/main here to compare this branch with (run git fetch origin main)");
+      process.exit(0);
+    }
+  }
   // --no-renames lists a moved file at both paths, since removing the old one is a change too.
   const changed = git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean);
   const [plan, basePlan] = [readFileSync("PLAN-m1.md", "utf8"), git("show", `${base}:PLAN-m1.md`)];
