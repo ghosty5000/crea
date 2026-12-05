@@ -11,6 +11,9 @@
 //
 // It prints the names of the keys and never a value. The values go from doppler to wrangler through a pipe,
 // so they are never written to a file or put on a command line.
+//
+// It pushes nothing when a key's value says placeholder, in any letter case, or when WORKOS_COOKIE_PASSWORD
+// is shorter than 32 characters. A deployed build refuses such a cookie password, and WorkOS such a key.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { unstable_readConfig } from "wrangler";
@@ -36,6 +39,8 @@ const keys: Record<string, string> = {};
 for (const name of names) {
   const value = all[name];
   if (typeof value !== "string" || value === "") throw new Error(`Doppler config ${config} has no ${name}`);
+  if (value.toLowerCase().includes("placeholder")) throw new Error(`${name} in Doppler config ${config} is a placeholder, so nothing was pushed`);
+  if (name === "WORKOS_COOKIE_PASSWORD" && value.length < 32) throw new Error(`${name} in Doppler config ${config} is shorter than 32 characters, so nothing was pushed`);
   keys[name] = value;
 }
 
