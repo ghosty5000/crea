@@ -98,6 +98,7 @@ export async function readSession(request: Request, cookiePassword: string, devB
 
 // GET /sign-in. Sends the browser to WorkOS's hosted page, which sends it back to /callback on the
 // address this request came in on, so one Worker serves the local runner, every preview and the live site.
+// Every answer of /sign-in and /callback carries one browser's cookies, so each tells caches to keep nothing.
 export async function startSignIn(request: Request, keys: Keys): Promise<Response> {
   const address = new URL(request.url);
   const state = randomToken();
@@ -115,14 +116,14 @@ export async function startSignIn(request: Request, keys: Keys): Promise<Respons
   }).toString();
   return new Response(null, {
     status: 302,
-    headers: { Location: to.href, "Set-Cookie": `${SIGN_IN_COOKIE}=${state}.${verifier}; ${cookieFlags(address, SIGN_IN_SECONDS)}` },
+    headers: { Location: to.href, "Cache-Control": "no-store", "Set-Cookie": `${SIGN_IN_COOKIE}=${state}.${verifier}; ${cookieFlags(address, SIGN_IN_SECONDS)}` },
   });
 }
 
 function refused(address: URL): Response {
   return new Response("Sign-in did not finish. Open /sign-in to try again.\n", {
     status: 400,
-    headers: { "Content-Type": "text/plain; charset=utf-8", "Set-Cookie": `${SIGN_IN_COOKIE}=; ${cookieFlags(address, 0)}` },
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Set-Cookie": `${SIGN_IN_COOKIE}=; ${cookieFlags(address, 0)}` },
   });
 }
 
@@ -169,7 +170,7 @@ export async function finishSignIn(request: Request, keys: Keys, devBuild: boole
     console.error(`sign-in: WorkOS answered the code with ${answer.status} and no person with a session id`);
     return refused(address);
   }
-  const headers = new Headers({ Location: "/whoami" });
+  const headers = new Headers({ Location: "/whoami", "Cache-Control": "no-store" });
   headers.append("Set-Cookie", await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, address, devBuild));
   headers.append("Set-Cookie", `${SIGN_IN_COOKIE}=; ${cookieFlags(address, 0)}`);
   return new Response(null, { status: 302, headers });
