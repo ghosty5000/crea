@@ -18,7 +18,7 @@ The screens never use words like branch, merge or pull request. A host who has n
 
 ## AI
 
-A person can connect their own AI assistant, such as Claude, to Crea. The assistant can file requests, propose changes and read an event's history. Everything it proposes follows the same publish policy as a person's. No AI model runs inside Crea.
+A person can connect their own AI assistant, such as Claude, to Crea. The assistant can file requests, propose changes and read an event's history. Everything it proposes waits for a lead's approval, whatever the publish policy. No AI model runs inside Crea.
 
 Crea is not a design tool. A host makes a flyer elsewhere and uploads it.
 
