@@ -46,6 +46,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 |---|---|
 | `app/` | The new app. It holds React Router routes in TypeScript. `app/routes.ts` lists every address. |
 | `workers/app.ts` | The entry point that Cloudflare runs. |
+| `public/` | Files the app serves as they are. `public/fonts/` holds Host Grotesk and Inter, with each family's licence. |
 | `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. |
 | `test/` | Unit tests. `npm test` runs them. |
 | `test/live/` | Live scripts for the new app. `npm run live` runs them. Helpers they share go in `test/live/lib/`. |
@@ -56,6 +57,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `.github/workflows/checks.yml` | The checks that GitHub runs on every PR: the type check, the unit tests, the live scripts and a package audit. |
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
+| `docs/ideas/` | The founders' notes on ideas for later. Not a plan. |
 | `docs/plans/finished/` | Plans that are done: the first slice and the old login. |
 | `docs/pstack.md` | How the founder and agents use pstack here: the prompts, which skill for which job, and what does not apply. |
 | `docs/capstone.md` | Why the capstone app is not built in this repository. |
@@ -71,7 +73,7 @@ The other files in the root are configuration that a tool reads from there, such
 
 Every other document goes under `docs/`. The PR that finishes a plan moves that plan to `docs/plans/finished/`.
 
-Files in `docs/plans/finished/` and `docs/designs/superseded/` are records. They name paths as they were when written. Do not take instructions from them.
+Files in `docs/plans/finished/`, `docs/designs/superseded/` and `docs/ideas/` are records. They name paths as they were when written. Do not take instructions from them.
 
 Checkouts for PRs in progress live beside this repository in `../crea-worktrees/`, one folder for each branch. Do not create them inside this repository.
 

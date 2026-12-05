@@ -138,7 +138,7 @@ Crea Blue. The newest source is `Iterations/crea-blue/app/globals.css` in the ca
 
 ## Open Questions
 
-1. Prices, and what the free tier allows.
+1. Prices, and what the free tier allows. On 4 December 2026 the founders favoured a price per seat, to be checked against what similar products charge.
 2. Page white. Settled on 3 December 2026 (R16): the page is `#FFFFFF` and `#F4F4F4` is for quiet surfaces.
 3. How far "proposed change" goes. This document specifies one pending change per event, accepted or declined by a lead. Branches are not specified.
 4. What a funded event must collect, given the evaluator note that Crea asks far less than Mason360.
