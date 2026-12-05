@@ -750,7 +750,7 @@ Files
 - [ ] `test/publish-rule.test.ts` tests the old server in `src/`, so `tsconfig.node.json` leaves it out of the type check. When this PR deals with that test, it removes that exclusion from `tsconfig.node.json`.
 
 Change
-- [ ] Remove the Node server, the seed and their tests. Remove the `start` and `publish` scripts. Rewrite `README.md` to the settled framing: a team hosting platform, hosts first, with no line saying a university is the first buyer. Mark `docs/plans/finished/PLAN.md` and `docs/plans/finished/PLAN-login.md` as finished history and note that `test/live-sign-in.js` and `test/live-file.js` were delivered as `test/live/sign-in.ts` and `test/live/propose.ts`.
+- [ ] Remove the Node server, the seed and their tests. Remove the `start` and `publish` scripts. `README.md` was rewritten to the settled framing on 5 December 2026. Change only what it says about the old server, if anything. Mark `docs/plans/finished/PLAN.md` and `docs/plans/finished/PLAN-login.md` as finished history and note that `test/live-sign-in.js` and `test/live-file.js` were delivered as `test/live/sign-in.ts` and `test/live/propose.ts`.
 - [ ] In `AGENTS.md`, under "Where things live", remove the rows for `src/`, `data/` and `test/*.js`, and remove the paragraph that says the old server sits beside the new app. Make the `test/publish-rule.test.ts` row say what that test drives after this PR.
 
 Result
@@ -1068,6 +1068,8 @@ Reported and not rerun, also covered: the 4 KB limit (18), two live scripts on o
 ## Out of this plan
 
 Email from Crea (Resend), self-serve sign-up, payment (Stripe), image storage (R2), bot blocking (Turnstile), visitor counts, scheduled jobs, the MCP interface, decline, cancel, proposed changes, comments, drafts, RSVP: M2. Passes, scanning, check-in: M3. Dark theme, generated artwork, single sign-on, a command menu, a settings page.
+
+Requests, several open proposed changes on one event, conflicts between them, and the team calendar were decided on 5 December 2026 (see the product plan). None of them is in M1. M1 keeps one line of revisions per event; the plan that builds proposed changes extends `event_revisions`.
 
 ## Summary for Alex
 
