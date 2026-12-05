@@ -7,7 +7,7 @@ Filing lets a signed-in member type a screening into a form and send it to the l
 - `file-signed-out` answers `GET /proposals/new` and `POST /proposals/new` with a 303 to `/sign-in` when the request has no `crea-session` cookie. The POST files nothing.
 - `file-open` shows a `member` or the lead the Film Club host line, the heading `File a proposal`, four required fields, and one File button. The fields are Title, Start, Place, and Summary.
 - `file-pass` files a pending proposal and redirects to `/proposals/<id>`. The id is the title in lowercase, with each run of characters other than `a-z` and `0-9` changed to one `-`, and no `-` at either end. `Spring screening` becomes `spring-screening`.
-- `file-again` answers a POST whose id already exists, seeded or filed, with a 303 to that proposal. It files nothing and changes nothing.
+- `file-again` answers a POST whose id already exists, seeded or filed, with a 303 to that proposal. It files nothing and changes nothing. The form is checked first, so a POST with an existing id and a blank field gets the 400 of `file-wrong`.
 - `file-wrong` returns 400 and files nothing when the title, the place, or the summary is blank after trimming. It does the same when the start is not a real date and time, and when the title gives an empty id or the id `new`. The form comes back with the typed values and one line in a `role="alert"` element.
 - `file-publish` shows the lead a Publish button on `/proposals/<id>`. Publish reveals `/events/<id>` to a guest. A Publish POST from a `member` returns 403.
 
@@ -45,6 +45,8 @@ When `file-proposal` or `bench-file` fails, it prints one JSON object with `ok` 
 
 - No page links to `/proposals/new`. Type the path after sign-in. Sign-in still lands on `/proposals/winter-screening`.
 - The Start field is a wall time in `America/New_York`. The server adds the offset in force at that wall time, so `2026-04-12T19:00` is stored as `2026-04-12T19:00:00-04:00` and `2026-12-20T19:00` as `2026-12-20T19:00:00-05:00`. A browser in another time zone sends the same digits and gets the same New York time.
+- A start with seconds, such as `2026-04-12T19:00:30`, returns 400.
+- The seed's `minimumLeadTimeDays` and `whoMayPropose` are not enforced: a start in the past is filed.
 - A start earlier than `1883-11-18T12:04` returns 400. Before that time, the New York offset had seconds, and the server stores only whole minutes.
 - The id comes from the title. A second POST with the same title lands on the first proposal, which keeps its start, place, and summary. A title that gives `winter-screening` lands on the seeded proposal.
 - A title whose id is `new` returns 400, because `/proposals/new` is the form.

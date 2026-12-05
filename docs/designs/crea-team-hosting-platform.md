@@ -125,6 +125,17 @@ One change: an edit by a member under a `"lead"` policy no longer publishes at o
 
 Lessons kept from the capstone: `node:sqlite` held the data with no dependency; views, RSVPs, check-ins and headcount stay four separate numbers; the host scans the guest's pass; pass codes must be signed; first paint fell to about 0.6 seconds with one icon family, CSS motion and server-rendered navigation.
 
+### Decided 5 December 2026
+
+The founder settled these while rewriting `README.md`. Which milestone carries each one is not set.
+
+- **The workspace.** Crea is a shared workspace for a team's events, like Linear and Notion made simple. The screens never say branch, merge or pull request. What sets it apart from a shared document is that, when the organization's policy requires approval, a change waits for it instead of editing the live version.
+- **Requests.** Anyone on the team, or their AI assistant, files a request on an event, such as "the room moved". A request can be assigned and discussed, and someone turns it into a proposed change.
+- **Several proposed changes.** Open question 3 below.
+- **Conflicts.** When two proposed changes edit the same detail, Crea says they conflict and the lead chooses one. The lead can message the people who made them first: by email, by a message inside Crea, or later through Slack.
+- **A team calendar.** One calendar shows every event the organization is planning, proposing or has published, laid out as blocks. Tasks shown the same way are possible; the founder wants to see how Linear does it first.
+- **Any organization first.** Any organization that hosts signs up on its own, and it fits best one that hosts many events. Hosting is the vertical: Crea goes deep on hosting before other kinds of team work. Host first stays the priority; discovery comes later.
+
 ## Design System
 
 Crea Blue. The newest source is `Iterations/crea-blue/app/globals.css` in the capstone folder, then `Iterations/crea-blue/DESIGN.md`.
@@ -138,9 +149,9 @@ Crea Blue. The newest source is `Iterations/crea-blue/app/globals.css` in the ca
 
 ## Open Questions
 
-1. Prices, and what the free tier allows. On 4 December 2026 the founders favoured a price per seat, to be checked against what similar products charge.
+1. Prices, and what the free tier allows. On 4 December 2026 the founders favoured a price per seat, to be checked against what similar products charge. On 5 December the founder also named charging only the people who edit, charging per edit, and charging for AI assistant connections. Not decided.
 2. Page white. Settled on 3 December 2026 (R16): the page is `#FFFFFF` and `#F4F4F4` is for quiet surfaces.
-3. How far "proposed change" goes. This document specifies one pending change per event, accepted or declined by a lead. Branches are not specified.
+3. How far "proposed change" goes. Settled on 5 December 2026: several proposed changes can be open on one event at once, a lead accepts or declines each one, and a change is never built on another change. Which milestone carries this is not set.
 4. What a funded event must collect, given the evaluator note that Crea asks far less than Mason360.
 5. The name. The capstone's naming rounds left Crea under review.
 6. `DESIGN.md` disagrees with its own code on several values, and an older rule against dithered photographs conflicts with the current plan.
