@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { finishSignIn, readSession, sessionCookie, startSignIn } from "../app/lib/auth.ts";
+import { finishSignIn, readSession, sessionCookie, signOut, startSignIn } from "../app/lib/auth.ts";
 
 const keys = {
   WORKOS_API_KEY: "placeholder-not-a-key",
@@ -358,4 +358,101 @@ test("the callback on a deployed build with the placeholder cookie password is a
   const res = await callback("http://127.0.0.1:61234", DEV);
   assert.equal(res.status, 302);
   assert.deepEqual(await readSession(new Request("http://127.0.0.1:61234/whoami", { headers: { Cookie: pair(res.headers.getSetCookie()[0]) } }), PLACEHOLDER, DEV), person);
+});
+
+const LOGOUT = "https://api.workos.com/user_management/sessions/logout";
+const ORIGINS = ["https://crea.amuir8274.workers.dev", "https://m1-02-sign-in-proof-crea.amuir8274.workers.dev", "http://127.0.0.1:61234"];
+// The top bar's Sign out button, as a browser sends it: a POST to /sign-out with whatever cookies it holds.
+const pressing = (origin: string, cookie?: string, method = "POST") => new Request(`${origin}/sign-out`, { method, headers: cookie ? { Cookie: cookie } : {} });
+const sealedFor = async (session: typeof person, origin: string, build = DEPLOYED, password = keys.WORKOS_COOKIE_PASSWORD) =>
+  pair(await sessionCookie(session, password, new URL(`${origin}/callback`), build));
+
+// The answer tells the browser to drop crea-session: one Set-Cookie, empty, over at once, with the path and flags it was set with.
+function assertSessionCleared(res: Response, origin: string, what: string) {
+  const cookies = res.headers.getSetCookie();
+  assert.equal(cookies.length, 1, `${what}: ${cookies.length} cookies set`);
+  assert.equal(pair(cookies[0]), "crea-session=", what);
+  for (const flag of ["Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"]) assert.ok(flags(cookies[0]).includes(flag), `${what}: ${flag} missing from ${cookies[0]}`);
+  assert.equal(flags(cookies[0]).includes("Secure"), origin.startsWith("https:"), what);
+}
+
+test("signing out clears the session cookie and sends the browser to WorkOS's logout address with this session's id and this address's own /sign-in", async (t) => {
+  const asked = t.mock.method(globalThis, "fetch", async () => new Response(null));
+  for (const origin of ORIGINS) {
+    for (const sessionId of ["session_01TEST", "session_01OTHER"]) {
+      const res = await signOut(pressing(origin, `theme=dark; ${await sealedFor({ ...person, sessionId }, origin)}`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED);
+      assert.equal(res.status, 303);
+      const to = new URL(res.headers.get("Location") ?? "");
+      assert.equal(to.origin + to.pathname, LOGOUT);
+      assert.deepEqual(Object.fromEntries(to.searchParams), { session_id: sessionId, return_to: `${origin}/sign-in` });
+      assertSessionCleared(res, origin, `${origin} signed in`);
+    }
+  }
+  assert.equal(asked.mock.callCount(), 0, "the browser goes to WorkOS; the Worker asks it nothing");
+});
+
+test("signing out while signed out, or with a cookie that does not open, clears the cookie and goes to /sign-in, never to WorkOS", async (t) => {
+  const asked = t.mock.method(globalThis, "fetch", async () => new Response(null));
+  const origin = ORIGINS[0];
+  const sealed = (await sealedFor(person, origin)).split("=")[1];
+  const longAgo = pair(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, DEPLOYED, Date.parse("2026-11-01T12:00:00Z")));
+  const cookies = [
+    undefined,
+    "theme=dark",
+    "crea-session=",
+    "crea-session=not-a-sealed-session",
+    `crea-session=${sealed.slice(0, 30)}${sealed[30] === "A" ? "B" : "A"}${sealed.slice(31)}`,
+    `crea-session=v1.${btoa(JSON.stringify({ ...person, exp: 9999999999 }))}`,
+    await sealedFor(person, origin, DEPLOYED, OTHER_PASSWORD),
+    longAgo,
+  ];
+  for (const where of [origin, ORIGINS[2]]) {
+    for (const cookie of cookies) {
+      const res = await signOut(pressing(where, cookie), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED);
+      assert.equal(res.status, 303, `cookie ${cookie}`);
+      assert.equal(res.headers.get("Location"), "/sign-in", `cookie ${cookie}`);
+      assertSessionCleared(res, where, `cookie ${cookie}`);
+    }
+  }
+  assert.equal(asked.mock.callCount(), 0);
+});
+
+test("only a POST signs out: a GET, which any link or image can make a browser send, is refused and leaves the session alone", async () => {
+  const origin = ORIGINS[0];
+  const cookie = await sealedFor(person, origin);
+  for (const method of ["GET", "HEAD", "PUT", "DELETE"]) {
+    for (const sent of [cookie, undefined]) {
+      const res = await signOut(pressing(origin, sent, method), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED);
+      assert.equal(res.status, 405, method);
+      assert.equal(res.headers.get("Allow"), "POST", method);
+      assert.equal(res.headers.get("Location"), null, method);
+      assert.deepEqual(res.headers.getSetCookie(), [], `${method} set a cookie`);
+    }
+  }
+  assert.deepEqual(await readSession(asking(cookie), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person);
+});
+
+test("no cache may keep an answer of /sign-out, which clears one browser's cookie and can carry its session id", async () => {
+  const origin = ORIGINS[0];
+  const cookie = await sealedFor(person, origin);
+  const answers = {
+    "signed in": await signOut(pressing(origin, cookie), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED),
+    "signed out": await signOut(pressing(origin), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED),
+    "a garbled cookie": await signOut(pressing(origin, "crea-session=not-a-sealed-session"), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED),
+    "a GET": await signOut(pressing(origin, cookie, "GET"), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED),
+  };
+  assert.deepEqual([answers["signed in"].status, answers["signed out"].status, answers["a garbled cookie"].status, answers["a GET"].status], [303, 303, 303, 405]);
+  for (const [what, res] of Object.entries(answers)) assert.equal(res.headers.get("Cache-Control"), "no-store", `/sign-out ${what}`);
+});
+
+test("signing out on a deployed build with a placeholder, missing or short cookie password is an error; the local runner signs out", async () => {
+  const cookie = await sealedFor(person, ORIGINS[2], DEV, PLACEHOLDER);
+  for (const sent of [cookie, undefined]) {
+    await assert.rejects(signOut(pressing(ORIGINS[0], sent), PLACEHOLDER, DEPLOYED), /WORKOS_COOKIE_PASSWORD is a placeholder/);
+    for (const bad of [undefined, "", "short"]) await assert.rejects(signOut(pressing(ORIGINS[0], sent), bad as string, DEPLOYED), /WORKOS_COOKIE_PASSWORD/);
+  }
+  const res = await signOut(pressing(ORIGINS[2], cookie), PLACEHOLDER, DEV);
+  assert.equal(res.status, 303);
+  assert.equal(new URL(res.headers.get("Location") ?? "").searchParams.get("session_id"), person.sessionId);
+  assertSessionCleared(res, ORIGINS[2], "the local runner");
 });

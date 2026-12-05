@@ -182,3 +182,30 @@ export async function finishSignIn(request: Request, keys: Keys, devBuild: boole
   headers.append("Set-Cookie", `${SIGN_IN_COOKIE}=; ${cookieFlags(address, 0)}`);
   return new Response(null, { status: 302, headers });
 }
+
+// POST /sign-out, the top bar's Sign out button. It clears this browser's session cookie. When the cookie held a
+// session it sends the browser to WorkOS's logout address, which ends WorkOS's own session, so the next sign-in
+// asks for the password again, and then sends the browser to /sign-in on the address this request came in on.
+// The Worker itself asks WorkOS nothing. The redirect is a 303 because it answers a POST and the next request
+// must be a GET. Any other method is refused and changes nothing: a link, an image or a prefetch on any page
+// can make a browser send a GET with the cookie.
+export async function signOut(request: Request, cookiePassword: string, devBuild: boolean): Promise<Response> {
+  if (request.method !== "POST") {
+    return new Response("Sign out with the Sign out button.\n", {
+      status: 405,
+      headers: { Allow: "POST", "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+  const address = new URL(request.url);
+  const session = await readSession(request, cookiePassword, devBuild);
+  let to = "/sign-in";
+  if (session) {
+    const logout = new URL(`${WORKOS}/user_management/sessions/logout`);
+    logout.search = new URLSearchParams({ session_id: session.sessionId, return_to: new URL("/sign-in", address).href }).toString();
+    to = logout.href;
+  }
+  return new Response(null, {
+    status: 303,
+    headers: { Location: to, "Cache-Control": "no-store", "Set-Cookie": `${SESSION_COOKIE}=; ${cookieFlags(address, 0)}` },
+  });
+}
