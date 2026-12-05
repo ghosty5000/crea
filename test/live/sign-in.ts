@@ -5,7 +5,9 @@
 // It always checks Crea's own half of sign-in: signed-out and garbled requests go to /sign-in, /sign-in
 // sends the browser to WorkOS with this runner's own callback address, /callback refuses a state it did
 // not hand out, and a session sealed here with WORKOS_COOKIE_PASSWORD makes /whoami show its email
-// and pass the design check (DESIGN.md).
+// and pass the design check (DESIGN.md). Then it presses Sign out with that session: POST /sign-out clears
+// the cookie and sends the browser to WorkOS's logout address, which this script does not follow, and the
+// same POST with no cookie lands on /sign-in.
 // With WORKOS_TEST_EMAIL and WORKOS_TEST_PASSWORD set (Doppler config dev) it also asks WorkOS staging
 // two things: does it accept this runner's callback address, and does it know the test person's password.
 // Typing that password into WorkOS's hosted page needs a real browser, which this script does not drive.
@@ -23,11 +25,13 @@ const testEmail = process.env.WORKOS_TEST_EMAIL;
 const testPassword = process.env.WORKOS_TEST_PASSWORD;
 const NEXT = "doppler run -p crea -c dev -- npm run live -- sign-in";
 const AUTHORIZE = "https://api.workos.com/user_management/authorize";
+const LOGOUT = "https://api.workos.com/user_management/sessions/logout";
 // A documentation address (RFC 5737), as in health.ts: the Worker sees a request for a public https host.
 const PUBLIC = "192.0.2.1";
 // sessionCookie's devBuild: this script only ever runs against the local runner, where the placeholder password of checks.yml is allowed.
 const LOCAL_RUNNER = true;
-// A session sealed here never came from WorkOS, so its session id is a stand-in. /whoami does not use it.
+// A session sealed here never came from WorkOS, so its session id is a stand-in. /whoami does not use it, and
+// /sign-out puts it in the logout address, which is never followed.
 const SESSION_ID = "session_live_script";
 const NOT_DRIVEN = "not driven: typing the password into WorkOS's hosted page needs a real browser";
 
@@ -48,12 +52,15 @@ const pair = (setCookie: string) => setCookie.split(";")[0];
 const name = (setCookie: string) => pair(setCookie).split("=")[0];
 const flags = (setCookie: string) => setCookie.split("; ").slice(1);
 
-async function get(path: string, file: string, cookie?: string): Promise<Got> {
-  const res = await fetch(`${base}${path}`, { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
+async function get(path: string, file: string, cookie?: string, method = "GET"): Promise<Got> {
+  const res = await fetch(`${base}${path}`, { method, redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
   const got = { status: res.status, body: await res.text(), location: res.headers.get("Location"), cookies: res.headers.getSetCookie(), cacheControl: res.headers.get("Cache-Control") };
-  save(file, got, `GET ${path.split("?")[0]}${cookie ? ` with the cookie ${cookie.split("=")[0]}` : ""}`);
+  save(file, got, `${method} ${path.split("?")[0]}${cookie ? ` with the cookie ${cookie.split("=")[0]}` : ""}`);
   return got;
 }
+
+// The top bar's Sign out button, as a browser sends it. The redirect is read, never followed.
+const post = (path: string, file: string, cookie?: string) => get(path, file, cookie, "POST");
 
 // fetch does not send a Host header of the caller's choosing, so a request posing as a public https host uses node:http.
 function getAsPublic(path: string, file: string): Promise<Got> {
@@ -93,6 +100,31 @@ function signInProblems(got: Got, origin: string): string[] {
   if (!cookie || !flags(cookie).includes("HttpOnly") || !flags(cookie).includes("SameSite=Lax") || flags(cookie).includes("Secure") !== secure) {
     problems.push(`GET /sign-in on ${origin} set the cookie flags ${cookie ? flags(cookie).join("; ") : "of no cookie"}, not HttpOnly, SameSite=Lax and ${secure ? "Secure" : "no Secure"}`);
   }
+  return problems;
+}
+
+// Whether the answer tells the browser to drop crea-session, with the flags it was set with.
+function clearsSession(got: Got): boolean {
+  const cleared = got.cookies.filter((c) => name(c) === "crea-session");
+  return cleared.length === 1 && pair(cleared[0]) === "crea-session=" && ["Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"].every((flag) => flags(cleared[0]).includes(flag));
+}
+
+// What POST /sign-out must answer: a 303 that clears the session cookie and goes to WorkOS's logout address with
+// the session's id and this runner's own /sign-in when the request was signed in, and to /sign-in when it was not.
+function signOutProblems(got: Got, signedIn: boolean): string[] {
+  const what = `POST /sign-out ${signedIn ? "with a session sealed here" : "with no cookie"}`;
+  const problems = cacheProblems(got, what, "no-store");
+  if (!clearsSession(got)) problems.push(`${what} set the cookies ${got.cookies.map((c) => `${name(c)} (${flags(c).join("; ")})`).join(", ") || "none"}, not one empty crea-session with Max-Age=0`);
+  if (!signedIn) {
+    if (got.status !== 303 || got.location !== "/sign-in") problems.push(`${what} returned ${got.status} to ${got.location}, not a 303 to /sign-in`);
+    return problems;
+  }
+  const to = got.location ? new URL(got.location, base) : undefined;
+  if (got.status !== 303 || !to || to.origin + to.pathname !== LOGOUT) {
+    return [...problems, `${what} returned ${got.status} to ${to ? to.origin + to.pathname : "nowhere"}, not a 303 to ${LOGOUT}`];
+  }
+  if (to.searchParams.get("session_id") !== SESSION_ID) problems.push(`${what} gave WorkOS the session id ${to.searchParams.get("session_id")}, not the one in the cookie`);
+  if (to.searchParams.get("return_to") !== `${base}/sign-in`) problems.push(`${what} asked WorkOS to come back to ${to.searchParams.get("return_to")}, not ${base}/sign-in`);
   return problems;
 }
 
@@ -186,6 +218,7 @@ async function check(): Promise<LiveResult> {
   }
 
   let whoami: Got | undefined;
+  let signOut: Got | undefined;
   if (!cookiePassword) {
     problems.push("WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed and the Worker has no password to open one with");
   } else {
@@ -197,7 +230,17 @@ async function check(): Promise<LiveResult> {
     problems.push(...cacheProblems(whoami, "GET /whoami with a session sealed here", "private, no-store"));
     const design = await designChecks(`${base}/whoami`, [{ name: name(cookie), value: cookie.slice(cookie.indexOf("=") + 1), url: base as string }]);
     if (design.length > 0) problems.push(`the design checks failed on /whoami signed in: ${design.join("; ")}`);
+
+    const byLink = await get("/sign-out", "8-sign-out-get.txt", cookie);
+    if (byLink.status !== 405 || byLink.cookies.length > 0) {
+      problems.push(`GET /sign-out with a session sealed here returned ${byLink.status} and set ${byLink.cookies.map(name).join(", ") || "no cookie"}, not a 405 that leaves the session alone`);
+    }
+    problems.push(...cacheProblems(byLink, "GET /sign-out with a session sealed here", "no-store"));
+    signOut = await post("/sign-out", "9-sign-out-signed-in.txt", cookie);
+    problems.push(...signOutProblems(signOut, true));
   }
+  const signOutSignedOut = await post("/sign-out", "10-sign-out-signed-out.txt");
+  problems.push(...signOutProblems(signOutSignedOut, false));
 
   const result = {
     signedOut: signedOut.status,
@@ -207,6 +250,10 @@ async function check(): Promise<LiveResult> {
     wrongState: refused.status,
     whoami: whoami?.status,
     email: whoami && shows(whoami, person.email) ? person.email : null,
+    signOut: signOut?.status,
+    signOutAddress: signOut?.location ? signOut.location.split("?")[0] : null,
+    signOutReturnTo: signOut?.location ? new URL(signOut.location, base).searchParams.get("return_to") : null,
+    signOutSignedOut: signOutSignedOut.location,
     ...workos,
   };
   if (problems.length === 0) return { ok: true, ...result };

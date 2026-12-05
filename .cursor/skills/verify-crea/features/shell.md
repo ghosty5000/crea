@@ -17,7 +17,7 @@ The root page shows the Crea Blue top bar and a heading in Host Grotesk, and loa
 
 - Run `npm run dev` and open `/` on the address it prints, usually `http://localhost:5173/`.
 - On a phone, open the PR's preview address, `https://<branch>-crea.amuir8274.workers.dev/`, such as `https://m1-04-crea-blue-shell-crea.amuir8274.workers.dev/`. The local runner serves plain `http://` only to the laptop's own addresses, so a phone on the same Wi-Fi is sent to `https://`, which the local runner does not answer.
-- Events, New event and Sign out lead to pages that later PRs add (m1-08, m1-10, m1-11). Until then each answers 404.
+- Events and New event lead to pages that later PRs add (m1-10, m1-11). Until then each answers 404. Sign out posts to `/sign-out`, which `features/sign-in.md` covers.
 
 ## Driving it with verify-crea
 
