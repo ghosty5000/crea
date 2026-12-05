@@ -44,5 +44,6 @@ Preconditions:
 - WorkOS comes back to `/sign-in` only when that address is on the environment's list of sign-out addresses. WorkOS's page for its logout address does not say what it does with an address that is not on the list, and nobody has run that from Crea.
 - Sign-out tells this browser to drop its cookie. It cannot recall a copy: Crea reads the cookie without asking WorkOS, so a copied cookie value still opens until its 7 days end.
 - A form on another site can post to `/sign-out`. The browser sends no `SameSite=Lax` cookie with that post, so it clears Crea's cookie at most and never reaches WorkOS's logout.
+- Sign-out clears Crea's cookie in the same answer that sends the browser to WorkOS's logout. If the browser stops between those two hops (closed, offline), the person is signed out of Crea but WorkOS still has their session, so the next sign-in may skip the password. Signing in and pressing Sign out again ends it.
 - The session cookie is a working sign-in for 7 days wherever the same cookie password is in use. The script never prints or saves it.
 - Never add a `.dev.vars` file. Keys reach the runner only through `doppler run -p crea -c dev --`.
