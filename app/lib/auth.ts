@@ -166,9 +166,12 @@ export async function finishSignIn(request: Request, keys: Keys, devBuild: boole
         code,
         code_verifier: verifier,
       }),
+      // 10 s: long enough for one slow answer to a single small request, short enough that the person is still
+      // at the page to try again. The signal also ends a stalled read of the answer's body in personFrom.
+      signal: AbortSignal.timeout(10_000),
     });
   } catch (err) {
-    // Not sent again: WorkOS may have used the code before the connection failed.
+    // Not sent again: WorkOS may have used the code before the connection failed or the deadline passed.
     console.error(`sign-in: WorkOS could not be reached with the code (${err instanceof Error ? `${err.name}: ${err.message}` : "not an Error"})`);
     return refused(address);
   }

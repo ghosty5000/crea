@@ -335,6 +335,48 @@ test("the callback gives the retry answer, clears the sign-in cookie and asks on
   for (const secret of ["the-code", keys.WORKOS_API_KEY, pair(cookie).split(".")[1]]) assert.ok(!line.includes(secret), "the log line holds the code, the key or the verifier");
 });
 
+test("the callback asks WorkOS with a deadline, and gives the retry answer and asks once when the deadline passes", async (t) => {
+  const { to, cookie } = await begin("https://crea.amuir8274.workers.dev/sign-in");
+  // The deadline is a signal this test aborts, so no test waits ten seconds.
+  const deadline = new AbortController();
+  const timeouts = t.mock.method(AbortSignal, "timeout", () => deadline.signal);
+  let reached = () => {};
+  const asking = new Promise<void>((resolve) => (reached = resolve));
+  // A WorkOS that never answers: fetch settles only when its signal aborts, with the signal's reason, as fetch does.
+  const asked = t.mock.method(globalThis, "fetch", (_input: RequestInfo | URL, init?: RequestInit) => {
+    reached();
+    const signal = init?.signal;
+    if (!signal) return Promise.reject(new Error("the request to WorkOS has no signal, so it would wait for good"));
+    return new Promise<Response>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  });
+  const logged = t.mock.method(console, "error", () => {});
+  const answer = finishSignIn(
+    new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }),
+    keys,
+    DEPLOYED,
+  );
+  await asking;
+  assert.deepEqual(
+    timeouts.mock.calls.map((call) => call.arguments),
+    [[10_000]],
+    "the request to WorkOS carries a 10 s deadline, so a server that never answers cannot hold /callback open",
+  );
+  deadline.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+  const res = await answer;
+  assert.equal(asked.mock.callCount(), 1, "WorkOS may already have used the code, so it is not sent again");
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /Open \/sign-in to try again/);
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  const [used, ...more] = res.headers.getSetCookie();
+  assert.deepEqual(more, [], "no session cookie is set");
+  assert.equal(pair(used), `${pair(cookie).split("=")[0]}=`);
+  assert.ok(flags(used).includes("Max-Age=0"), "the one-time sign-in cookie is cleared");
+  assert.equal(logged.mock.callCount(), 1);
+  const line = logged.mock.calls[0].arguments.join(" ");
+  assert.match(line, /TimeoutError/);
+  for (const secret of ["the-code", keys.WORKOS_API_KEY, pair(cookie).split(".")[1]]) assert.ok(!line.includes(secret), "the log line holds the code, the key or the verifier");
+});
+
 test("no cache may keep an answer of /sign-in or /callback, which carry one browser's cookies (review finding 2)", async (t) => {
   const origin = "https://crea.amuir8274.workers.dev";
   const callback = async (answer: () => Response, state?: string) => {

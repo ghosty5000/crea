@@ -46,15 +46,16 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 |---|---|
 | `app/` | The new app. It holds React Router routes in TypeScript. `app/routes.ts` lists every address. |
 | `workers/app.ts` | The entry point that Cloudflare runs. |
+| `migrations/` | The D1 database's migrations, in the order `wrangler` applies them. |
 | `public/` | Files the app serves as they are. `public/fonts/` holds Host Grotesk and Inter, with each family's licence. |
-| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. |
+| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, and `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs. |
 | `test/` | Unit tests. `npm test` runs them. |
 | `test/live/` | Live scripts for the new app. `npm run live` runs them. Helpers they share go in `test/live/lib/`. |
 | `src/`, `data/`, `test/*.js` | The old Node server, its seed file and its tests. Do not add to them or copy from them. |
 | `test/publish-rule.test.ts` | The proof of hard limit 6 in `STACK.md`. It still drives the old server. `.cursor/skills/verify-publish-rule/SKILL.md` explains it. |
 | `.cursor/skills/` | The two verification skills. |
 | `.githooks/` | The commit hook described above. |
-| `.github/workflows/checks.yml` | The checks that GitHub runs on every PR: the type check, the unit tests, the live scripts and a package audit. |
+| `.github/workflows/checks.yml` | The checks that GitHub runs on every PR: the type check, the lint, the unit tests, the live scripts and a package audit. |
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/ideas/` | The founders' notes on ideas for later. Not a plan. |
