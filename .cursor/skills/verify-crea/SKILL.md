@@ -148,7 +148,7 @@ The member gets 403 and the command exits 1. With `--member film-club-lead` it p
 
 `bench-approve` and `bench-file` measure Publish and filing. Each needs port 4317 free, so run `cleanup` first. Each starts and stops its own servers.
 
-Every command above prints one JSON object. On a failure, `ok` is false, `error` names the next command to run, and the exit code is 1. The files under `features/old-server/` hold the full recipe and the expected output for each feature.
+`sign-in`, `bench-sign-in` and the drive and bench commands print one JSON object; on a failure, `ok` is false, `error` names the next command to run, and the exit code is 1. `launch`, `doctor` and `cleanup` print one plain line, such as `launch pid=<pid>`; on a failure they print only the message to stderr and exit 1. The files under `features/old-server/` hold the full recipe and the expected output for each feature.
 
 Start from the pending seed unless the feature file says otherwise. A 200 public page is not proof of Publish unless the earlier public response was 404. Do not call a guest page verified when it was only read after a different process had already published.
 
@@ -163,7 +163,7 @@ Start from the pending seed unless the feature file says otherwise. A 200 public
 
 `file-proposal` writes `before-public.txt`, `post.txt`, and `after-public.txt` under `.cursor/skills/verify-crea/evidence/file/`.
 
-Each drive overwrites its files, and a failed drive does too. The files are in git, so `git diff` on `evidence/` after a drive shows any change in what the page returned. After a failed drive, run `cleanup`, `launch`, and the drive again before you read them.
+Each drive overwrites its files, and a drive that fails after its requests ran does too. A drive that fails before its requests, because no server is launched or a sign-in failed, writes nothing and leaves the older files. The files are in git, so `git diff` on `evidence/` after a drive shows any change in what the page returned. After a failed drive, run `cleanup`, `launch`, and the drive again before you read them.
 
 A Publish pass has a 404 public response that does not contain `Winter screening`, a 200 proposal response that contains the Publish button, a 303 whose location is `/events/winter-screening`, and a 200 public response whose heading is `Winter screening` and which has no Publish button.
 
@@ -173,8 +173,8 @@ A Publish pass has a 404 public response that does not contain `Winter screening
 node .cursor/skills/verify-crea/verify.mjs cleanup
 ```
 
-Cleanup sends SIGTERM to the pid in `run/server.pid`. It deletes `run/server.pid`, `run/server.log`, and `run/session.cookie`. It does not delete `evidence/`.
+Cleanup sends SIGTERM to the pid in `run/server.pid` and does not wait for it to exit. It deletes `run/server.pid`, `run/server.log`, and `run/session.cookie`. It does not delete `evidence/`. With nothing launched there is no `run/server.pid`, so it prints an `ENOENT` error and exits 1; that is safe to ignore.
 
 ### Helpers
 
-Run `verify.mjs` with no command to print every command it accepts.
+Run `verify.mjs` with no command to print every command it accepts. It prints them to stderr and exits 1.
