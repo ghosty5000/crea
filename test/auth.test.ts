@@ -25,21 +25,36 @@ const pair = (setCookie: string) => setCookie.split(";")[0];
 const flags = (setCookie: string) => setCookie.split("; ").slice(1);
 const asking = (cookie?: string) => new Request("https://crea.amuir8274.workers.dev/whoami", { headers: cookie ? { Cookie: cookie } : {} });
 
-// Seals any record with auth.ts's key and cipher and leaves off the version mark, so a test can hold
-// cookies auth.ts would never make: one from before the mark, or one whose record is missing a field.
-async function seal(record: unknown, cookiePassword: string): Promise<string> {
+// auth.ts's key and cipher, rebuilt here so a test can hold cookies auth.ts would never make: one from before
+// the mark, one sealed under another mark, or one whose record is missing a field.
+async function sealingKey(cookiePassword: string): Promise<CryptoKey> {
   const text = new TextEncoder();
   const secret = await crypto.subtle.importKey("raw", text.encode(cookiePassword), "HKDF", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey(
+  return crypto.subtle.deriveKey(
     { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: text.encode("crea-session") },
     secret,
     { name: "AES-GCM", length: 256 },
     false,
-    ["encrypt"],
+    ["encrypt", "decrypt"],
   );
+}
+
+// Seals any record under `mark` and leaves the mark off the front. An empty mark seals under none.
+async function seal(record: unknown, cookiePassword: string, mark = "v1."): Promise<string> {
+  const text = new TextEncoder();
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, text.encode(JSON.stringify(record)));
+  const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: text.encode(mark) }, await sealingKey(cookiePassword), text.encode(JSON.stringify(record)));
   return Buffer.concat([iv, new Uint8Array(box)]).toString("base64url");
+}
+
+// Whether sealed bytes, without a mark in front, open under `mark`.
+async function opens(sealed: string, cookiePassword: string, mark: string): Promise<boolean> {
+  const bytes = Buffer.from(sealed, "base64url");
+  const cipher = { name: "AES-GCM", iv: bytes.subarray(0, 12), additionalData: new TextEncoder().encode(mark) };
+  return crypto.subtle.decrypt(cipher, await sealingKey(cookiePassword), bytes.subarray(12)).then(
+    () => true,
+    () => false,
+  );
 }
 const inAnHour = () => Math.floor(Date.now() / 1000) + 3600;
 
@@ -116,6 +131,20 @@ test("a cookie with no version mark, or with another one, is signed out even tho
   // The same sealed bytes under v1 are a session, so the lines above were refused for their mark alone.
   assert.deepEqual(await readSession(asking(`crea-session=v1.${old}`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person);
   assert.match(pair(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, DEPLOYED)), /^crea-session=v1\.[\w-]+$/);
+});
+
+test("the version mark is sealed in: bytes sealed under another mark, or under none, do not open as v1 (review finding 1)", async () => {
+  const record = { ...person, exp: inAnHour() };
+  for (const mark of ["v2.", "v0.", "V1.", "v1", ""]) {
+    const other = await seal(record, keys.WORKOS_COOKIE_PASSWORD, mark);
+    assert.equal(await readSession(asking(`crea-session=v1.${other}`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null, `sealed under the mark "${mark}"`);
+  }
+  assert.deepEqual(await readSession(asking(`crea-session=v1.${await seal(record, keys.WORKOS_COOKIE_PASSWORD, "v1.")}`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person);
+
+  // The cookie auth.ts makes today: a later reader that expects v2 will not open it, whatever mark is put in front.
+  const made = pair(await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, HTTPS, DEPLOYED)).slice("crea-session=v1.".length);
+  assert.equal(await opens(made, keys.WORKOS_COOKIE_PASSWORD, "v1."), true, "auth.ts's own cookie opens under v1");
+  for (const mark of ["v2.", ""]) assert.equal(await opens(made, keys.WORKOS_COOKIE_PASSWORD, mark), false, `auth.ts's own cookie opens under the mark "${mark}"`);
 });
 
 test("a session with no session id from WorkOS is signed out", async () => {
