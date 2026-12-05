@@ -8,6 +8,9 @@ const WORKOS = "https://api.workos.com";
 const SESSION_COOKIE = "crea-session";
 const SIGN_IN_COOKIE = "crea-sign-in";
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
+// Starts every sealed session. A cookie with another mark, or none, is signed out, so changing what is
+// sealed and this mark together retires every older cookie.
+const SESSION_VERSION = "v1.";
 // WorkOS's codes last ten minutes, so the cookie that pairs a browser with its sign-in does too.
 const SIGN_IN_SECONDS = 600;
 
@@ -68,17 +71,17 @@ export async function sessionCookie(session: Session, cookiePassword: string, ad
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const record = { userId: session.userId, email: session.email, exp: Math.floor(now / 1000) + SESSION_SECONDS };
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(JSON.stringify(record))));
-  return `${SESSION_COOKIE}=${toBase64Url(new Uint8Array([...iv, ...sealed]))}; ${cookieFlags(address, SESSION_SECONDS)}`;
+  return `${SESSION_COOKIE}=${SESSION_VERSION}${toBase64Url(new Uint8Array([...iv, ...sealed]))}; ${cookieFlags(address, SESSION_SECONDS)}`;
 }
 
-// The one place a request becomes signed in or signed out. No cookie, a cookie that does not open with
-// this password, one that was changed, and one past its seven days are all signed out.
+// The one place a request becomes signed in or signed out. No cookie, a cookie without this version's mark,
+// one that does not open with this password, one that was changed, and one past its seven days are all signed out.
 export async function readSession(request: Request, cookiePassword: string, devBuild: boolean, now = Date.now()): Promise<Session | null> {
   const key = await sealingKey(cookiePassword, devBuild);
   const sealed = cookieValue(request, SESSION_COOKIE);
-  if (!sealed) return null;
+  if (!sealed?.startsWith(SESSION_VERSION)) return null;
   try {
-    const bytes = fromBase64Url(sealed);
+    const bytes = fromBase64Url(sealed.slice(SESSION_VERSION.length));
     const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, key, bytes.subarray(12));
     const record: unknown = JSON.parse(new TextDecoder().decode(opened));
     if (typeof record !== "object" || record === null) return null;

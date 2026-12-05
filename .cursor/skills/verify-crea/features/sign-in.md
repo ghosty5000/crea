@@ -6,8 +6,8 @@ A person signs in on WorkOS's hosted page and comes back to Crea, which remember
 
 - `sign-in-redirect` answers `GET /sign-in` with a 302 to `https://api.workos.com/user_management/authorize`. Its `redirect_uri` is `/callback` on the address the request came in on, so the local runner, each preview and the deployed site each get sent back to themselves. It sets the one-time cookie `crea-sign-in`, which is `HttpOnly`, `SameSite=Lax`, lasts 10 minutes, and is `Secure` when the address is `https://`.
 - `callback` answers `GET /callback?code=…&state=…`. It accepts the code only when `state` is the one in this browser's `crea-sign-in` cookie. Then it asks WorkOS once who the code belongs to, sets `crea-session`, clears `crea-sign-in` and sends the browser to `/whoami`. Any other request gets a 400 with `Sign-in did not finish. Open /sign-in to try again.` and no session.
-- `session-cookie` is `crea-session`: the person's WorkOS id and email, sealed with `WORKOS_COOKIE_PASSWORD`. It is `HttpOnly`, `SameSite=Lax`, lasts 7 days, and is `Secure` when the address is `https://`. Crea reads it without asking WorkOS.
-- `whoami` answers `GET /whoami` with a page that says `Signed in as <email>`. With no cookie, a garbled cookie, a cookie sealed with another password or one older than 7 days, it answers with a 302 to `/sign-in`.
+- `session-cookie` is `crea-session`: the person's WorkOS id and email, sealed with `WORKOS_COOKIE_PASSWORD`. Its value starts with the version mark `v1.`. It is `HttpOnly`, `SameSite=Lax`, lasts 7 days, and is `Secure` when the address is `https://`. Crea reads it without asking WorkOS.
+- `whoami` answers `GET /whoami` with a page that says `Signed in as <email>`. With no cookie, a garbled cookie, a cookie without the `v1.` mark, a cookie sealed with another password or one older than 7 days, it answers with a 302 to `/sign-in`.
 
 ## How to get to it (user POV)
 
