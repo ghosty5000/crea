@@ -122,6 +122,16 @@ test("a deployed build refuses the placeholder cookie password of checks.yml, wh
   assert.deepEqual(await readSession(asking(pair(cookie)), PLACEHOLDER, DEV), person);
 });
 
+test("a deployed build refuses a placeholder cookie password in any letter case, which the local runner accepts (review finding 4)", async () => {
+  for (const password of [PLACEHOLDER.toUpperCase(), PLACEHOLDER.replace("placeholder", "Placeholder"), `${randomBytes(32).toString("hex")}-plAceHolder`]) {
+    assert.ok(password.length >= 32 && !password.includes("placeholder"), "this test needs a long password with no lower-case placeholder in it");
+    await assert.rejects(sessionCookie(person, password, HTTPS, DEPLOYED), /WORKOS_COOKIE_PASSWORD is a placeholder/);
+    await assert.rejects(readSession(asking(), password, DEPLOYED), /WORKOS_COOKIE_PASSWORD is a placeholder/);
+    const cookie = await sessionCookie(person, password, LOCAL, DEV);
+    assert.deepEqual(await readSession(asking(pair(cookie)), password, DEV), person);
+  }
+});
+
 test("a cookie with no version mark, or with another one, is signed out even though the password opens it", async () => {
   const old = await seal({ ...person, exp: inAnHour() }, keys.WORKOS_COOKIE_PASSWORD);
   assert.equal(await readSession(asking(`crea-session=${old}`), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), null, "no version mark");
