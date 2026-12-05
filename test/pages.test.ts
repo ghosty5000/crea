@@ -53,9 +53,15 @@ const checked = (live: string[]) =>
 function undesigned(routes: string, live: string[]): string[] {
   const addresses = checked(live);
   return pages(routes).filter((path) => {
-    // `:slug` in a route matches whatever the script puts in that one segment, such as ${slug}.
-    const segments = path.split("/").map((s) => (s.startsWith(":") ? "[^/`?#]+" : s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    const address = path === "" ? /^(base|`\$\{base\}\/?([?#][^`]*)?`)$/ : new RegExp(`^\`\\$\\{base\\}/${segments.join("/")}([?#][^\`]*)?\`$`);
+    // `:slug` in a route matches whatever the script puts in that one segment, such as ${slug}; a segment ending in `?`,
+    // such as `:lang?`, may also be left out, as React Router allows.
+    const segment = (s: string) => {
+      const optional = s.endsWith("?");
+      const name = optional ? s.slice(0, -1) : s;
+      const one = `/${name.startsWith(":") ? "[^/`?#]+" : name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
+      return optional ? `(?:${one})?` : one;
+    };
+    const address = path === "" ? /^(base|`\$\{base\}\/?([?#][^`]*)?`)$/ : new RegExp(`^\`\\$\\{base\\}${path.split("/").map(segment).join("")}([?#][^\`]*)?\`$`);
     return !addresses.some((a) => address.test(a));
   });
 }
@@ -98,6 +104,14 @@ test("a nested page is checked at its full address, and a nested index page at i
   assert.deepEqual(undesigned(routes(nested), live), ["account", "o/:slug/events", "account"]);
   const fixed = [...live, "await designChecks(`${base}/account`);", "await designChecks(`${base}/o/${slug}/events`);"];
   assert.deepEqual(undesigned(routes(nested), fixed), []);
+});
+
+test("an optional segment may be filled or left out, and a required one may not be left out (review finding on #24)", () => {
+  const optional = routes('  ...prefix(":lang?", [route("about", "routes/about.tsx")]),\n  route("o/:slug", "routes/org.tsx"),\n');
+  const base = ["await designChecks(`${base}/whoami`);", "await designChecks(`${base}/o/${slug}`);"];
+  assert.deepEqual(undesigned(optional, [...base, "await designChecks(`${base}/about`);"]), []);
+  assert.deepEqual(undesigned(optional, [...base, "await designChecks(`${base}/${lang}/about`);"]), []);
+  assert.deepEqual(undesigned(optional, ["await designChecks(`${base}/whoami`);", "await designChecks(`${base}/o`);", "await designChecks(`${base}/about`);"]), ["o/:slug"]);
 });
 
 test("a check on another page, or a longer address, does not count", () => {
