@@ -4,7 +4,8 @@
 //
 // It always checks Crea's own half of sign-in: signed-out and garbled requests go to /sign-in, /sign-in
 // sends the browser to WorkOS with this runner's own callback address, /callback refuses a state it did
-// not hand out, and a session sealed here with WORKOS_COOKIE_PASSWORD makes /whoami show its email.
+// not hand out, and a session sealed here with WORKOS_COOKIE_PASSWORD makes /whoami show its email
+// and pass the design check (DESIGN.md).
 // With WORKOS_TEST_EMAIL and WORKOS_TEST_PASSWORD set (Doppler config dev) it also asks WorkOS staging
 // two things: does it accept this runner's callback address, and does it know the test person's password.
 // Typing that password into WorkOS's hosted page needs a real browser, which this script does not drive.
@@ -13,6 +14,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { sessionCookie } from "../../app/lib/auth.ts";
 import type { LiveResult } from "../../scripts/live.ts";
+import { designChecks } from "./lib/design-checks.ts";
 
 const base = process.env.CREA_URL;
 const evidence = process.env.CREA_EVIDENCE_DIR;
@@ -120,11 +122,6 @@ async function testPerson(): Promise<{ status: number; code?: string; person?: P
   return { status: res.status, code, person };
 }
 
-async function signedIn(person: Person, file: string): Promise<Got> {
-  if (!base || !cookiePassword) throw new Error("WORKOS_COOKIE_PASSWORD is not set");
-  return get("/whoami", file, pair(await sessionCookie({ ...person, sessionId: SESSION_ID }, cookiePassword, new URL(base), LOCAL_RUNNER)));
-}
-
 const shows = (got: Got, email: string) => got.status === 200 && got.body.includes(`Signed in as ${email}`);
 
 async function check(): Promise<LiveResult> {
@@ -192,11 +189,14 @@ async function check(): Promise<LiveResult> {
   if (!cookiePassword) {
     problems.push("WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed and the Worker has no password to open one with");
   } else {
-    whoami = await signedIn(person, "7-whoami-signed-in.txt");
+    const cookie = pair(await sessionCookie({ ...person, sessionId: SESSION_ID }, cookiePassword, new URL(base as string), LOCAL_RUNNER));
+    whoami = await get("/whoami", "7-whoami-signed-in.txt", cookie);
     if (!shows(whoami, person.email)) {
       problems.push(`GET /whoami with a session sealed here returned ${whoami.status} without "Signed in as ${person.email}"; the Worker did not open it with the same WORKOS_COOKIE_PASSWORD`);
     }
     problems.push(...cacheProblems(whoami, "GET /whoami with a session sealed here", "private, no-store"));
+    const design = await designChecks(`${base}/whoami`, [{ name: name(cookie), value: cookie.slice(cookie.indexOf("=") + 1), url: base as string }]);
+    if (design.length > 0) problems.push(`the design checks failed on /whoami signed in: ${design.join("; ")}`);
   }
 
   const result = {
