@@ -1,11 +1,22 @@
 # M1 plan: the real base
 
-Status: APPROVED, revision 5, and being built. The founder approved this plan on 3 December 2026. Revision 5, of 9 December 2026, folds in the changes he approved from the plan review of that day: the database design in `m1-05-schema`, organization isolation that the type check enforces, a new build order, and two new PRs that harden sign-in. "Build order from 9 December 2026" below says what moved. The "Landing order" table keeps each PR's number, which is now only its name.
+Status: APPROVED, revision 6, FROZEN, and being built. The founder approved this plan on 3 December 2026. Revision 5, of 9 December 2026, folds in the changes he approved from the plan review of that day: the database design in `m1-05-schema`, organization isolation that the type check enforces, a new build order, and two new PRs that harden sign-in. "Build order from 9 December 2026" below says what moved. The "Landing order" table keeps each PR's number, which is now only its name. Revision 6, of the same day, adds the "less paperwork" changes he approved: fewer speed tests, a frozen plan, and a scope check by folder. "How this plan changes from now on" says what frozen means.
 Written 3 December 2026 from `docs/designs/crea-team-hosting-platform.md` and brought in line with `STACK.md`, the founder-approved stack, the same day. `STACK.md` is the rule; if this plan and that file ever disagree, that file wins. Where that document's engineering review and its section "Change of 3 December 2026" disagree, the later section wins, and so does this plan.
 
-The goal is Crea running at one public HTTPS address on Cloudflare, with real accounts through WorkOS, many teams kept separate, the host loop rebuilt (propose, approve, publish, history), and Crea Blue on every page. You run this plan box by box. You do not start a PR until every PR it waits for has its unit, live and perf boxes checked.
+The goal is Crea running at one public HTTPS address on Cloudflare, with real accounts through WorkOS, many teams kept separate, the host loop rebuilt (propose, approve, publish, history), and Crea Blue on every page. You run this plan box by box. You do not start a PR until every PR it waits for has its unit and live boxes checked.
 
 A plain-language summary for the founder is the last section.
+
+## How this plan changes from now on
+
+The plan is frozen at revision 6. From here a PR changes `PLAN-m1.md` in two ways only:
+
+- it ticks its own boxes and writes the result a box asks for;
+- it adds a folder or a named file to its own row of "Dependency graph", which the scope check reports on the PR for review to accept.
+
+No PR exists only to bring documents back in line with each other. A mistake in this plan that does not stop the PR being built is written in `docs/plan-fixes.md`, one line each, by the PR that found it, and every row allows that file. Those lines are folded into the plan in one PR, at most once a week, and only when there is something to fold. A mistake that does stop a PR goes to the founder, who decides whether the plan changes.
+
+The plan for M2 is short. It stays under 20 KB and holds, for each PR, the outcome a person sees, the data it adds or changes, and the tests that pass or fail it. It has no list of files for each PR. Its scope table names folders, as this plan's now does.
 
 ## What changes
 
@@ -92,9 +103,11 @@ What changed, and where it went:
 
 ## Dependency graph
 
-One file is open to every PR. A PR that adds, moves or removes a top-level folder also updates its own row of the "Where things live" table in `AGENTS.md`, even when its row below does not list that file. `m1-03-batch-proof` adds `migrations/` and `m1-04-crea-blue-shell` adds `public/`.
+Since revision 6 a row is a fence, not a list. A PR that is not built yet names the folders it works in, and names one file only where the whole folder would be too wide, as with `package.json` or `wrangler.jsonc`. Every file under a named folder is allowed. The PR's own section says what it builds, and where a section does not name a file the builder follows the names beside it. Rows of PRs built before 9 December 2026, and of `m1-05-schema`, keep their lists of files as a record. A protected rule file needs the founder's label whatever a row says ("Protected rule files" in `AGENTS.md`).
 
-| PR | Waits for | Files it may edit |
+`PLAN-m1.md`, `AGENTS.md` and `.cursor/skills/verify-crea/` are open to every PR, and so is `docs/plan-fixes.md` through the `docs/` in each row. A PR that adds, moves or removes a top-level folder also updates its own row of the "Where things live" table in `AGENTS.md`, even when its row below does not list that file. `m1-03-batch-proof` adds `migrations/` and `m1-04-crea-blue-shell` adds `public/`.
+
+| PR | Waits for | What it may edit |
 | --- | --- | --- |
 | `m1-01a-scaffold` | trunk | `package.json`, `package-lock.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, `tsconfig.cloudflare.json`, `tsconfig.node.json`, `workers/app.ts`, `app/root.tsx`, `app/routes.ts`, `app/routes/health.ts`, `scripts/live.ts`, `test/health.test.ts`, `test/runner.test.ts`, `test/live/health.ts`, `.gitignore`, `STACK.md` (the framework row only), `docs/plans/finished/PLAN.md`, `.cursor/skills/verify-crea/SKILL.md`, `.cursor/skills/verify-crea/verify.ts`, `.cursor/skills/verify-crea/features/README.md`, `.cursor/skills/verify-crea/features/health.md`; moves the four old feature files to `.cursor/skills/verify-crea/features/old-server/` |
 | `m1-01b-deploy` | 01a | `.github/workflows/checks.yml`, `wrangler.jsonc`, `package.json`, `README.md` (a "how to run the checks" paragraph), `vite.config.ts` (the release line only), `.cursor/skills/verify-crea/features/health.md` (one line) |
@@ -104,24 +117,24 @@ One file is open to every PR. A PR that adds, moves or removes a top-level folde
 | `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/lib/design-checks.ts`, `vite.config.ts` (the Tailwind plugin lines), `.cursor/skills/verify-crea/features/shell.md`, `.cursor/skills/verify-crea/features/health.md` (two lines), `.github/workflows/checks.yml` (the browser install step), `README.md` (the browser install in "Running the checks") |
 | `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `app/lib/db.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/store-isolation.test.ts`, `test/schema.test.ts`, `test/batch.test.ts`, `test/lib/database.ts`, `test/live/store.ts`, `scripts/lint/crea.ts`, `.oxlintrc.json`, `test/lint.test.ts`, `package.json`, `package-lock.json`, `STACK.md` (the property-test row only), `app/routes.ts` (the proof line only), `README.md` (the dev-seed command); deletes `app/routes/proof.batch.ts` and `test/live/batch.ts` |
 | `m1-06-rules` | 01a | `app/lib/rules.ts`, `test/rules.test.ts` |
-| `m1-07-store-writes` | 05, 06 | `app/lib/store.ts`, `app/lib/rules.ts`, `scripts/dev-seed.ts`, `test/store-writes.test.ts`, `test/rules.test.ts`, `test/lib/`, `test/live/store-writes.ts` |
-| `m1-08-membership-gate` | 02, 05, 25 | `app/lib/auth.ts`, `app/lib/gate.ts`, `app/lib/store.ts`, `app/routes/callback.ts`, `app/routes/org.tsx`, `app/routes/whoami.tsx`, `app/routes.ts`, `test/auth.test.ts`, `test/gate.test.ts`, `test/isolation.test.ts`, `test/lib/`, `test/live/gate.ts`, `test/live/session.ts`, `test/live/sign-in.ts`, `.cursor/skills/verify-crea/features/sign-in.md` |
-| `m1-09-operator-commands` | 07, 08 | `scripts/ops/*.ts`, `app/lib/store.ts`, `test/ops.test.ts`, `test/live/operator-commands.ts`, `.cursor/skills/verify-crea/features/operator-commands.md` |
-| `m1-10-events-home` | 04, 07, 08, 12 | `app/routes/org.events.tsx`, `app/routes.ts`, `app/lib/store.ts`, `app/lib/time.ts`, `test/events-home.test.ts`, `test/live/events-home.ts`, `.cursor/skills/verify-crea/features/events-home.md`, `docs/ui-log/m1-10-events-home.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-11-propose` | 10 | `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes.ts`, `app/components/Shell.tsx`, `app/lib/form.ts`, `app/lib/time.ts`, `workers/app.ts`, `test/time.test.ts`, `test/any-text.test.ts`, `test/live/time-zones.ts`, `test/live/any-text.ts`, `.cursor/skills/verify-crea/features/time-zones.md`, `.cursor/skills/verify-crea/features/any-text.md`, `test/propose.test.ts`, `test/live/propose.ts`, `.cursor/skills/verify-crea/features/propose.md`, `docs/ui-log/m1-11-propose.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-12-public-page` | 04, 07 | `app/routes/public.event.tsx`, `app/routes.ts`, `app/lib/store.ts`, `app/lib/time.ts`, `app/components/UserText.tsx`, `test/time.test.ts`, `test/isolation.test.ts` (its list of guest routes), `test/public-page.test.ts`, `test/live/public-page.ts`, `.cursor/skills/verify-crea/features/public-page.md`, `docs/ui-log/m1-12-public-page.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-13-approve` | 11, 12 | `app/routes/org.event.tsx`, `app/routes/org.event.approve.ts`, `app/routes.ts`, `app/components/Shell.tsx`, `test/approve.test.ts`, `test/live/approve.ts`, `.cursor/skills/verify-crea/features/approve.md`, `docs/ui-log/m1-13-approve.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-14-history` | 13 | `app/routes/org.event.tsx`, `app/components/History.tsx`, `app/lib/store.ts`, `test/history.test.ts`, `test/live/history.ts`, `.cursor/skills/verify-crea/features/history.md`, `docs/ui-log/m1-14-history.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from), `app/app.css` (one motion duration token, if the history expansion needs it) |
-| `m1-15-keyboard` (extra) | 14, 24 | `app/components/Keys.tsx`, `app/components/Shell.tsx`, `app/root.tsx`, `app/routes/org.events.tsx`, `app/routes/org.event.tsx`, `test/keys.test.ts`, `test/live/keyboard.ts`, `.cursor/skills/verify-crea/features/keyboard.md`, `docs/ui-log/m1-15-keyboard.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-07-store-writes` | 05, 06 | `app/lib/`, `scripts/dev-seed.ts`, `test/`, `docs/` |
+| `m1-08-membership-gate` | 02, 05, 25 | `app/`, `test/`, `docs/` |
+| `m1-09-operator-commands` | 07, 08 | `scripts/ops/`, `app/lib/`, `test/`, `docs/` |
+| `m1-10-events-home` | 04, 07, 08, 12 | `app/`, `test/`, `docs/` |
+| `m1-11-propose` | 10 | `app/`, `workers/`, `test/`, `docs/` |
+| `m1-12-public-page` | 04, 07 | `app/`, `test/`, `docs/` |
+| `m1-13-approve` | 11, 12 | `app/`, `test/`, `docs/` |
+| `m1-14-history` | 13 | `app/`, `test/`, `docs/` |
+| `m1-15-keyboard` (extra) | 14, 24 | `app/`, `test/`, `docs/` |
 | `m1-16-retire-old-server` | 13 | deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
-| `m1-19-closing-pages` | 11, 14 | `app/routes/not-found.tsx`, `app/root.tsx` (the error boundary only), `test/closing-pages.test.ts`, `test/live/design-all.ts`, `.cursor/skills/verify-crea/features/closing-pages.md`, `docs/ui-log/m1-19-closing-pages.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-20-share-links` (extra) | 13, 24 | `app/routes/public.event.tsx`, `app/routes/public.event.ics.ts`, `app/lib/calendar.ts`, `public/preview.png`, `app/routes.ts`, `test/isolation.test.ts` (its list of guest routes), `test/share.test.ts`, `test/live/share-links.ts`, `.cursor/skills/verify-crea/features/share-links.md`, `docs/ui-log/m1-20-share-links.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-21-qr` (extra) | 14, 24 | `package.json`, `package-lock.json`, `app/lib/qr.ts`, `app/routes/org.event.qr.ts`, `app/routes/org.event.tsx`, `app/routes.ts`, `test/qr.test.ts`, `test/live/qr.ts`, `.cursor/skills/verify-crea/features/qr.md`, `docs/ui-log/m1-21-qr.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-22-health-and-logs` | 08 | `package.json`, `package-lock.json`, `app/routes/health.ts`, `workers/app.ts`, `app/lib/log.ts`, `app/lib/alerts.ts`, `test/log.test.ts`, `test/alerts.test.ts`, `test/live/health.ts`, `.cursor/skills/verify-crea/features/health.md` |
-| `m1-23-restore-drill` | 07 | `docs/runbook.md`, `scripts/ops/export.ts`, `scripts/ops/restore-check.ts`, `test/live/restore.ts` |
-| `m1-24-go-live` | 09, 16, 19, 22, 23, 26 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
-| `m1-25-session-hardening` | 02 | `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes/sign-out.ts`, `scripts/ops/push-secrets.ts`, `test/auth.test.ts`, `test/auth-properties.test.ts`, `test/push-secrets.test.ts`, `test/live/sign-in.ts`, `docs/runbook.md` (the "Changing the cookie key" section), `AGENTS.md` (the protected list) |
-| `m1-26-security-review` | 09, 13, 25 | `docs/security-review.md`, `test/attack.test.ts`, `test/live/attack.ts`, `.cursor/skills/verify-crea/features/attack.md`, and each file a finding's fix needs, added to this row in the PR so review sees it |
+| `m1-19-closing-pages` | 11, 14 | `app/`, `test/`, `docs/` |
+| `m1-20-share-links` (extra) | 13, 24 | `app/`, `public/`, `test/`, `docs/` |
+| `m1-21-qr` (extra) | 14, 24 | `package.json`, `package-lock.json`, `app/`, `test/`, `docs/` |
+| `m1-22-health-and-logs` | 08 | `package.json`, `package-lock.json`, `app/`, `workers/`, `test/`, `docs/` |
+| `m1-23-restore-drill` | 07 | `scripts/ops/`, `test/`, `docs/` |
+| `m1-24-go-live` | 09, 16, 19, 22, 23, 26 | `wrangler.jsonc`, `scripts/smoke.ts`, `test/`, `docs/`, `README.md` |
+| `m1-25-session-hardening` | 02 | `app/`, `scripts/ops/`, `test/`, `docs/` |
+| `m1-26-security-review` | 09, 13, 25 | `docs/`, `test/`, and for the fixes its findings need, `app/`, `workers/` and `scripts/ops/` |
 
 File names follow Cloudflare's React Router scaffold. If the scaffold names a file differently, `m1-01a-scaffold` records the real name here before anything else builds on it. It found none that differ. The scaffold's three tsconfig files are kept: `tsconfig.json` points at `tsconfig.cloudflare.json`, which checks `app/` and `workers/` without Node's types, and at `tsconfig.node.json`, which checks the scripts, the tests (except `test/publish-rule.test.ts` until m1-16), the configs and `verify.ts` with them, and all of `app/` and `workers/` again, because tests import that code. `worker-configuration.d.ts` is made by `wrangler types` inside `npm run typecheck` and is not committed.
 
@@ -135,7 +148,7 @@ File names follow Cloudflare's React Router scaffold. If the scaffold names a fi
 - `m1-16-retire-old-server` runs beside 14 and 19.
 - Where two PRs edit the same file, they go one after the other.
 
-Two writers never hold the same file. Each PR is built in its own git worktree, because another tool edits this checkout.
+Two writers never hold the same file. The rows name folders, so they no longer show this, and the order above does. Each PR is built in its own git worktree, because another tool edits this checkout.
 
 ### Review-gated PRs
 
@@ -198,7 +211,7 @@ Nothing else is added without a new row here and a reason, and nothing outside `
 
 ## Checks that every PR runs
 
-A PR is verified when its unit and live boxes are checked, and its perf box where it has one. Perf boxes sit only on PRs that serve a page or a request. Pure rules, scripts and documents have none.
+A PR is verified when its unit and live boxes are checked. Since revision 6 a PR has no speed test of its own. Two speed limits remain, on the public page and on approving, and `m1-24-go-live` checks both once. The Perf boxes ticked before 9 December 2026 stay as a record.
 
 - **Unit.** `npm test` runs `node --test` on `test/*.test.ts`. Node 22.23 on this machine runs TypeScript files directly. Rules tests import pure functions. Store tests get a real local D1 through wrangler's `getPlatformProxy`; `m1-03-batch-proof` proves that works, and if it does not, that PR switches store tests to Cloudflare's test pool and adds the package row.
 - **Live.** `npm run live` runs every script in `test/live/` through `scripts/live.ts`. Each script gets its own free port and its own empty local database folder, started on Cloudflare's local runner. Two `npm run live` runs at the same time must both pass. Scripts that change data never run against the deployed site. The deployed site gets `scripts/smoke.ts`, which only reads.
@@ -217,9 +230,9 @@ A PR is verified when its unit and live boxes are checked, and its perf box wher
 - **Property tests.** Rules that must hold for every input (organizations stay apart, only an accepted revision is public, a changed cookie never opens) are tested with `fast-check` over generated cases, not only with examples.
 - **Nobody checks their own work.** The model that wrote a PR does not review it. Codex reviews every PR against "Code Review Rules" in `AGENTS.md`.
 - **UI guide.** Every PR that builds or changes a page follows `docs/ui.md`, logs each borrowed part in its own `docs/ui-log/` file, and adds no package without the founder's yes.
-- **Perf.** Run the probe on the parent commit first and record the error or the median. Use 10 runs after 1 warmup. Report median, range, error count and what limits it. If the range is wider than the gap to the fail number, the box fails as noise. Fail numbers were chosen before any measurement. Do not lower one in the same PR. Local-runner numbers are looser than `docs/plans/finished/PLAN.md`'s because each request now crosses a real database.
+- **Perf.** Only in `m1-24-go-live`. Use 10 runs after 1 warmup. Report median, range, error count and what limits it. If the range is wider than the gap to the fail number, the box fails as noise. The fail numbers were chosen before any measurement and are not changed in that PR. A page that becomes slow between now and then is caught there, and fixed before launch.
 - **On GitHub.** From `m1-01b-deploy` on, `.github/workflows/checks.yml` runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. A PR merges only when that run is green. The repository is private at `origin` and stays private.
-- **CodeRabbit** reviews every PR on GitHub, on a 14-day trial from 3 December 2026. Judge each comment on its merits and answer it in the PR. It does not decide what merges. When the trial ends, whether to pay for it is the founder's call.
+- **CodeRabbit** reviews every PR on GitHub until its 14-day trial ends on 17 December 2026. On 9 December 2026 the founder decided that Codex replaces it from then. Judge each comment on its merits and answer it in the PR. It does not decide what merges.
 - **Test copy.** Each PR's build gets a Cloudflare preview deployment with its own address. Checks that say "on the preview" use that address. Previews use a test D1 database and WorkOS's staging environment until `m1-24-go-live` creates the production database. That is a second D1 database for testing, not a second kind of database.
 - **Verification skill.** `.cursor/skills/verify-crea/` is how an agent drives Crea the way a person does and saves proof. It follows pstack's `create-verification-skill` and `maintain-verification-skill` conventions: a `SKILL.md` with Launch, Doctor, Drive, Evidence, Cleanup and Helpers, and a feature map with one file per feature under `features/`, each with the four sections `Sub-features`, `How to get to it (user POV)`, `Driving it with verify-crea`, `Gotchas`.
   - `m1-01a-scaffold` starts the new version for the React Router app on Cloudflare's local runner. The old server's commands and feature files stay usable beside it until `m1-16-retire-old-server` deletes them.
@@ -493,7 +506,7 @@ Files
 Change
 - [ ] `rules.ts` is brought in line with the schema: `file` returns the first revision's state (`accepted` for a lead or under a null policy, otherwise `proposed`), and `approve` decides on one revision. Every test in `test/rules.test.ts` keeps its meaning.
 - [ ] `fileEvent(access, input, token)` writes the event, revision 1, its history rows and the used form token in one batch. For a member under the `"lead"` policy the revision is `proposed` and the event is `pending_approval`. For a lead, or under a null policy, the revision is `accepted`, the event is `published` and points at it. History holds one row for each thing a person did: a member's filing writes one `proposed` row, and a filing that publishes at once writes one `published` row and nothing else.
-- [ ] `approveEvent(access, eventId, revisionNumber)` marks that revision `accepted` with who decided and when, points the event at it, sets the event's status to `published` (which is what changes on a first proposal, where the event was `pending_approval`), marks the revision it replaces `replaced`, and writes one `accepted` history row, in one batch. It refuses a revision that is not `proposed`, and one whose `based_on` is no longer the event's published revision, which is how a stale page is caught.
+- [ ] `approveEvent(access, eventId, revisionNumber)` marks that revision `accepted` with who decided and when, points the event at it, sets the event's status to `published` (which is what changes on a first proposal, where the event was `pending_approval`), marks the revision it replaces `replaced`, and writes one `accepted` history row, in one batch. It refuses when the event is `taken_down`, so approving never puts back a page the operator took down. It refuses a revision that is not `proposed`, and one whose `based_on` is no longer the event's published revision, which is how a stale page is caught.
 - [ ] A form token is made for one person in one organization and lasts one hour. One that was already used returns the event it made the first time. One that is expired, or another person's, is refused.
 - [ ] `scripts/dev-seed.ts` files its events through `fileEvent`.
 
@@ -523,7 +536,7 @@ Files
 - [ ] Only the files in the dependency table. `/whoami` is deleted, and the checks in `test/auth.test.ts` and `test/live/sign-in.ts` that used it move to the team page.
 
 Change
-- [ ] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first. It reads the session cookie, then calls the store's `accessFor`, which reads the `memberships` row for that person and that organization. The `OrgAccess` it returns is the only way a page can read or write that team's data. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. A removed member has no row, so their next click gets that same 404, and nothing tells them the team exists. The callback copies the person's WorkOS memberships into `memberships`. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several.
+- [ ] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first, except the guest routes that `test/isolation.test.ts` lists, such as the public page, which need no session and read through `publicEvent`. It reads the session cookie, then calls the store's `accessFor`, which reads the `memberships` row for that person and that organization. The `OrgAccess` it returns is the only way a page can read or write that team's data. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. A removed member has no row, so their next click gets that same 404, and nothing tells them the team exists. The callback copies the person's WorkOS memberships into `memberships`, with one exception: it never adds a row for a person whose latest `membership_changes` row in that organization is `removed`. A removal stands until the operator invites the person again (`m1-09-operator-commands`), so a WorkOS membership left behind by a removal step that failed cannot let them back in. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several.
 
 Result
 - [ ] A Film Club lead who types Tokyo Makers' address sees "not found". After the operator removes them, their next click on their own team's page sees "not found" too.
@@ -536,14 +549,12 @@ Unit
 - [ ] The gate makes no call to WorkOS.
 - [ ] `test/isolation.test.ts` (moved here from `m1-13-approve`) reads the route list from `app/routes.ts`, so a route added later is covered without editing the test. Every signed-in route answers 404 to another team's lead and to a removed member (findings 2, 3). A route under `/o/` that does not call the gate fails the test, unless the test's own short list of guest routes names it. A guest route is checked the other way: it answers the same with and without a session cookie, and its module calls no store read but `publicEvent`. Adding a route to the guest list is a change to this test, so review sees it. This is the test to trust.
 - [ ] The callback writes a `membership_changes` row for each membership it adds.
+- [ ] A person removed in D1 whose WorkOS membership is still there, as after a failed WorkOS step, signs in again: the callback adds no `memberships` row and their team page answers 404. After a later `invited` row for them, signing in adds the row.
 
 Live
 - [ ] `test/live/gate.ts` runs the matrix over HTTP with self-sealed cookies.
 - [ ] `test/live/session.ts` signs in, deletes the membership row, and gets the 404 on the next request without restarting anything (finding 3). It also restarts the runner and shows a valid session still works (H2).
 - [ ] Skill: `features/sign-in.md` is added and covers sign-in, sign-out and the team gate by driving `gate.ts` and `session.ts`. Its Gotchas say the real WorkOS page is driven only when staging keys are present, and `verify.ts drive sign-in` passes with its evidence kept after cleanup.
-
-Perf
-- [ ] Metric: median ms of 10 gated page loads. Baseline: `/whoami` from `m1-02`. Fail number: median above 60.
 
 ### m1-09-operator-commands
 
@@ -554,7 +565,7 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] Four scripts under `scripts/ops/`, each run as `npm run ops -- <command>`: `create-team <name> <slug> <time zone>` creates the WorkOS organization and the D1 row; `invite <slug> <email> <role>` sends a WorkOS invitation, which WorkOS emails and which expires in 7 days; `remove-member <slug> <email>` deletes the D1 row first, then the WorkOS membership; `take-down <slug> <event id>` sets `taken_down` with a history row. Each prints what it did and is safe to run twice.
+- [ ] Four scripts under `scripts/ops/`, each run as `npm run ops -- <command>`: `create-team <name> <slug> <time zone>` creates the WorkOS organization and the D1 row; `invite <slug> <email> <role>` sends a WorkOS invitation, which WorkOS emails and which expires in 7 days, and for a person removed before it writes an `invited` row in `membership_changes`, which is what lets the callback add them again; `remove-member <slug> <email>` deletes the D1 row first, then the WorkOS membership; `take-down <slug> <event id>` sets `taken_down` with a history row. Each prints what it did and is safe to run twice.
 
 Result
 - [ ] The operator runs two commands and a new person receives an invite, sets a password on WorkOS's page, and lands on their team's empty Events page.
@@ -563,7 +574,7 @@ Verification
 
 Unit
 - [ ] Each command run twice ends in the same state as once.
-- [ ] `remove-member` leaves no `memberships` row even when the WorkOS call fails, and says the WorkOS step needs a retry.
+- [ ] `remove-member` leaves no `memberships` row even when the WorkOS call fails, and says the WorkOS step needs a retry. Until that retry the person can still sign in to WorkOS, and the callback does not add them back: their latest `membership_changes` row is `removed`.
 - [ ] `take-down` makes `isPublic` false and writes one history row.
 
 Live
@@ -590,7 +601,7 @@ Researched on 3 December 2026 from Linear's own documentation. These are behavio
 | A draft survives if you navigate away | The form already returns what was typed on any error (H3). A saved draft is left to M2 | 18, M2 |
 | Activity on an issue shows who changed what, with relative times, between comments (shown on Linear's features page; the docs page did not load) | Each event has a history: who, what, when. "2 hours ago" with the exact time in the team's zone beside it. Newest last, like a conversation | 14 |
 | Changes in the first 3 minutes after creation are not logged as changes | Kept for M2, when editing exists: a fix made right after filing should not read as a change | M2 |
-| Linear describes itself as designed for speed. How it does that is not on the pages read | Crea's version is measured, not claimed: pages are rendered on the server, every PR has a fail number, there are no spinners, and links prefetch on hover | every PR |
+| Linear describes itself as designed for speed. How it does that is not on the pages read | Crea's version is measured, not claimed: pages are rendered on the server, the two waits that matter have fail numbers checked before launch, there are no spinners, and links prefetch on hover | every PR |
 | An inbox collects what needs you | M1 sends no notices, so the Events page is the inbox. A real inbox waits for email in M2 | M2 |
 | "Decide and move on" and "simple first, then powerful" (Linear Method) | One primary button per screen. Four fields to propose. No settings page in M1 | 10 to 15 |
 
@@ -621,9 +632,6 @@ Live
 - [ ] `test/live/events-home.ts` seeds two teams and loads the page as each of four people. Pass predicate: each sees only their team's rows, in the section order above.
 - [ ] Design: the Events page, with rows and with the empty sentence, passes the design checks at 375 px and 1280 px.
 - [ ] Skill: `features/events-home.md` is added, and `verify.ts drive events-home` passes with its evidence kept after cleanup.
-
-Perf
-- [ ] Metric: median ms of 10 page loads with 200 events in the team. Baseline: gated page from `m1-08`. Fail number: median above 80.
 
 Operator review
 - [ ] The operator has opened the page as a lead and as a member and approved the merge.
@@ -656,9 +664,6 @@ Live
 - [ ] Design: the New event form, the form with field errors, and the host view pass the design checks at 375 px and 1280 px.
 - [ ] Skill: `features/propose.md` is added, and `verify.ts drive propose` passes with its evidence kept after cleanup.
 
-Perf
-- [ ] Metric: median ms of 10 sequences of one POST and the followed GET. Baseline: the same sequence against `src/server.js`. Fail number: median above 150.
-
 Operator review
 - [ ] The operator has proposed an event in the browser and approved the merge.
 
@@ -688,9 +693,6 @@ Live
 - [ ] `test/live/public-page.ts` requests a pending event (404), approves it through the store, requests again (200 with the five fields).
 - [ ] Design: the public page and the "not available" page pass the design checks at 375 px and 1280 px.
 - [ ] Skill: `features/public-page.md` is added, and `verify.ts drive public-page` passes with its evidence kept after cleanup.
-
-Perf
-- [ ] Metric: median ms of 10 `GET` of a published page. This is the whole guest wait. Baseline: `node test/live-public.js --bench` on the parent. Fail number: median above 60.
 
 Operator review
 - [ ] The operator has opened the page on a phone and approved the merge.
@@ -722,9 +724,6 @@ Live
 - [ ] Design: the host view with the Approve button and with the "changed" message passes the design checks at 375 px and 1280 px.
 - [ ] Skill: `features/approve.md` is added, and `verify.ts drive approve` passes with its evidence kept after cleanup.
 
-Perf
-- [ ] Metric: median ms of 10 sequences of one approve POST and the followed public GET. This is the whole lead wait. Baseline: `node test/live-approval.js --bench` on the parent. Fail number: median above 150.
-
 Operator review
 - [ ] The operator has approved an event in the browser and approved the merge.
 
@@ -754,9 +753,6 @@ Live
 - [ ] `test/live/history.ts` proposes, approves and takes down an event and reads three lines in order from the host view as a member of that team, and 404 as the other team.
 - [ ] Design: the host view with history passes the design checks at 375 px and 1280 px.
 - [ ] Skill: `features/history.md` is added, and `verify.ts drive history` passes with its evidence kept after cleanup.
-
-Perf
-- [ ] Metric: median ms of 10 host-view loads for an event with 50 history rows. Baseline: host view from `m1-13`. Fail number: median above 80.
 
 Operator review
 - [ ] The operator has read an event's history in the browser and approved the merge.
@@ -788,9 +784,6 @@ Live
 - [ ] `test/live/keyboard.ts` drives a real browser, with the Playwright tool added in `m1-04`, through `J`, `Enter`, `1` and reads the public page. It then types "c1jk" into the title field and asserts the field holds "c1jk" and nothing else happened.
 - [ ] The public page requests no script file from the keyboard component.
 - [ ] Skill: `features/keyboard.md` is added, and `verify.ts drive keyboard` passes with its evidence kept after cleanup.
-
-Perf
-- [ ] Metric: compressed bytes of script on the Events page. Baseline: the number on `m1-14`. Fail number: more than 5 KB added.
 
 Operator review
 - [ ] The operator has cleared an approval by keyboard and approved the merge.
@@ -901,9 +894,6 @@ Live
 - [ ] Every earlier live script still passes unchanged.
 - [ ] Skill: `features/closing-pages.md` is added, and `verify.ts drive closing-pages` passes with its evidence kept after cleanup.
 
-Perf
-- [ ] Metric: median ms from request to first paint of the public page on a throttled phone profile. Baseline: the same probe on `m1-12`. Fail number: above 1,000.
-
 Operator review
 - [ ] The operator has opened a mistyped address on a phone and a laptop and approved the merge.
 
@@ -936,9 +926,6 @@ Live
 - [ ] Design: the public page with "Add to calendar" passes the design checks at 375 px and 1280 px.
 - [ ] Skill: `features/share-links.md` is added, and `verify.ts drive share-links` passes with its evidence kept after cleanup.
 
-Perf
-- [ ] Metric: median ms of 10 `GET` of the public page. Baseline: the parent. Fail number: more than 5 above the baseline.
-
 Operator review
 - [ ] The operator has pasted a link into a chat app and added an event to a calendar, and approved the merge.
 
@@ -970,9 +957,6 @@ Live
 - [ ] Design: the host view with the Share section passes the design checks at 375 px and 1280 px.
 - [ ] Skill: `features/qr.md` is added, and `verify.ts drive qr` passes with its evidence kept after cleanup.
 
-Perf
-- [ ] Metric: median ms of 10 host-view loads. Baseline: the parent. Fail number: more than 5 above the baseline. A miss means the QR is built per view.
-
 Operator review
 - [ ] The operator has scanned a downloaded code and approved the merge.
 
@@ -1003,9 +987,6 @@ Live
 - [ ] Skill: `features/health.md` gains the database report and the 503 case, and `verify.ts doctor` now fails when the database is unreachable.
 - [ ] On the preview, `wrangler tail` shows one line per request.
 - [ ] A route made to throw on the preview produces one Sentry event within a minute, and the event holds no email, name, cookie or form text.
-
-Perf
-- [ ] Metric: median ms of 10 `GET /health`. Baseline: `m1-01a`. Fail number: median above 60.
 
 ### m1-23-restore-drill
 
@@ -1059,7 +1040,8 @@ Live
 - [ ] A deliberate error on production reaches Sentry.
 
 Perf
-- [ ] Metric: median ms of 10 `GET` of a public page from the founder's machine to the real address. Baseline: the same against the `workers.dev` address. Fail number: median above 400.
+- [ ] The public page. Metric: median ms of 10 `GET` of a published page on the local runner, which is the whole guest wait. Probe: `npm run live -- public-page --bench`, a mode this PR adds. Fail number: median above 60. And the same `GET` from the founder's machine to the real address. Fail number: median above 400.
+- [ ] Approving. Metric: median ms of 10 sequences of one approve POST and the followed public `GET` on the local runner, which is the whole lead wait. Probe: `npm run live -- approve --bench`, a mode this PR adds. Fail number: median above 150. It is not run against the real address, because scripts that change data never run there.
 
 Operator review
 - [ ] The founder has watched the outside person finish and confirmed M1 is live.
@@ -1104,7 +1086,7 @@ Depends on
 - [ ] `m1-09-operator-commands`, `m1-13-approve` and `m1-25-session-hardening` merged, so every flow a person can reach exists.
 
 Files
-- [ ] Only the files in the dependency table. A finding's fix is made in this PR when it is small, and its files are added to this PR's row. A larger fix gets its own PR, which this one waits for.
+- [ ] Only the files in the dependency table. A finding's fix is made in this PR when it is small, inside the folders its row names. A larger fix gets its own PR, which this one waits for.
 
 Change
 - [ ] A model that wrote none of `app/lib/auth.ts`, `app/lib/gate.ts` or `app/lib/store.ts` reviews those three files and every route for ways in: a session it should not have, another team's data, a guest seeing what is not published. It writes each finding in `docs/security-review.md` as a scenario with a severity, and every finding gets a test that fails before its fix.
@@ -1184,13 +1166,14 @@ Requests, several open proposed changes on one event, conflicts between them, an
 
 ### What changed on 9 December 2026
 
-You approved five changes from the plan review, and this plan now holds them. The order of work is in "Build order from 9 December 2026" near the top, and it has no fixed dates.
+You approved the changes from the plan review, and this plan now holds them. The order of work is in "Build order from 9 December 2026" near the top, and it has no fixed dates.
 
 - **The database is designed for what Crea will become.** Each version of an event has its own state, the event points at the version guests see, times are exact moments with a time zone, and history is kept as facts a page can turn into words.
 - **One team can never read another's data by accident.** Code that tries to read a team's data without first proving the person is a member does not pass the checks, so it cannot be merged.
 - **You see a working loop sooner.** The public page, the Events page, proposing and approving come first. Time zones and any-language text are built into those pages, not added later. The three extras wait until after launch.
 - **Sign-in gets attacked on purpose.** One new PR tries thousands of ways to forge the sign-in cookie, and adds a safe way to change its key and a fast way to shut out a leaked one. Another has a different model and a headless browser try to break the whole product before launch.
 - **You review pages in two sittings.** Each page PR shows you screenshots and a recording, and merges on your yes. You then try the pages yourself twice: the core loop together, and later the remaining pages. Anything you want changed is fixed before the next step starts.
+- **Less paperwork.** PRs no longer each run a speed test. Two speed limits remain, on the public page and on approving, and both are checked once before launch. This plan is frozen: PRs tick boxes in it and do not rewrite it, and small mistakes found in it are collected and fixed together, at most once a week. Each PR is fenced to folders, not to a list of single files, so a forgotten file name no longer stops work. The M2 plan will be short.
 
 ### What a PR is
 
@@ -1258,7 +1241,7 @@ Each PR that adds something you can see also teaches the verification skill how 
 | After PR 2 | Delete the old `.dev.vars` file from your Crea folder. While it exists, the app reads it instead of Doppler | 1 minute |
 | During | Say yes to each page PR from its screenshots and recording. Then try the pages on the test copy in two sittings: the core loop after step C, the rest after step E | a few minutes each PR, about 30 minutes each sitting |
 | Before PR 22 | Create the Sentry account and put its key into Doppler configs `stg` and `prd`. The free plan is enough | 10 minutes |
-| Around 17 December | CodeRabbit's trial ends. Decide whether to pay for it or drop it | 5 minutes |
+| Before 17 December | CodeRabbit's trial ends and Codex takes over the review. Swap the required check on GitHub, which only you can do | 5 minutes |
 | Before PR 24 | Choose and buy the web address through Cloudflare, usually $10 to $15 a year | 15 minutes |
 | Before PR 24 | Create the WorkOS production environment and put its keys and a cookie password into Doppler config `prd` | 10 minutes |
 | On PRs 5, 25 and any PR that changes a protected file | Add the `founder-approved` label on GitHub when you are happy with it | 1 minute each |
