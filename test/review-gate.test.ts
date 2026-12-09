@@ -294,6 +294,16 @@ test("a review Codex starts during the check withdraws an earlier pass on that c
   assert.deepEqual(statuses.slice(1).map((s) => [s.sha, s.body.state]), [[HEAD, "pending"]]);
 });
 
+test("a push back to a commit that passed earlier, during the check, withdraws that pass", async () => {
+  // The check reads OLD, then the PR is pushed back to HEAD, which passed before a later review.
+  const { gh, statuses } = fakeGitHub({ open: [26], heads: { 26: [OLD, HEAD] }, comments: [restSummary(OLD)] });
+  statuses.push({ sha: HEAD, body: { state: "success", context: STATUS_CONTEXT, description: "earlier pass" } });
+  const lines: string[] = [];
+  assert.equal(await checkAll(gh, (line) => lines.push(line)), true);
+  assert.deepEqual(statuses.slice(1).map((s) => [s.sha, s.body.state]), [[HEAD, "pending"]]);
+  assert.match(lines.join("\n"), /withdrawn/);
+});
+
 test("a PR pushed back to a commit that passed earlier does not pass while a later finding is open", () => {
   // Passed at OLD; Codex then reviewed HEAD and left a P1; the PR is force-pushed back to OLD.
   const back = (comments: Comment[], threads: Thread[]) => decide({ head: OLD, comments, threads, reviews: [] });

@@ -204,9 +204,12 @@ async function threads(gh: GitHubClient, number: number): Promise<Thread[]> {
 
 type Pull = { number: number; head: { sha: string }; base: { ref: string } };
 
+// The heads one check read: the head its reads judge, and the head the PR moved to during them, if it moved.
+export type Seen = { head?: string; moved?: string };
+
 // Reads everything the verdict needs for one PR, then reads the head again. A push during the reads would mix two
 // states of the PR, so the reads are thrown away and the newer push is judged instead (null).
-export async function gather(gh: GitHubClient, number: number, seen: { head?: string } = {}): Promise<Facts | null> {
+export async function gather(gh: GitHubClient, number: number, seen: Seen = {}): Promise<Facts | null> {
   const pulls = `repos/${gh.repository}/pulls/${number}`;
   const head = ((await (await call(gh, pulls)).json()) as Pull).head.sha;
   // The head these reads judge, so a caller can withdraw a pass on it if a later read fails (review finding on #28).
@@ -223,7 +226,12 @@ export async function gather(gh: GitHubClient, number: number, seen: { head?: st
   }));
   const found = await threads(gh, number);
   const now = ((await (await call(gh, pulls)).json()) as Pull).head.sha;
-  if (now !== head) return null;
+  if (now !== head) {
+    // The PR may have been pushed back to a commit that passed earlier, so the caller withdraws a pass on it too
+    // (review finding on #28).
+    seen.moved = now;
+    return null;
+  }
   // Codex may have started another review of the same commit while the reviews and threads were read. Its summary is
   // read again last, and a change means these reads mix two reviews (review finding on #28). The run its edit queued
   // decides instead.
@@ -262,7 +270,7 @@ export async function withdrawPass(gh: GitHubClient, sha: string): Promise<boole
 // Checks one PR and posts its verdict on its latest commit. Returns null when the PR moved during the check; the run
 // that its push or Codex's next comment starts judges the new commit, and until then that commit has no status,
 // which branch protection treats as not passed.
-export async function checkPullRequest(gh: GitHubClient, number: number, write = true, seen: { head?: string } = {}): Promise<Decision | null> {
+export async function checkPullRequest(gh: GitHubClient, number: number, write = true, seen: Seen = {}): Promise<Decision | null> {
   const facts = await gather(gh, number, seen);
   if (!facts) return null;
   const decision = decide(facts);
@@ -281,13 +289,17 @@ export async function checkAll(gh: GitHubClient, log: (line: string) => void = c
   if (open.length >= MAX_OPEN) throw new Error(`review-gate: ${MAX_OPEN} or more open PRs, more than one run checks`);
   let ok = true;
   for (const pull of open) {
-    const seen: { head?: string } = {};
+    const seen: Seen = {};
     try {
       const decision = await checkPullRequest(gh, pull.number, true, seen);
       log(`#${pull.number}: ${decision ? `${decision.state}. ${decision.message}` : "changed during the check (a push or a new Codex review); the run that change queued decides"}`);
       // The reads were thrown away, so a pass on the head they read may be out of date: Codex may be reviewing it again.
       // It is withdrawn until that run decides (review finding on #28).
-      if (!decision && seen.head && (await withdrawPass(gh, seen.head))) log(`#${pull.number}: its earlier pass on ${short(seen.head)} is withdrawn until then`);
+      // The head it moved to is covered too: a push back to a commit that passed earlier must not keep that pass while
+      // a later review is open (review finding on #28).
+      if (!decision)
+        for (const sha of new Set([seen.head, seen.moved].filter((h): h is string => !!h)))
+          if (await withdrawPass(gh, sha)) log(`#${pull.number}: its earlier pass on ${short(sha)} is withdrawn until then`);
     } catch (err) {
       ok = false;
       log(`#${pull.number}: could not be checked. ${err instanceof Error ? err.message : err}`);
@@ -295,7 +307,7 @@ export async function checkAll(gh: GitHubClient, log: (line: string) => void = c
       // head is taken back, since Codex may have reopened its review or posted a finding since (review finding on #28).
       // The PR may have moved since it was listed, so the listed head, the head the failed check read and its head now
       // are all covered (review findings on #28).
-      const heads = new Set([pull.head.sha, ...(seen.head ? [seen.head] : [])]);
+      const heads = new Set([pull.head.sha, ...[seen.head, seen.moved].filter((h): h is string => !!h)]);
       try {
         heads.add(((await (await call(gh, `repos/${gh.repository}/pulls/${pull.number}`)).json()) as Pull).head.sha);
       } catch {
