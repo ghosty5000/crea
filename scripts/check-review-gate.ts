@@ -268,10 +268,20 @@ export async function checkAll(gh: GitHubClient, log: (line: string) => void = c
       log(`#${pull.number}: could not be checked. ${err instanceof Error ? err.message : err}`);
       // A failed run does not withdraw an earlier pass: GitHub keeps the latest status of each name. So a pass on this
       // head is taken back, since Codex may have reopened its review or posted a finding since (review finding on #28).
+      // The PR may have moved since it was listed, so both the listed head and its head now are covered (review
+      // finding on #28).
+      const heads = new Set([pull.head.sha]);
       try {
-        if (await withdrawPass(gh, pull.head.sha)) log(`#${pull.number}: its earlier pass is withdrawn until a run can read it again`);
-      } catch (withdrawErr) {
-        log(`#${pull.number}: could not withdraw its earlier pass either. ${withdrawErr instanceof Error ? withdrawErr.message : withdrawErr}`);
+        heads.add(((await (await call(gh, `repos/${gh.repository}/pulls/${pull.number}`)).json()) as Pull).head.sha);
+      } catch {
+        // The listed head is still covered.
+      }
+      for (const sha of heads) {
+        try {
+          if (await withdrawPass(gh, sha)) log(`#${pull.number}: its earlier pass on ${short(sha)} is withdrawn until a run can read it again`);
+        } catch (withdrawErr) {
+          log(`#${pull.number}: could not withdraw its earlier pass on ${short(sha)} either. ${withdrawErr instanceof Error ? withdrawErr.message : withdrawErr}`);
+        }
       }
     }
   }

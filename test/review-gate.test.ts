@@ -234,3 +234,11 @@ test("a failed read leaves a failing PR failing rather than writing pending", as
   await checkAll(gh, () => {});
   assert.deepEqual(statuses.map((s) => s.body.state), ["failure"]);
 });
+
+test("a failed read withdraws a pass on the PR's head now, not only on the head it was listed with", async () => {
+  // Listed at OLD; by the time it is read it has moved to HEAD, which an earlier run passed.
+  const { gh, statuses } = fakeGitHub({ open: [26], heads: { 26: [OLD, HEAD] }, graphqlErrors: [{ message: "boom" }] });
+  statuses.push({ sha: HEAD, body: { state: "success", context: STATUS_CONTEXT, description: "earlier pass" } });
+  assert.equal(await checkAll(gh, () => {}), false);
+  assert.deepEqual(statuses.slice(1).map((s) => [s.sha, s.body.state]), [[HEAD, "pending"]]);
+});
