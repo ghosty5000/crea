@@ -155,6 +155,10 @@ type Picture = {
   labelled?: string[];
   pushes?: { after: string; timestamp: string }[];
   fail?: string;
+  // Other open PRs whose head is this PR's head commit.
+  sharing?: number[];
+  // Statuses already on the head commit, and the list new ones are added to (shared between runs).
+  statuses?: Status[];
 };
 
 // Lists are paged as GitHub pages them: 100 to a page with a Link header to the next. Repository activity pages by an
@@ -162,7 +166,7 @@ type Picture = {
 type Status = { sha: string; state: string; context: string; description: string };
 function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; statuses: Status[] } {
   const calls: string[] = [];
-  const statuses: Status[] = [];
+  const statuses: Status[] = picture.statuses ?? [];
   const heads = [...(picture.heads ?? ["bbbbbbb"])];
   const json = (body: unknown, link?: string) => new Response(JSON.stringify(body), { status: 200, headers: link ? { link } : {} });
   const paged = (items: unknown[], url: URL, by: "page" | "cursor") => {
@@ -177,6 +181,9 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; stat
     const path = url.pathname.replace("/repos/o/r", "");
     calls.push(`${init?.method ?? "GET"} ${path}${url.search}`);
     if (picture.fail && path.startsWith(picture.fail)) return new Response("boom", { status: 500 });
+    const commitPulls = path.match(/^\/commits\/(\w+)\/pulls$/);
+    if (commitPulls)
+      return paged([7, ...(picture.sharing ?? [])].map((number) => ({ number, state: "open", head: { sha: commitPulls[1] } })), url, "page");
     if (path === "/pulls/7") return json({ head: { sha: heads.length > 1 ? heads.shift() : heads[0], ref: "work" } });
     if (path === "/pulls/7/files") return paged(picture.files ?? [{ filename: "STACK.md", status: "modified" }], url, "page");
     if (path === "/issues/7/labels") return paged((picture.labels ?? []).map((name) => ({ name })), url, "page");
@@ -292,20 +299,42 @@ test("on GitHub: a label removed while the run is in progress withdraws the appr
 test("on GitHub: the verdict is published as a status on the judged head commit", async () => {
   const pass = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
   await checkPullRequest(labeled(), mainAgents, pass.gh);
-  assert.deepEqual(pass.statuses.map((s) => [s.sha, s.state, s.context]), [["bbbbbbb", "success", STATUS_CONTEXT]]);
+  assert.deepEqual(pass.statuses.map((s) => [s.sha, s.state, s.context]), [["bbbbbbb", "pending", STATUS_CONTEXT], ["bbbbbbb", "success", STATUS_CONTEXT]]);
   const fail = fakeGitHub({ labels: [] });
   await checkPullRequest(labeled(), mainAgents, fail.gh);
-  assert.deepEqual(fail.statuses.map((s) => [s.sha, s.state]), [["bbbbbbb", "failure"]]);
-  assert.ok(fail.statuses[0].description.length <= 140);
+  assert.deepEqual(fail.statuses.map((s) => [s.sha, s.state]), [["bbbbbbb", "pending"], ["bbbbbbb", "failure"]]);
+  assert.ok(fail.statuses.every((s) => s.description.length <= 140));
 });
 
-test("on GitHub: a run that moves or fails publishes no status, so the required status stays unmet", async () => {
+const latest = (statuses: Status[], sha = "bbbbbbb") => statuses.filter((s) => s.sha === sha && s.context === STATUS_CONTEXT).at(-1)?.state;
+
+test("on GitHub: a run that moves or fails leaves its head pending, never an earlier success", async () => {
   const moved = fakeGitHub({ heads: ["bbbbbbb", "ccccccc"], labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
   await checkPullRequest(labeled(), mainAgents, moved.gh);
-  assert.deepEqual(moved.statuses, []);
-  const broken = fakeGitHub({ fail: "/activity", labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
-  await assert.rejects(checkPullRequest(labeled(), mainAgents, broken.gh));
-  assert.deepEqual(broken.statuses, []);
+  assert.equal(latest(moved.statuses), "pending");
+  // The founder removed the label from an approved head, and the history read then fails (review finding on #25).
+  const earlier: Status[] = [{ sha: "bbbbbbb", state: "success", context: STATUS_CONTEXT, description: "approved" }];
+  const broken = fakeGitHub({ fail: "/activity", labels: [], statuses: earlier });
+  await assert.rejects(checkPullRequest({ action: "unlabeled", pull_request: { number: 7 } }, mainAgents, broken.gh));
+  assert.equal(latest(broken.statuses), "pending");
+});
+
+test("on GitHub: a run whose pending status cannot be written stops before reading the PR's files", async () => {
+  const { gh, calls } = fakeGitHub({ fail: "/statuses/" });
+  await assert.rejects(checkPullRequest(labeled(), mainAgents, gh), /could not read/);
+  assert.ok(!calls.some((c) => c.includes("/files")), calls.join("\n"));
+});
+
+// One branch with PRs against two bases: one head commit, so one status for both (review finding on #25).
+test("on GitHub: a head shared with another open PR fails in every run order, approved or not", async () => {
+  const approved = { labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], sharing: [8] };
+  const unapproved = { labels: [], sharing: [8] };
+  const unprotected = { files: [{ filename: "app/routes/home.tsx", status: "added" }], sharing: [8] };
+  for (const order of [[approved, unapproved], [unapproved, approved], [approved, unprotected], [unprotected, approved]]) {
+    const statuses: Status[] = [];
+    for (const picture of order) assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub({ ...picture, statuses }).gh)).ok, false);
+    assert.equal(latest(statuses), "failure");
+  }
 });
 
 // A PR with no protected file needs no approval, so a failed history read cannot block it (review finding on #25).
@@ -314,12 +343,12 @@ test("on GitHub: a PR that touches no protected file passes without reading labe
     const { gh, calls, statuses } = fakeGitHub({ fail, files: [{ filename: "app/routes/home.tsx", status: "added" }] });
     assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, true, fail);
     assert.ok(!calls.some((c) => c.includes("/issues/7/") || c.includes("/activity")), calls.join("\n"));
-    assert.deepEqual(statuses.map((s) => s.state), ["success"]);
+    assert.deepEqual(statuses.map((s) => s.state), ["pending", "success"]);
   }
 });
 
 test("on GitHub: a PR that touches no protected file still gives no pass when its head moves during the run", async () => {
   const { gh, statuses } = fakeGitHub({ heads: ["bbbbbbb", "ccccccc"], files: [{ filename: "app/routes/home.tsx", status: "added" }] });
   assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, false);
-  assert.deepEqual(statuses, []);
+  assert.equal(latest(statuses), "pending");
 });

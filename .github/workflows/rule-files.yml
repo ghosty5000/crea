@@ -9,7 +9,8 @@ name: Rule files
 # founder approves that PR by merging it.
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    # edited covers a change of base branch, which changes what the PR compares.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 # A newer event for the same PR cancels a run still in progress, so a label removed mid-run cannot be outlived by an
 # older run that saw it.

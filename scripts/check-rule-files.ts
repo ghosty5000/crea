@@ -132,8 +132,13 @@ async function all<T>(gh: GitHubClient, path: string): Promise<T[]> {
 
 // The verdict is published as a commit status on the exact head commit it judged, under this name, and main's branch
 // protection requires this name. A pull_request_target job runs on main's commit, so its own pass or fail is not tied
-// to the PR's head; the status is (review finding on #25). A run that fails before deciding publishes nothing, which
-// leaves the requirement unmet, so merging stays blocked.
+// to the PR's head; the status is (review finding on #25). Each run first sets the status to pending, so a run that
+// fails before deciding leaves pending rather than an earlier success, and merging stays blocked. If the pending write
+// itself fails, the run stops before reading anything.
+//
+// A status belongs to a commit, not to a PR. So when the head commit is also the head of another open PR (one branch
+// with PRs against two bases), every run for those PRs fails, whatever they change, until only one is open. Otherwise
+// one PR's approval could pass the other (review finding on #25).
 export const STATUS_CONTEXT = "rule-files / founder approval";
 
 // One run on GitHub. `event` is the pull_request_target event; only its action and PR number are used, since the
@@ -145,6 +150,24 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
   // Live reads, so a run that starts late decides on the PR as it is now.
   type Pull = { head: { sha: string; ref: string } };
   const pr = (await (await call(gh, pulls)).json()) as Pull;
+  const status = (state: "pending" | "success" | "failure", description: string) =>
+    call(gh, `repos/${gh.repository}/statuses/${pr.head.sha}`, { method: "POST", body: { state, context: STATUS_CONTEXT, description: description.slice(0, 140) } });
+  const publish = async (decision: Decision) => {
+    await status(decision.ok ? "success" : "failure", decision.message.split("\n")[0]);
+    return decision;
+  };
+  await status("pending", "rule-files: checking founder approval");
+
+  const sharing = (await all<{ number: number; state: string; head: { sha: string } }>(gh, `repos/${gh.repository}/commits/${pr.head.sha}/pulls`))
+    .filter((other) => other.state === "open" && other.head.sha === pr.head.sha && other.number !== event.pull_request.number)
+    .map((other) => `#${other.number}`);
+  if (sharing.length)
+    return publish({
+      ok: false,
+      removeLabel: false,
+      message: `rule-files: this PR's head commit is also the head of open PR ${sharing.join(", ")}. A status belongs to the commit, so neither PR can be judged alone. Close all but one.`,
+    });
+
   const files = await all<{ filename: string; previous_filename?: string; status: string }>(gh, `${pulls}/files`);
   if (files.length >= MAX_FILES) throw new Error(`rule-files: this PR changes ${MAX_FILES} or more files, more than GitHub lists, so it cannot be checked. Split it.`);
   const changed = files.flatMap(pathsOf);
@@ -162,11 +185,6 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
     removeLabel: false,
     message: `rule-files: the PR moved from ${pr.head.sha} to ${now} during the check, so its result covers neither. The run for the newer push decides.`,
   });
-  const publish = async (decision: Decision) => {
-    const description = decision.message.split("\n")[0].slice(0, 140);
-    await call(gh, `repos/${gh.repository}/statuses/${pr.head.sha}`, { method: "POST", body: { state: decision.ok ? "success" : "failure", context: STATUS_CONTEXT, description } });
-    return decision;
-  };
 
   // A PR that changes no protected file needs no approval, so its result does not wait on the label history, which
   // a failed read would otherwise turn into a blocked ordinary PR (review finding on #25).
