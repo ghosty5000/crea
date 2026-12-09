@@ -1,0 +1,67 @@
+name: Rule files re-check
+
+# rule-files.yml judges a PR when the PR changes. When main's list of protected rule files (AGENTS.md) or the check
+# itself changes, an open PR that passed under the old list may now touch a protected file. This re-runs the check on
+# every open PR into main, with main's new copy of the list and the script, and posts the same
+# `rule-files / founder approval` status. A re-check never removes the founder-approved label.
+#
+# push and workflow_dispatch run this file as it is on main, so no PR can change it, and neither needs the
+# pull_request_target policy.
+on:
+  push:
+    branches: [main]
+    paths:
+      - AGENTS.md
+      - scripts/check-rule-files.ts
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.open.outputs.prs }}
+    steps:
+      - id: open
+        # GitHub lists at most 100 PRs a page. Refuse rather than re-check only some.
+        run: |
+          prs=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '[.[].number]')
+          if [ "$(jq length <<<"$prs")" -ge 100 ]; then echo "100 or more open PRs: re-check them by hand" >&2; exit 1; fi
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  recheck:
+    needs: list
+    if: needs.list.outputs.prs != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      statuses: write
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.list.outputs.prs) }}
+    # The same group rule-files.yml uses for this PR. A newer run for the PR cancels this one, and this one cancels an
+    # older run still judging with main's old list.
+    concurrency:
+      group: rule-files-${{ matrix.pr }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.1
+      - run: node scripts/check-rule-files.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ matrix.pr }}

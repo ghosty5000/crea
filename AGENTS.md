@@ -55,7 +55,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `test/publish-rule.test.ts` | The proof of hard limit 6 in `STACK.md`. It still drives the old server. `.cursor/skills/verify-publish-rule/SKILL.md` explains it. |
 | `.cursor/skills/` | The two verification skills. |
 | `.githooks/` | The commit hook described above. |
-| `.github/workflows/` | The checks that GitHub runs on every PR. `checks.yml` runs the type check, the lint, the unit tests, the live scripts and a package audit. `rule-files.yml` runs the founder's approval check on protected rule files. `review-gate.yml` turns Codex's review into a status. |
+| `.github/workflows/` | The checks that GitHub runs on every PR. `checks.yml` runs the type check, the lint, the unit tests, the live scripts and a package audit. `rule-files.yml` runs the founder's approval check on protected rule files, and `rule-files-recheck.yml` runs it again on every open PR when this file's list changes. `review-gate.yml` turns Codex's review into a status. |
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/ideas/` | The founders' notes on ideas for later. Not a plan. |
@@ -120,7 +120,7 @@ These rules are for the model that reviews a PR, which is never the model that w
 
 ## Protected rule files
 
-These files decide how every PR is checked, so a PR cannot loosen its own checks by changing them. A PR that changes any of them passes the `rule-files / founder approval` status, which the check posts on the PR's latest commit, only while the founder's `founder-approved` label is on it and was added after its latest commit was pushed. A push removes the label, so the founder approves the PR's final state. The status belongs to the commit, so a commit that is the head of two open PRs into `main` fails for both until one is closed and the check is re-run on the other. Only PRs into `main` are checked, by `main`'s own copy of the script. The check always runs `main`'s copy of `scripts/check-rule-files.ts`, never the PR's. It reads this list from both `main` and the PR, and a path counts when either lists it.
+These files decide how every PR is checked, so a PR cannot loosen its own checks by changing them. A PR that changes any of them passes the `rule-files / founder approval` status, which the check posts on the PR's latest commit, only while the founder's `founder-approved` label is on it and was added after its latest commit was pushed. A push removes the label, so the founder approves the PR's final state. The status belongs to the commit, so a commit that is the head of two open PRs into `main` fails for both until one is closed and the check is re-run on the other. Only PRs into `main` are checked, by `main`'s own copy of the script. The check always runs `main`'s copy of `scripts/check-rule-files.ts`, never the PR's. It reads this list from both `main` and the PR, and a path counts when either lists it. When this list or the check changes on `main`, `rule-files-recheck.yml` checks every open PR into `main` again with the new list. A re-check never removes the label.
 
 Agents never add the `founder-approved` label. They say in the PR which protected files changed and why, and wait for the founder.
 
