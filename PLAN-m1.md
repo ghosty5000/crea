@@ -14,7 +14,9 @@ The plan is frozen at revision 6. From here a PR changes `PLAN-m1.md` in two way
 - it ticks its own boxes and writes the result a box asks for;
 - it adds a folder or a named file to its own row of "Dependency graph", which the scope check reports on the PR for review to accept.
 
-No PR exists only to bring documents back in line with each other. A mistake in this plan that does not stop the PR being built is written in `docs/plan-fixes.md`, one line each, by the PR that found it, and every row allows that file. Those lines are folded into the plan in one PR, at most once a week, and only when there is something to fold. A mistake that does stop a PR goes to the founder, who decides whether the plan changes.
+Two exceptions. The follow-up PR of a sitting also ticks the "Operator review" boxes of that sitting's page PRs ("Review-gated PRs"). And the fold-in PR described next rewrites the sentences its `docs/plan-fixes.md` lines name, and nothing else.
+
+No PR exists only to bring documents back in line with each other. A mistake in this plan that does not stop the PR being built is written in `docs/plan-fixes.md`, one line each, by the PR that found it, and the row of every PR still to merge allows that file. Those lines are folded into the plan in one PR, at most once a week, and only when there is something to fold. A mistake that does stop a PR goes to the founder, who decides whether the plan changes.
 
 The plan for M2 is short. It stays under 20 KB and holds, for each PR, the outcome a person sees, the data it adds or changes, and the tests that pass or fail it. It has no list of files for each PR. Its scope table names folders, as this plan's now does.
 
@@ -105,7 +107,7 @@ What changed, and where it went:
 
 Since revision 6 a row is a fence, not a list. A PR that is not built yet names the folders it works in, and names one file only where the whole folder would be too wide, as with `package.json` or `wrangler.jsonc`. Every file under a named folder is allowed. The PR's own section says what it builds, and where a section does not name a file the builder follows the names beside it. Rows of PRs built before 9 December 2026, and of `m1-05-schema`, keep their lists of files as a record. A protected rule file needs the founder's label whatever a row says ("Protected rule files" in `AGENTS.md`).
 
-`PLAN-m1.md`, `AGENTS.md` and `.cursor/skills/verify-crea/` are open to every PR, and so is `docs/plan-fixes.md` through the `docs/` in each row. A PR that adds, moves or removes a top-level folder also updates its own row of the "Where things live" table in `AGENTS.md`, even when its row below does not list that file. `m1-03-batch-proof` adds `migrations/` and `m1-04-crea-blue-shell` adds `public/`.
+`PLAN-m1.md`, `AGENTS.md` and `.cursor/skills/verify-crea/` are open to every PR, and so is `docs/plan-fixes.md`, through the `docs/` in each row or by name in the rows of 05 and 16. A PR that adds, moves or removes a top-level folder also updates its own row of the "Where things live" table in `AGENTS.md`, even when its row below does not list that file. `m1-03-batch-proof` adds `migrations/` and `m1-04-crea-blue-shell` adds `public/`.
 
 | PR | Waits for | What it may edit |
 | --- | --- | --- |
@@ -115,7 +117,7 @@ Since revision 6 a row is a fence, not a list. A PR that is not built yet names 
 | `m1-02-sign-in-proof` | 01b, 01c | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes/sign-out.ts`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `wrangler.jsonc` (the `secrets` block only), `scripts/ops/push-secrets.ts`, `.github/workflows/checks.yml` (placeholder values only) |
 | `m1-03-batch-proof` | 01b, 01c | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
 | `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/lib/design-checks.ts`, `vite.config.ts` (the Tailwind plugin lines), `.cursor/skills/verify-crea/features/shell.md`, `.cursor/skills/verify-crea/features/health.md` (two lines), `.github/workflows/checks.yml` (the browser install step), `README.md` (the browser install in "Running the checks") |
-| `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `app/lib/db.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/store-isolation.test.ts`, `test/schema.test.ts`, `test/batch.test.ts`, `test/lib/database.ts`, `test/live/store.ts`, `scripts/lint/crea.ts`, `.oxlintrc.json`, `test/lint.test.ts`, `package.json`, `package-lock.json`, `STACK.md` (the property-test row only), `app/routes.ts` (the proof line only), `README.md` (the dev-seed command); deletes `app/routes/proof.batch.ts` and `test/live/batch.ts` |
+| `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `app/lib/db.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/store-isolation.test.ts`, `test/schema.test.ts`, `test/batch.test.ts`, `test/lib/database.ts`, `test/live/store.ts`, `scripts/lint/crea.ts`, `.oxlintrc.json`, `test/lint.test.ts`, `package.json`, `package-lock.json`, `STACK.md` (the property-test row only), `app/routes.ts` (the proof line only), `README.md` (the dev-seed command), `docs/plan-fixes.md`; deletes `app/routes/proof.batch.ts` and `test/live/batch.ts` |
 | `m1-06-rules` | 01a | `app/lib/rules.ts`, `test/rules.test.ts` |
 | `m1-07-store-writes` | 05, 06 | `app/lib/`, `scripts/dev-seed.ts`, `test/`, `docs/` |
 | `m1-08-membership-gate` | 02, 05, 25 | `app/`, `test/`, `docs/` |
@@ -126,7 +128,7 @@ Since revision 6 a row is a fence, not a list. A PR that is not built yet names 
 | `m1-13-approve` | 11, 12 | `app/`, `test/`, `docs/` |
 | `m1-14-history` | 13 | `app/`, `test/`, `docs/` |
 | `m1-15-keyboard` (extra) | 14, 24 | `app/`, `test/`, `docs/` |
-| `m1-16-retire-old-server` | 13 | deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
+| `m1-16-retire-old-server` | 13 | `docs/plan-fixes.md`; deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
 | `m1-19-closing-pages` | 11, 14 | `app/`, `test/`, `docs/` |
 | `m1-20-share-links` (extra) | 13, 24 | `app/`, `public/`, `test/`, `docs/` |
 | `m1-21-qr` (extra) | 14, 24 | `package.json`, `package-lock.json`, `app/`, `test/`, `docs/` |
@@ -176,7 +178,7 @@ D1 tables, final names. WorkOS holds people, passwords, sessions, invites and si
 ```
 
 - `memberships` is Crea's own copy of who is on which team. It is written when a person finishes a WorkOS invite and by the operator commands. Every signed-in request reads it. This is what makes "removed means out on the next click" true without depending on how long a WorkOS token lives, which their docs did not answer.
-- `membership_changes` records who added or removed a member or changed a role, and when. It is written in the same batch as the change to `memberships`.
+- `membership_changes` records who added or removed a member or changed a role, and when. A row that goes with a change to `memberships` (added, removed, role changed) is written in the same batch as that change. An `invited` row is the one kind with no change beside it: the operator's `invite` writes it when it invites a person who was removed, and the membership itself is added later, at sign-in.
 - `who_must_approve` is `"lead"` or null. Null means filing publishes. A missing value is still rejected (R12).
 - **Each revision has its own state:** `proposed`, `accepted`, `declined` or `replaced`. `based_on` is the revision it was written from, and is null for an event's first. `decided_by` and `decided_at` say who accepted or declined it. A revision's content never changes after it is saved. A change is a new revision.
 - **The event points at what guests see.** `events.published_revision` is the number of the accepted revision that is public, or null. `status` is `pending_approval`, `published` or `taken_down`. The public page shows an event only when the status is exactly `published`, and then shows only the revision that `published_revision` names, which must be `accepted`. A newer revision that is still `proposed` changes nothing a guest sees. Any other status, including one a newer release adds, is not public.
@@ -232,7 +234,7 @@ A PR is verified when its unit and live boxes are checked. Since revision 6 a PR
 - **UI guide.** Every PR that builds or changes a page follows `docs/ui.md`, logs each borrowed part in its own `docs/ui-log/` file, and adds no package without the founder's yes.
 - **Perf.** Only in `m1-24-go-live`. Use 10 runs after 1 warmup. Report median, range, error count and what limits it. If the range is wider than the gap to the fail number, the box fails as noise. The fail numbers were chosen before any measurement and are not changed in that PR. A page that becomes slow between now and then is caught there, and fixed before launch.
 - **On GitHub.** From `m1-01b-deploy` on, `.github/workflows/checks.yml` runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. A PR merges only when that run is green. The repository is private at `origin` and stays private.
-- **CodeRabbit** reviews every PR on GitHub until its 14-day trial ends on 17 December 2026. On 9 December 2026 the founder decided that Codex replaces it from then. Judge each comment on its merits and answer it in the PR. It does not decide what merges.
+- **CodeRabbit** reviews every PR on GitHub until its 14-day trial ends on 17 December 2026. On 9 December 2026 the founder decided that Codex replaces it from then. Until the founder-approved change to `AGENTS.md` and `STACK.md` lands and he swaps the required check on `main`, both files still ask for CodeRabbit's review before a merge, and that is the rule to follow. Judge each comment on its merits and answer it in the PR. It does not decide what merges.
 - **Test copy.** Each PR's build gets a Cloudflare preview deployment with its own address. Checks that say "on the preview" use that address. Previews use a test D1 database and WorkOS's staging environment until `m1-24-go-live` creates the production database. That is a second D1 database for testing, not a second kind of database.
 - **Verification skill.** `.cursor/skills/verify-crea/` is how an agent drives Crea the way a person does and saves proof. It follows pstack's `create-verification-skill` and `maintain-verification-skill` conventions: a `SKILL.md` with Launch, Doctor, Drive, Evidence, Cleanup and Helpers, and a feature map with one file per feature under `features/`, each with the four sections `Sub-features`, `How to get to it (user POV)`, `Driving it with verify-crea`, `Gotchas`.
   - `m1-01a-scaffold` starts the new version for the React Router app on Cloudflare's local runner. The old server's commands and feature files stay usable beside it until `m1-16-retire-old-server` deletes them.
@@ -634,7 +636,7 @@ Live
 - [ ] Skill: `features/events-home.md` is added, and `verify.ts drive events-home` passes with its evidence kept after cleanup.
 
 Operator review
-- [ ] The operator has opened the page as a lead and as a member and approved the merge.
+- [ ] The operator has opened the page as a lead and as a member, in the sitting for its step.
 
 ### m1-11-propose
 
@@ -665,7 +667,7 @@ Live
 - [ ] Skill: `features/propose.md` is added, and `verify.ts drive propose` passes with its evidence kept after cleanup.
 
 Operator review
-- [ ] The operator has proposed an event in the browser and approved the merge.
+- [ ] The operator has proposed an event in the browser, in the sitting for its step.
 
 ### m1-12-public-page
 
@@ -695,7 +697,7 @@ Live
 - [ ] Skill: `features/public-page.md` is added, and `verify.ts drive public-page` passes with its evidence kept after cleanup.
 
 Operator review
-- [ ] The operator has opened the page on a phone and approved the merge.
+- [ ] The operator has opened the page on a phone, in the sitting for its step.
 
 ### m1-13-approve
 
@@ -725,7 +727,7 @@ Live
 - [ ] Skill: `features/approve.md` is added, and `verify.ts drive approve` passes with its evidence kept after cleanup.
 
 Operator review
-- [ ] The operator has approved an event in the browser and approved the merge.
+- [ ] The operator has approved an event in the browser, in the sitting for its step.
 
 ### m1-14-history
 
@@ -755,7 +757,7 @@ Live
 - [ ] Skill: `features/history.md` is added, and `verify.ts drive history` passes with its evidence kept after cleanup.
 
 Operator review
-- [ ] The operator has read an event's history in the browser and approved the merge.
+- [ ] The operator has read an event's history in the browser, in the sitting for its step.
 
 ### m1-15-keyboard (extra)
 
@@ -895,7 +897,7 @@ Live
 - [ ] Skill: `features/closing-pages.md` is added, and `verify.ts drive closing-pages` passes with its evidence kept after cleanup.
 
 Operator review
-- [ ] The operator has opened a mistyped address on a phone and a laptop and approved the merge.
+- [ ] The operator has opened a mistyped address on a phone and a laptop, in the sitting for its step.
 
 ## Chunk 7: share and launch
 
