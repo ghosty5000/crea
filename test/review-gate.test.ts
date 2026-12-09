@@ -124,6 +124,9 @@ function fakeGitHub(picture: { open: number[]; heads: Record<number, string[]>; 
         if (picture.graphqlErrors) return json({ errors: picture.graphqlErrors });
         return json({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: picture.threads ?? [] } } } } });
       }
+      const combined = path.match(/^repos\/o\/r\/commits\/(\w+)\/status/);
+      if (combined)
+        return json({ statuses: [...statuses].reverse().filter((s, i, all) => s.sha === combined[1] && all.findIndex((t) => t.sha === s.sha && t.body.context === s.body.context) === i).map((s) => s.body) });
       const status = path.match(/^repos\/o\/r\/statuses\/(\w+)$/);
       if (status && init?.method === "POST") {
         statuses.push({ sha: status[1], body: JSON.parse(String(init.body)) });
@@ -183,4 +186,16 @@ test("too many open PRs to check in one run fails rather than skipping some", as
   const open = Array.from({ length: MAX_OPEN }, (_, i) => i + 1);
   const { gh } = fakeGitHub({ open, heads: Object.fromEntries(open.map((n) => [n, [HEAD]])) });
   await assert.rejects(checkAll(gh, () => {}), /or more open PRs/);
+});
+
+test("an unchanged verdict is not written again, so a PR that sits for days never reaches GitHub's 1,000-status limit", async () => {
+  const picture = { open: [26], heads: { 26: [HEAD] }, comments: [restSummary(HEAD)], threads: [gqlThread(false)] };
+  const { gh, statuses } = fakeGitHub(picture);
+  for (let run = 0; run < 5; run++) await checkPullRequest(gh, 26);
+  assert.deepEqual(statuses.map((s) => s.body.state), ["failure"]);
+  // A changed verdict on the same commit is still written: the finding is resolved.
+  picture.threads = [gqlThread(true)];
+  await checkPullRequest(gh, 26);
+  await checkPullRequest(gh, 26);
+  assert.deepEqual(statuses.map((s) => s.body.state), ["failure", "success"]);
 });

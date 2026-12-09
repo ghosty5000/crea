@@ -213,6 +213,14 @@ export async function gather(gh: GitHubClient, number: number): Promise<Facts | 
   return now === head ? { head, comments, threads: found, reviews } : null;
 }
 
+// Whether the commit's latest status under STATUS_CONTEXT already says this. GitHub's combined status lists the latest
+// status of each name.
+async function unchanged(gh: GitHubClient, sha: string, state: string, description: string): Promise<boolean> {
+  const combined = (await (await call(gh, `repos/${gh.repository}/commits/${sha}/status?per_page=100`)).json()) as { statuses: { context: string; state: string; description: string | null }[] };
+  const latest = combined.statuses.find((status) => status.context === STATUS_CONTEXT);
+  return latest?.state === state && (latest.description ?? "") === description;
+}
+
 // Checks one PR and posts its verdict on its latest commit. Returns null when the PR moved during the check; the run
 // that its push or Codex's next comment starts judges the new commit, and until then that commit has no status,
 // which branch protection treats as not passed.
@@ -220,11 +228,11 @@ export async function checkPullRequest(gh: GitHubClient, number: number, write =
   const facts = await gather(gh, number);
   if (!facts) return null;
   const decision = decide(facts);
-  if (write)
-    await call(gh, `repos/${gh.repository}/statuses/${facts.head}`, {
-      method: "POST",
-      body: { state: decision.state, context: STATUS_CONTEXT, description: decision.message.split("\n")[0].slice(0, 140) },
-    });
+  const description = decision.message.split("\n")[0].slice(0, 140);
+  // GitHub keeps at most 1,000 statuses per commit and name, and refuses more, so an unchanged verdict is not written
+  // again. The timer would otherwise use them up on a PR that sits for a week (review finding on #28).
+  if (write && !(await unchanged(gh, facts.head, decision.state, description)))
+    await call(gh, `repos/${gh.repository}/statuses/${facts.head}`, { method: "POST", body: { state: decision.state, context: STATUS_CONTEXT, description } });
   return decision;
 }
 

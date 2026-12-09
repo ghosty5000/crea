@@ -13,9 +13,11 @@ on:
   # such as "@codex review", also starts a run, which costs nothing but a minute.
   issue_comment:
     types: [created, edited]
-  # Resolving a review thread starts no workflow on GitHub, so a timer picks it up. GitHub may run it late.
+  # Resolving a review thread starts no workflow on GitHub, so a timer picks it up. GitHub may run it late. Every 30
+  # minutes is about 1,440 job-minutes a month, which fits GitHub Pro's 3,000 beside the other checks if the repository
+  # is private (review finding on #28). Any PR comment re-checks at once.
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 # One run at a time, and a newer trigger replaces a queued one. Every run reads every open PR live, so the run that
