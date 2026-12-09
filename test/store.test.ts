@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { accessFor, addMember, createOrganization, eventFor, eventsFor, historyFor, isInstant, isTimeZone, newId, publicEvent, Refusal } from "../app/lib/store.ts";
+import { accessFor, addMember, createOrganization, databaseAnswers, eventFor, eventsFor, historyFor, isInstant, isTimeZone, newId, publicEvent, Refusal } from "../app/lib/store.ts";
 import type { NewOrganization, OrgAccess } from "../app/lib/store.ts";
 import { repo } from "../scripts/live.ts";
 import { count, eventInserts, freshDatabase, historyInsert, memberInsert, organizationInsert } from "./lib/database.ts";
@@ -302,4 +302,14 @@ test("publicEvent checks the revision's state itself, even if the database's own
   } finally {
     await own.dispose();
   }
+});
+
+test("databaseAnswers is true on a working database and false, without throwing, on one that fails", async () => {
+  assert.equal(await databaseAnswers(db), true);
+  const failing = { prepare: () => ({ first: () => Promise.reject(new Error("D1_ERROR: no such database")) }) } as unknown as D1Database;
+  assert.equal(await databaseAnswers(failing), false);
+  const throwing = { prepare: () => { throw new Error("binding missing"); } } as unknown as D1Database;
+  assert.equal(await databaseAnswers(throwing), false);
+  const wrong = { prepare: () => ({ first: () => Promise.resolve(null) }) } as unknown as D1Database;
+  assert.equal(await databaseAnswers(wrong), false);
 });

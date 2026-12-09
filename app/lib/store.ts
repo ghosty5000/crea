@@ -218,6 +218,16 @@ export async function publicEvent(db: D1Database, slug: string, eventId: string)
   };
 }
 
+// Whether the database answers a query, for the health address. It reads no table, and a failure is an answer,
+// not an error: the caller reports "down" and still responds.
+export async function databaseAnswers(db: D1Database): Promise<boolean> {
+  try {
+    return (await db.prepare("SELECT 1 AS up").first<number>("up")) === 1;
+  } catch {
+    return false;
+  }
+}
+
 // 16 characters from a-z and 0-9, each drawn evenly. 252 is the largest multiple of 36 a byte can stay under, so
 // bytes from 252 up are thrown away and no character is likelier than another.
 const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
