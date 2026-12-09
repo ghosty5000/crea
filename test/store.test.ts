@@ -235,6 +235,12 @@ test("a time zone the platform does not know is rejected (from m1-17)", async ()
   }
   assert.equal(await count(db, "organizations", "slug = 'bad-zone'"), 0);
   assert.ok(isTimeZone("Asia/Tokyo") && isTimeZone("America/New_York") && isTimeZone("UTC"));
+  // Names the platform formats but does not list, such as the newer spelling of a renamed zone (review of #27).
+  for (const zone of ["Asia/Kolkata", "Asia/Calcutta", "Asia/Ho_Chi_Minh", "Europe/Kyiv", "America/Argentina/Buenos_Aires"]) assert.ok(isTimeZone(zone), zone);
+  for (const zone of Intl.supportedValuesOf("timeZone")) assert.ok(isTimeZone(zone), zone);
+  for (const zone of ["EST", "utc", "Asia/tokyo", "Etc/Nowhere", "Asia/Tokyo ", "+05:00"]) assert.ok(!isTimeZone(zone), zone);
+  const kolkata = await createOrganization(db, { ...club, slug: "kolkata-club", time_zone: "Asia/Kolkata" });
+  assert.equal(kolkata.organization.time_zone, "Asia/Kolkata");
 });
 
 test("createOrganization refuses each other malformed field and saves nothing", async () => {

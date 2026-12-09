@@ -44,6 +44,7 @@ run("db-only-in-store", {
     "const { organization, member } = access;",
     "const first = rows[index];",
     "const label = labels[key];",
+    "const { [key]: label } = labels;",
   ],
   invalid: [
     { code: "await env.DB.prepare('SELECT * FROM events').all();", errors: 1 },
@@ -63,6 +64,11 @@ run("db-only-in-store", {
     { code: "const method = 'prepare'; await env.DB[method](sql);", errors: 1 },
     { code: "await db[name](sql);", errors: 1 },
     { code: "await context.database[name](sql);", errors: 1 },
+    // A computed name taken out of the database by destructuring (review of #27).
+    { code: "const method = 'prepare'; const { [method]: run } = env.DB; await run.call(env.DB, sql).all();", errors: 1 },
+    { code: "const { [name]: run } = db;", errors: 1 },
+    { code: "let run; ({ [name]: run } = context.database);", errors: 1 },
+    { code: "const { [name]: run } = (env.DB);", errors: 1 },
     { code: "await pattern.exec(text);", errors: 1 },
   ],
 });

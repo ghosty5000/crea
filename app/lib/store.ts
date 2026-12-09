@@ -249,8 +249,21 @@ export function isInstant(value: unknown): value is string {
 }
 
 // An IANA zone name the platform knows, or UTC. Offsets and made-up names are refused.
+// A name is accepted when the platform can format a date in it. Intl.supportedValuesOf lists one spelling per place
+// (Asia/Calcutta and not Asia/Kolkata), so it cannot be the test. Intl also takes offsets ("+05:00"), short names
+// ("EST") and any letter case, which are not what an organization keeps, so the shape is checked first: "UTC", or
+// Area/Place with each part starting with a capital letter.
+const ZONE_SHAPE = /^[A-Z][A-Za-z0-9_+-]*(\/[A-Z][A-Za-z0-9_+-]*)+$/;
 export function isTimeZone(value: unknown): value is string {
-  return typeof value === "string" && (value === "UTC" || Intl.supportedValuesOf("timeZone").includes(value));
+  if (typeof value !== "string") return false;
+  if (value === "UTC") return true;
+  if (!ZONE_SHAPE.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Thrown for input the store will not save. The message says which field and why.

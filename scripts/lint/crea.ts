@@ -14,6 +14,12 @@ type Node = {
   properties?: Node[];
   expressions?: Node[];
   quasis?: { value?: { cooked?: string } }[];
+  id?: Node;
+  init?: Node;
+  left?: Node;
+  right?: Node;
+  expression?: Node;
+  argument?: Node;
 };
 type Context = { report(problem: { node: Node; message: string }): void };
 
@@ -63,6 +69,16 @@ const fixedName = (key: Node | undefined, computed: boolean | undefined) =>
 const namesDatabase = (node: Node | undefined) =>
   node?.type === "Identifier" ? DATABASE_NAMES.has(node.name ?? "") : node?.type === "MemberExpression" && DATABASE_NAMES.has(String(fixedName(node.property, node.computed)));
 
+// A pattern such as `{ [name]: run }`, whose key is worked out when the code runs.
+const takesUnknownName = (pattern: Node | undefined) =>
+  pattern?.type === "ObjectPattern" && (pattern.properties ?? []).some((property) => property.type === "Property" && fixedName(property.key, property.computed) === undefined);
+
+// `env.DB!`, `(env.DB as D1Database)` and `await db` are still the database.
+const unwrapped = (node: Node | undefined): Node | undefined =>
+  node && ["TSNonNullExpression", "TSAsExpression", "TSSatisfiesExpression", "ParenthesizedExpression", "AwaitExpression", "ChainExpression"].includes(node.type)
+    ? unwrapped(node.expression ?? node.argument)
+    : node;
+
 const DB_MESSAGE =
   "Only app/lib/store.ts may reach the database. A query written here skips the membership check that keeps organizations apart (STACK.md hard limit 5). " +
   "Add a function to app/lib/store.ts that takes an OrgAccess, or use publicEvent for a guest page, and call that. " +
@@ -82,6 +98,13 @@ const dbOnlyInStore = {
         const name = fixedName(property.key, property.computed);
         if (typeof name === "string" && D1_METHODS.has(name)) context.report({ node: property, message: DB_MESSAGE });
       }
+    },
+    // `const { [name]: run } = env.DB` and `({ [name]: run } = db)`: the name is unknown, and it is taken from a database.
+    VariableDeclarator(node: Node) {
+      if (takesUnknownName(node.id) && namesDatabase(unwrapped(node.init))) context.report({ node, message: DB_MESSAGE });
+    },
+    AssignmentExpression(node: Node) {
+      if (takesUnknownName(node.left) && namesDatabase(unwrapped(node.right))) context.report({ node, message: DB_MESSAGE });
     },
   }),
 };
