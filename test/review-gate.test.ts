@@ -285,3 +285,11 @@ test("a review Codex starts on the same commit during the check posts nothing, s
   assert.equal(await checkPullRequest(gh, 26), null);
   assert.deepEqual(statuses, []);
 });
+
+test("a review Codex starts during the check withdraws an earlier pass on that commit", async () => {
+  const running = { ...restSummary(HEAD), body: summary(HEAD, "running"), updated_at: "2026-12-09T07:30:00Z" };
+  const { gh, statuses } = fakeGitHub({ open: [26], heads: { 26: [HEAD] }, commentsByRead: [[restSummary(HEAD)], [running]] });
+  statuses.push({ sha: HEAD, body: { state: "success", context: STATUS_CONTEXT, description: "earlier pass" } });
+  assert.equal(await checkAll(gh, () => {}), true);
+  assert.deepEqual(statuses.slice(1).map((s) => [s.sha, s.body.state]), [[HEAD, "pending"]]);
+});

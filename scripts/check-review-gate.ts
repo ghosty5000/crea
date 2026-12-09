@@ -282,7 +282,10 @@ export async function checkAll(gh: GitHubClient, log: (line: string) => void = c
     const seen: { head?: string } = {};
     try {
       const decision = await checkPullRequest(gh, pull.number, true, seen);
-      log(`#${pull.number}: ${decision ? `${decision.state}. ${decision.message}` : "moved during the check; the run for its newer commit decides"}`);
+      log(`#${pull.number}: ${decision ? `${decision.state}. ${decision.message}` : "changed during the check (a push or a new Codex review); the run that change queued decides"}`);
+      // The reads were thrown away, so a pass on the head they read may be out of date: Codex may be reviewing it again.
+      // It is withdrawn until that run decides (review finding on #28).
+      if (!decision && seen.head && (await withdrawPass(gh, seen.head))) log(`#${pull.number}: its earlier pass on ${short(seen.head)} is withdrawn until then`);
     } catch (err) {
       ok = false;
       log(`#${pull.number}: could not be checked. ${err instanceof Error ? err.message : err}`);
