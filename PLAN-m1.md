@@ -1,6 +1,6 @@
 # M1 plan: the real base
 
-Status: APPROVED, revision 4. The founder approved this plan on 3 December 2026, subject to the review fixes that revisions 3 and 4 fold in, as relayed by the plan-review session. No code is written until he says go.
+Status: APPROVED, revision 5, and being built. The founder approved this plan on 3 December 2026. Revision 5, of 9 December 2026, folds in the changes he approved from the plan review of that day: the database design in `m1-05-schema`, organization isolation that the type check enforces, a new build order, and two new PRs that harden sign-in. "Build order from 9 December 2026" below says what moved. The "Landing order" table keeps each PR's number, which is now only its name.
 Written 3 December 2026 from `docs/designs/crea-team-hosting-platform.md` and brought in line with `STACK.md`, the founder-approved stack, the same day. `STACK.md` is the rule; if this plan and that file ever disagree, that file wins. Where that document's engineering review and its section "Change of 3 December 2026" disagree, the later section wins, and so does this plan.
 
 The goal is Crea running at one public HTTPS address on Cloudflare, with real accounts through WorkOS, many teams kept separate, the host loop rebuilt (propose, approve, publish, history), and Crea Blue on every page. You run this plan box by box. You do not start a PR until every PR it waits for has its unit, live and perf boxes checked.
@@ -56,16 +56,39 @@ A PR (pull request) is one small bundle of code changes with its tests, proposed
 | 14 | `m1-14-history` | 4 | Every event shows who did what and when |
 | 15 | `m1-15-keyboard` | 4 (extra) | A lead clears the approval list without the mouse |
 | 16 | `m1-16-retire-old-server` | 4 | The old Node server and its seed are gone |
-| 17 | `m1-17-time-zones` | 5 Any organization | Two teams in two zones each see their own times |
-| 18 | `m1-18-any-text` | 5 | Titles in any script save, and a too-long form comes back with the text |
+| 17 | `m1-17-time-zones` (folded into 05, 11 and 12) | 5 Any organization | Two teams in two zones each see their own times |
+| 18 | `m1-18-any-text` (folded into 11 and 12) | 5 | Titles in any script save, and a too-long form comes back with the text |
 | 19 | `m1-19-closing-pages` | 6 | Not-found and error pages in Crea Blue, and one scan that checks every page |
 | 20 | `m1-20-share-links` | 7 Share (extra) | A pasted link shows a preview, and "Add to calendar" downloads a file |
 | 21 | `m1-21-qr` | 7 Share (extra) | The host downloads a QR code for the event link |
 | 22 | `m1-22-health-and-logs` | 7 Launch | The health address reports the database, every request leaves one log line, and an error reaches Sentry |
 | 23 | `m1-23-restore-drill` | 7 | A deleted event is restored from backup by following the runbook |
 | 24 | `m1-24-go-live` | 7 | Crea is at its own web address and an outside person files an event |
+| 25 | `m1-25-session-hardening` | 3 People | The sign-in cookie survives thousands of attempts to forge it, and its key can be changed without signing everyone out |
+| 26 | `m1-26-security-review` | 7 Launch | A different model and a headless browser have tried to break Crea, and every way in they found is closed |
 
 There is no restyle step. `m1-04-crea-blue-shell` lands before any page, so every page PR builds its page in Crea Blue from the start and carries its own design checks. The founder reviews each page once.
+
+## Build order from 9 December 2026
+
+This order replaces the order of the table above. No dates are fixed. The founder decides when people outside Crea first try it.
+
+| Step | PRs, in order | What the founder can see at the end |
+| --- | --- | --- |
+| B. Data and people | `m1-05-schema`, `m1-07-store-writes`, `m1-25-session-hardening`, `m1-08-membership-gate` | Two teams stored safely, and each sees only its own |
+| C. Core loop | `m1-12-public-page`, `m1-10-events-home`, `m1-11-propose`, `m1-13-approve` | A member proposes, a lead approves, a guest opens the page. First demo |
+| D. Real people | `m1-09-operator-commands`, then a short session with one outside host on the test copy, when the founder chooses | Feedback from a real host |
+| E. Ready to launch | `m1-14-history`, `m1-16-retire-old-server`, `m1-19-closing-pages`, `m1-22-health-and-logs`, `m1-23-restore-drill`, `m1-26-security-review` | Safe to put in front of strangers |
+| F. Go live | `m1-24-go-live` | Crea at its own web address |
+| After launch | `m1-15-keyboard`, `m1-20-share-links`, `m1-21-qr` | The three extras |
+
+What changed, and where it went:
+
+- **Two PRs are folded into others.** `m1-17-time-zones` and `m1-18-any-text` are no longer PRs. Their boxes stay in their sections below, each marked with the PR that now ticks it: the schema parts in 05, showing a time and people's text in 12, and the form parts in 11.
+- **Two PRs are new.** `m1-25-session-hardening` adds tests that try to break the sign-in cookie, and a second cookie key so the key can be changed without signing everyone out. `m1-26-security-review` is a different model trying to break sign-in, the gate and isolation, and a headless browser driving every flow with hostile and random input, before go-live.
+- **The wrong-team test moves** from `m1-13-approve` to `m1-08-membership-gate`, so it guards every page from the first one.
+- **The three extras wait until after launch.** That is decided now, not "if time runs short".
+- **Page reviews are batched.** The founder reviews 12, 10, 11 and 13 in one sitting after step C, and 14 and 19 in one sitting after step E. Each page PR carries screenshots at phone and laptop width and a recording of a headless browser driving the flow, so the review needs no clicking.
 
 ## Dependency graph
 
@@ -79,78 +102,80 @@ One file is open to every PR. A PR that adds, moves or removes a top-level folde
 | `m1-02-sign-in-proof` | 01b, 01c | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes/sign-out.ts`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `wrangler.jsonc` (the `secrets` block only), `scripts/ops/push-secrets.ts`, `.github/workflows/checks.yml` (placeholder values only) |
 | `m1-03-batch-proof` | 01b, 01c | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
 | `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/lib/design-checks.ts`, `vite.config.ts` (the Tailwind plugin lines), `.cursor/skills/verify-crea/features/shell.md`, `.cursor/skills/verify-crea/features/health.md` (two lines), `.github/workflows/checks.yml` (the browser install step), `README.md` (the browser install in "Running the checks") |
-| `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/live/store.ts` |
+| `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `app/lib/db.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/store-isolation.test.ts`, `test/schema.test.ts`, `test/batch.test.ts`, `test/lib/database.ts`, `test/live/store.ts`, `scripts/lint/crea.ts`, `.oxlintrc.json`, `test/lint.test.ts`, `package.json`, `package-lock.json`, `STACK.md` (the property-test row only), `app/routes.ts` (the proof line only), `README.md` (the dev-seed command); deletes `app/routes/proof.batch.ts` and `test/live/batch.ts` |
 | `m1-06-rules` | 01a | `app/lib/rules.ts`, `test/rules.test.ts` |
-| `m1-07-store-writes` | 05, 06 | `app/lib/store.ts`, `test/store-writes.test.ts`, `test/live/store-writes.ts` |
-| `m1-08-membership-gate` | 02, 05 | `app/lib/auth.ts`, `app/lib/gate.ts`, `app/routes/callback.ts`, `app/routes/org.tsx`, `app/routes.ts`, `test/gate.test.ts`, `test/live/gate.ts`, `test/live/session.ts`, `.cursor/skills/verify-crea/features/sign-in.md` |
+| `m1-07-store-writes` | 05, 06 | `app/lib/store.ts`, `app/lib/rules.ts`, `scripts/dev-seed.ts`, `test/store-writes.test.ts`, `test/rules.test.ts`, `test/lib/`, `test/live/store-writes.ts` |
+| `m1-08-membership-gate` | 02, 05, 25 | `app/lib/auth.ts`, `app/lib/gate.ts`, `app/lib/store.ts`, `app/routes/callback.ts`, `app/routes/org.tsx`, `app/routes.ts`, `test/gate.test.ts`, `test/isolation.test.ts`, `test/lib/`, `test/live/gate.ts`, `test/live/session.ts`, `.cursor/skills/verify-crea/features/sign-in.md` |
 | `m1-09-operator-commands` | 07, 08 | `scripts/ops/*.ts`, `app/lib/store.ts`, `test/ops.test.ts`, `test/live/operator-commands.ts`, `.cursor/skills/verify-crea/features/operator-commands.md` |
-| `m1-10-events-home` | 04, 07, 08 | `app/routes/org.events.tsx`, `app/routes.ts`, `app/lib/store.ts`, `test/events-home.test.ts`, `test/live/events-home.ts`, `.cursor/skills/verify-crea/features/events-home.md`, `docs/ui-log/m1-10-events-home.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-11-propose` | 10 | `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes.ts`, `app/components/Shell.tsx`, `app/lib/form.ts`, `test/propose.test.ts`, `test/live/propose.ts`, `.cursor/skills/verify-crea/features/propose.md`, `docs/ui-log/m1-11-propose.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-12-public-page` | 04, 07 | `app/routes/public.event.tsx`, `app/routes.ts`, `test/public-page.test.ts`, `test/live/public-page.ts`, `.cursor/skills/verify-crea/features/public-page.md`, `docs/ui-log/m1-12-public-page.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-13-approve` | 11, 12 | `app/routes/org.event.tsx`, `app/routes/org.event.approve.ts`, `app/routes.ts`, `app/components/Shell.tsx`, `test/approve.test.ts`, `test/isolation.test.ts`, `test/live/approve.ts`, `.cursor/skills/verify-crea/features/approve.md`, `docs/ui-log/m1-13-approve.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-10-events-home` | 04, 07, 08, 12 | `app/routes/org.events.tsx`, `app/routes.ts`, `app/lib/store.ts`, `app/lib/time.ts`, `test/events-home.test.ts`, `test/live/events-home.ts`, `.cursor/skills/verify-crea/features/events-home.md`, `docs/ui-log/m1-10-events-home.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-11-propose` | 10 | `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes.ts`, `app/components/Shell.tsx`, `app/lib/form.ts`, `app/lib/time.ts`, `workers/app.ts`, `test/time.test.ts`, `test/any-text.test.ts`, `test/live/time-zones.ts`, `test/live/any-text.ts`, `.cursor/skills/verify-crea/features/time-zones.md`, `.cursor/skills/verify-crea/features/any-text.md`, `test/propose.test.ts`, `test/live/propose.ts`, `.cursor/skills/verify-crea/features/propose.md`, `docs/ui-log/m1-11-propose.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-12-public-page` | 04, 07 | `app/routes/public.event.tsx`, `app/routes.ts`, `app/lib/store.ts`, `app/lib/time.ts`, `app/components/UserText.tsx`, `test/time.test.ts`, `test/public-page.test.ts`, `test/live/public-page.ts`, `.cursor/skills/verify-crea/features/public-page.md`, `docs/ui-log/m1-12-public-page.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-13-approve` | 11, 12 | `app/routes/org.event.tsx`, `app/routes/org.event.approve.ts`, `app/routes.ts`, `app/components/Shell.tsx`, `test/approve.test.ts`, `test/live/approve.ts`, `.cursor/skills/verify-crea/features/approve.md`, `docs/ui-log/m1-13-approve.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
 | `m1-14-history` | 13 | `app/routes/org.event.tsx`, `app/components/History.tsx`, `app/lib/store.ts`, `test/history.test.ts`, `test/live/history.ts`, `.cursor/skills/verify-crea/features/history.md`, `docs/ui-log/m1-14-history.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from), `app/app.css` (one motion duration token, if the history expansion needs it) |
-| `m1-15-keyboard` (extra) | 14 | `app/components/Keys.tsx`, `app/components/Shell.tsx`, `app/root.tsx`, `app/routes/org.events.tsx`, `app/routes/org.event.tsx`, `test/keys.test.ts`, `test/live/keyboard.ts`, `.cursor/skills/verify-crea/features/keyboard.md`, `docs/ui-log/m1-15-keyboard.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-15-keyboard` (extra) | 14, 24 | `app/components/Keys.tsx`, `app/components/Shell.tsx`, `app/root.tsx`, `app/routes/org.events.tsx`, `app/routes/org.event.tsx`, `test/keys.test.ts`, `test/live/keyboard.ts`, `.cursor/skills/verify-crea/features/keyboard.md`, `docs/ui-log/m1-15-keyboard.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
 | `m1-16-retire-old-server` | 13 | deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
-| `m1-17-time-zones` | 13 | `app/lib/time.ts`, `app/routes/org.events.new.tsx`, `app/routes/org.event.tsx`, `app/routes/public.event.tsx`, `app/routes/org.events.tsx`, `test/time.test.ts`, `test/live/time-zones.ts`, `.cursor/skills/verify-crea/features/time-zones.md`, `docs/ui-log/m1-17-time-zones.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-18-any-text` | 17 | `app/lib/form.ts`, `app/routes/org.events.new.tsx`, `app/components/UserText.tsx`, `workers/app.ts`, `test/any-text.test.ts`, `test/live/any-text.ts`, `.cursor/skills/verify-crea/features/any-text.md`, `docs/ui-log/m1-18-any-text.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-19-closing-pages` | 14, 18 | `app/routes/not-found.tsx`, `app/root.tsx` (the error boundary only), `test/closing-pages.test.ts`, `test/live/design-all.ts`, `.cursor/skills/verify-crea/features/closing-pages.md`, `docs/ui-log/m1-19-closing-pages.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-20-share-links` (extra) | 17 | `app/routes/public.event.tsx`, `app/routes/public.event.ics.ts`, `app/lib/calendar.ts`, `public/preview.png`, `app/routes.ts`, `test/share.test.ts`, `test/live/share-links.ts`, `.cursor/skills/verify-crea/features/share-links.md`, `docs/ui-log/m1-20-share-links.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
-| `m1-21-qr` (extra) | 14 | `package.json`, `package-lock.json`, `app/lib/qr.ts`, `app/routes/org.event.qr.ts`, `app/routes/org.event.tsx`, `app/routes.ts`, `test/qr.test.ts`, `test/live/qr.ts`, `.cursor/skills/verify-crea/features/qr.md`, `docs/ui-log/m1-21-qr.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-19-closing-pages` | 11, 14 | `app/routes/not-found.tsx`, `app/root.tsx` (the error boundary only), `test/closing-pages.test.ts`, `test/live/design-all.ts`, `.cursor/skills/verify-crea/features/closing-pages.md`, `docs/ui-log/m1-19-closing-pages.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-20-share-links` (extra) | 13, 24 | `app/routes/public.event.tsx`, `app/routes/public.event.ics.ts`, `app/lib/calendar.ts`, `public/preview.png`, `app/routes.ts`, `test/share.test.ts`, `test/live/share-links.ts`, `.cursor/skills/verify-crea/features/share-links.md`, `docs/ui-log/m1-20-share-links.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
+| `m1-21-qr` (extra) | 14, 24 | `package.json`, `package-lock.json`, `app/lib/qr.ts`, `app/routes/org.event.qr.ts`, `app/routes/org.event.tsx`, `app/routes.ts`, `test/qr.test.ts`, `test/live/qr.ts`, `.cursor/skills/verify-crea/features/qr.md`, `docs/ui-log/m1-21-qr.md`, `app/components/` (borrowed or shared parts the page needs), `docs/licenses/` (one file per source copied from) |
 | `m1-22-health-and-logs` | 08 | `package.json`, `package-lock.json`, `app/routes/health.ts`, `workers/app.ts`, `app/lib/log.ts`, `app/lib/alerts.ts`, `test/log.test.ts`, `test/alerts.test.ts`, `test/live/health.ts`, `.cursor/skills/verify-crea/features/health.md` |
 | `m1-23-restore-drill` | 07 | `docs/runbook.md`, `scripts/ops/export.ts`, `scripts/ops/restore-check.ts`, `test/live/restore.ts` |
-| `m1-24-go-live` | 09, 19, 22, 23 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
+| `m1-24-go-live` | 09, 16, 19, 22, 23, 26 | `wrangler.jsonc`, `scripts/smoke.ts`, `docs/runbook.md`, `README.md`, `.cursor/skills/verify-crea/SKILL.md` (a deployed-site section) |
+| `m1-25-session-hardening` | 02 | `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes/sign-out.ts`, `scripts/ops/push-secrets.ts`, `test/auth.test.ts`, `test/auth-properties.test.ts`, `test/push-secrets.test.ts`, `test/live/sign-in.ts`, `docs/runbook.md` (the "Changing the cookie key" section), `AGENTS.md` (the protected list) |
+| `m1-26-security-review` | 09, 13, 25 | `docs/security-review.md`, `test/attack.test.ts`, `test/live/attack.ts`, `.cursor/skills/verify-crea/features/attack.md`, and each file a finding's fix needs, added to this row in the PR so review sees it |
 
 File names follow Cloudflare's React Router scaffold. If the scaffold names a file differently, `m1-01a-scaffold` records the real name here before anything else builds on it. It found none that differ. The scaffold's three tsconfig files are kept: `tsconfig.json` points at `tsconfig.cloudflare.json`, which checks `app/` and `workers/` without Node's types, and at `tsconfig.node.json`, which checks the scripts, the tests (except `test/publish-rule.test.ts` until m1-16), the configs and `verify.ts` with them, and all of `app/` and `workers/` again, because tests import that code. `worker-configuration.d.ts` is made by `wrangler types` inside `npm run typecheck` and is not committed.
 
 ### What can run side by side
 
-```
- 01a ─┬─ 01b ── 01c ─┬─ 02 ──────────┐
-      │              └─ 03 ── 05 ─┬──┴─ 08 ─┬─ 09
-      ├─ 06 ──────────────────────┴─ 07 ────┤
-      └─ 04 ────────────────────────────────┴─ 10 ── 11 ─┐
-                                      04+07 ── 12 ───────┴─ 13 ─┬─ 14 ─┬─ 15 (extra)
-                                                                │      ├─ 21 (extra)
-                                                                ├─ 16  └──────────┐
-                                                                └─ 17 ─┬─ 18 ─────┴─ 19 ─┐
-                                                                       └─ 20 (extra)     │
-                                         08 ── 22 ─┐                                     │
-                                         07 ── 23 ─┴─────────────────────────────── 09 ──┴─ 24
-```
+"Build order from 9 December 2026" is the order. Within it:
 
-- After `m1-01a-scaffold`: 01b, 04 and 06 touch different files and run side by side. After 01b comes 01c, and after 01c, 02 and 03 join them. Both edit `wrangler.jsonc`, so the second of them starts only after the first has merged.
-- `m1-12-public-page` runs beside 10 and 11.
-- After 13: the lane 14, and the lane 17 then 18, run beside each other. `m1-16-retire-old-server` runs beside both.
-- 22 and 23 touch only the health route, the log and scripts. They run beside anything from chunk 4 on.
-- The extras are 15 (keyboard), 20 (link preview and calendar file) and 21 (QR code). Nothing depends on any of them, and `m1-24-go-live` does not wait for them. If time runs short they ship after go-live and nothing else moves (R14). Where an extra and another PR edit the same page file, they go one after the other.
+- 05, 07, 25 and 08 go one after the other. 07 and 08 build on 05's store, and 25 and 08 both edit `app/lib/auth.ts`.
+- `m1-12-public-page` goes first in step C, because it adds `app/lib/time.ts` and `UserText`, which 10 and 11 use. Then 10, 11 and 13 in that order.
+- `m1-09-operator-commands`, `m1-22-health-and-logs` and `m1-23-restore-drill` touch scripts, the health route and the log. They run beside the pages of step C once 08 has merged.
+- `m1-16-retire-old-server` runs beside 14 and 19.
+- Where two PRs edit the same file, they go one after the other.
 
 Two writers never hold the same file. Each PR is built in its own git worktree, because another tool edits this checkout.
 
 ### Review-gated PRs
 
-These change a page a person uses. Wait for the operator's review before merge: 04, 10, 11, 12, 13, 14, 15, 19, 20, 21. The rest merge on checked boxes. `m1-24-go-live` needs the founder present.
+These change a page a person uses. Wait for the operator's review before merge: 04, 10, 11, 12, 13, 14, 15, 19, 20, 21. The operator reviews 12, 10, 11 and 13 in one sitting after step C, and 14 and 19 in one sitting after step E. The rest merge on checked boxes and the founder's yes. `m1-24-go-live` needs the founder present.
 
 ## Data the code keeps
 
-D1 tables, final names. WorkOS holds people, passwords, sessions, invites and sign-in limits. Crea holds everything else.
+D1 tables, final names. WorkOS holds people, passwords, sessions, invites and sign-in limits. Crea holds everything else. This design is revision 5's, of 9 December 2026. The schema may only ever add, so it is shaped now for what `README.md` already promises: several proposed changes open on one event, changes to a published event that wait for approval, and assistants acting for a person.
 
 ```
  organizations(id, slug unique, name, time_zone, who_may_propose, who_must_approve,
                minimum_lead_time_days, workos_org_id unique, created_at)
- memberships(workos_user_id, organization_id, role, name, created_at)   primary key (user, organization)
- events(id, organization_id, created_by, status, created_at)            id is 16 random characters
- event_revisions(event_id, number, title, starts_at, place, summary,
-                 created_by, approved_by, created_at)                    primary key (event, number)
- history(id, event_id, organization_id, who, what, at)
- form_tokens(token, used_at)
+ memberships(organization_id, workos_user_id, role, name, created_at)    primary key (organization, user)
+ membership_changes(id, organization_id, workos_user_id, action, role,
+                    actor_kind, actor_id, at)
+ events(id, organization_id, created_by, status, published_revision,
+        created_at)                                                      id is 16 random characters
+ event_revisions(organization_id, event_id, number, state, based_on,
+                 title, starts_at, time_zone, place, summary,
+                 created_by, decided_by, decided_at, created_at)         primary key (event, number)
+ history(id, organization_id, event_id, revision_number, action,
+         actor_kind, actor_id, at)
+ form_tokens(token, organization_id, workos_user_id, expires_at,
+             used_at, event_id)
 ```
 
 - `memberships` is Crea's own copy of who is on which team. It is written when a person finishes a WorkOS invite and by the operator commands. Every signed-in request reads it. This is what makes "removed means out on the next click" true without depending on how long a WorkOS token lives, which their docs did not answer.
+- `membership_changes` records who added or removed a member or changed a role, and when. It is written in the same batch as the change to `memberships`.
 - `who_must_approve` is `"lead"` or null. Null means filing publishes. A missing value is still rejected (R12).
-- `status` is `pending_approval`, `published` or `taken_down`. The public page shows an event only when the status is exactly `published` and a revision has `approved_by` set. Any other value, including one a newer release adds, is not public.
+- **Each revision has its own state:** `proposed`, `accepted`, `declined` or `replaced`. `based_on` is the revision it was written from, and is null for an event's first. `decided_by` and `decided_at` say who accepted or declined it. A revision's content never changes after it is saved. A change is a new revision.
+- **The event points at what guests see.** `events.published_revision` is the number of the accepted revision that is public, or null. `status` is `pending_approval`, `published` or `taken_down`. The public page shows an event only when the status is exactly `published`, and then shows only the revision that `published_revision` names, which must be `accepted`. A newer revision that is still `proposed` changes nothing a guest sees. Any other status, including one a newer release adds, is not public.
+- **Times.** Every time is one exact moment, saved as text in UTC in the form `2026-12-21T00:00:00.000Z`. A revision also keeps `time_zone`, the IANA name of the zone the event happens in, such as `America/New_York`. It defaults to the organization's zone.
+- **History is facts, not sentences.** A `history` row holds an `action` from a fixed list (`proposed`, `accepted`, `declined`, `published`, `took_down`), the revision it touched, and who did it. `actor_kind` is `person`, `assistant` (an AI assistant acting for the person in `actor_id`) or `operator`. Pages turn a row into words. A history row is never changed after it is written.
+- **Every row carries its organization.** `event_revisions`, `history`, `membership_changes` and `form_tokens` each hold `organization_id`, and the database itself refuses a revision, history row or form token whose organization is not its event's.
+- **A form token belongs to one person in one organization and expires.** `event_id` is the event it made, so a second submit of the same form finds that event.
+- **What the database refuses by itself,** whatever code is running: a row whose organization does not match its event's, an event marked `published` with no published revision, a published revision that is not `accepted`, any change to a saved revision's content, and any change to a history or membership-change row. Lists that later releases will add to (statuses, states, actions, roles) are checked by the store, not by the database, because SQLite cannot widen such a rule without rebuilding the table.
+- **Only the store reads and writes the database.** `app/lib/store.ts` is the one file in `app/` and `workers/` that may run a query, and a lint rule holds that. Its functions for signed-in pages take an `OrgAccess` value in place of an organization id. Only `accessFor(db, userId, slug)` can make one, and it makes one only from the person's current `memberships` row. Code that reads a team's data without checking membership therefore fails the type check. Guest pages use `publicEvent`, which returns nothing but a published event's published revision. The operator's scripts get `operatorAccess` in `m1-09-operator-commands`, and a lint rule keeps it out of `app/` and `workers/`.
 - Addresses: host pages at `/o/<slug>/…`, the public page at `/o/<slug>/e/<event id>`. `/events/<title>` is dropped.
-- `rules.ts` is pure: `file(organization, filer, input)` and `approve(event, approver)`. It has no database or request in it.
-- Schema changes only add. A release never drops or renames a column in the same step that stops reading it.
+- `rules.ts` is pure: `file(organization, filer, input)` and `approve(event, approver)`. It has no database or request in it. `m1-07-store-writes` brings its names in line with the columns above.
+- Schema changes only add. A release never drops or renames a column in the same step that stops reading it. The one exception is `0001_base.sql` dropping the two throwaway proof tables from `m1-03-batch-proof`, which never held real data.
 
 ## Outside packages
 
@@ -163,6 +188,8 @@ D6 and R5 replace the ban in `docs/plans/finished/PLAN.md` line 81. `m1-01a-scaf
 | `@types/react`, `@types/react-dom`, `@types/node` | 01 | Type-only and development only. React ships no types of its own, so strict TypeScript needs the two React packages to check pages, and `@types/node` types the scripts, tests and Vite config. Cloudflare's scaffold installs all three. Approved by the founder, 3 December 2026 |
 | `tailwindcss`, `@tailwindcss/vite` | 04 | Crea Blue is written in Tailwind 4 |
 | `@workos-inc/authkit-react-router`, `@workos-inc/node` | not added | Sign-in. In `m1-02-sign-in-proof` the helper ran inside the Worker but did not fit, so `app/lib/auth.ts` calls WorkOS's web API itself and neither is installed. The founder approved this on 5 December 2026, with the change to `STACK.md`'s sign-in row |
+| `oxlint` | #24 | The lint that `npm run lint` runs, with Crea's own rules in `scripts/lint/crea.ts`. Development only. Added with the founder's yes |
+| `fast-check` | 05 | Property tests: it makes up thousands of random organizations, members and events and checks that a rule holds for every one, then shrinks a failure to the smallest case. Test-only, never shipped to users. The founder's yes, 9 December 2026 |
 | `qrcode-generator` | 21 | QR error-correction maths. No dependencies of its own |
 | Sentry's Cloudflare package (one package; exact name and version taken from Sentry's documentation in that PR) | 22 | Error alerts, as `STACK.md` requires |
 | `@playwright/test`, `@axe-core/playwright` | 04 | Test-only, never shipped to users. They open pages in a real browser for the design checks and the keyboard check. Listed in `STACK.md` |
@@ -186,6 +213,9 @@ A PR is verified when its unit and live boxes are checked, and its perf box wher
   - the accessibility scan reports zero failures.
 
   A page PR's "Design" box means this function passed for the pages named in the box. Rows and hairlines, sentence case and the page's order of content are what the operator looks at in review.
+- **Flow proof.** A PR that adds or changes something a person does drives that flow from start to finish in a headless browser, from the flow's own live script, and attaches to the PR a screenshot at 375 px and at 1280 px and a recording of the run. The founder reviews from those and does not test by hand.
+- **Property tests.** Rules that must hold for every input (organizations stay apart, only an accepted revision is public, a changed cookie never opens) are tested with `fast-check` over generated cases, not only with examples.
+- **Nobody checks their own work.** The model that wrote a PR does not review it. Codex reviews every PR against "Code Review Rules" in `AGENTS.md`.
 - **UI guide.** Every PR that builds or changes a page follows `docs/ui.md`, logs each borrowed part in its own `docs/ui-log/` file, and adds no package without the founder's yes.
 - **Perf.** Run the probe on the parent commit first and record the error or the median. Use 10 runs after 1 warmup. Report median, range, error count and what limits it. If the range is wider than the gap to the fail number, the box fails as noise. Fail numbers were chosen before any measurement. Do not lower one in the same PR. Local-runner numbers are looser than `docs/plans/finished/PLAN.md`'s because each request now crosses a real database.
 - **On GitHub.** From `m1-01b-deploy` on, `.github/workflows/checks.yml` runs the type check, `npm test`, `npm run live` and `npm audit --omit=dev` on every PR. A PR merges only when that run is green. The repository is private at `origin` and stays private.
@@ -399,24 +429,32 @@ Depends on
 - [ ] `m1-03-batch-proof` merged.
 
 Files
-- [ ] Only the files in the dependency table. The proof migration is replaced, not kept.
+- [ ] Only the files in the dependency table. The proof tables are dropped, and the proof-only route and its live script are deleted. `0000_proof.sql` stays in the folder, because the test database has already applied it and a migration that has run is never edited.
 
 Change
-- [ ] Add the tables in "Data the code keeps" with an index on `events(organization_id, id)` and on `memberships(workos_user_id)`. `store.ts` gets read functions that all take an organization id: `organizationBySlug`, `membership`, `eventsFor`, `eventFor`. Event ids come from `crypto.getRandomValues`. `scripts/dev-seed.ts` fills a local database with two teams (Film Club in New York, Tokyo Makers in Tokyo), one lead and one member each.
+- [ ] `migrations/0001_base.sql` adds the tables in "Data the code keeps", with the rules the database enforces by itself and an index for each lookup the store makes.
+- [ ] `store.ts` holds every query. `accessFor(db, userId, slug)` returns an `OrgAccess` only for a current member. The reads `eventsFor(access)`, `eventFor(access, id)` and `historyFor(access, id)` take that value and no organization id. `publicEvent(db, slug, id)` returns only a published event's published revision. `createOrganization` and `addMember` are for the operator and the seed. Event ids come from `crypto.getRandomValues`.
+- [ ] A lint rule refuses a database call in `app/` or `workers/` outside `app/lib/store.ts` and `app/lib/db.ts`.
+- [ ] `scripts/dev-seed.ts` fills a local database with two teams (Film Club in New York, Tokyo Makers in Tokyo), one lead and one member each, and one pending event per team.
 
 Result
-- [ ] `npm run dev-seed` prints two teams, four memberships and one pending event per team.
+- [ ] `npm run dev-seed` prints two teams, four memberships and one pending event per team. Run twice, it prints the same.
 
 Verification
 
 Unit
-- [ ] `eventFor(orgA, idOfEventInOrgB)` returns nothing (H1).
+- [ ] `eventFor(accessToA, idOfEventInOrgB)` returns nothing, and so does every other read (H1).
+- [ ] `accessFor` returns nothing for a person with no membership, for a member of another team, for an unknown slug and for a role outside `lead` and `member`. Code that hands a read a plain organization id, or an object built by hand, does not pass the type check.
+- [ ] Property test: for generated sets of organizations, members and events, no read ever returns a row of an organization other than the one its access was made for, and `publicEvent` never returns a revision that is not the accepted, published one.
 - [ ] Two events created with the same title get different ids (finding 4).
 - [ ] 1,000 generated ids are unique and match `[a-z0-9]{16}`.
-- [ ] An organization with `who_must_approve` missing is rejected; null is accepted (R12).
+- [ ] An organization with `who_must_approve` missing is rejected; null is accepted (R12). A time zone the platform does not know is rejected (from `m1-17`).
+- [ ] The database itself refuses each of: a revision or history row whose organization is not its event's, a `published` event with no published revision, a published revision that is not `accepted`, a change to a saved revision's title, a change to a history row, and a second membership for one person in one organization.
+- [ ] A batch whose second write breaks a rule still leaves nothing behind, now on the real tables (`m1-03`'s proof, kept).
+- [ ] The lint rule reports a query written in a route, in each form review has seen slip past such rules (a computed name, a destructured method, an optional call), and passes the store.
 
 Live
-- [ ] `test/live/store.ts` seeds a fresh database, restarts the local runner, and reads the same rows back.
+- [ ] `test/live/store.ts` seeds a fresh database in one process, opens the same database in a second process, and reads the same rows back through the store.
 
 ### m1-06-rules
 
@@ -452,7 +490,11 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] `fileEvent` writes the event, revision 1, a history row and the used form token in one batch. `approveEvent(event, revisionNumber, approver)` writes the status, `approved_by` and a history row in one batch, and refuses when `revisionNumber` is not the latest. A form token that was already used returns the event it made the first time.
+- [ ] `rules.ts` is brought in line with the schema: `file` returns the first revision's state (`accepted` for a lead or under a null policy, otherwise `proposed`), and `approve` decides on one revision. Every test in `test/rules.test.ts` keeps its meaning.
+- [ ] `fileEvent(access, input, token)` writes the event, revision 1, its history rows and the used form token in one batch. For a member under the `"lead"` policy the revision is `proposed` and the event is `pending_approval`. For a lead, or under a null policy, the revision is `accepted`, the event is `published` and points at it, and history gains `accepted` and `published` rows.
+- [ ] `approveEvent(access, eventId, revisionNumber)` marks that revision `accepted` with who decided and when, points the event at it, marks the revision it replaces `replaced`, and writes the history rows, in one batch. It refuses a revision that is not `proposed`, and one whose `based_on` is no longer the event's published revision, which is how a stale page is caught.
+- [ ] A form token is made for one person in one organization and lasts one hour. One that was already used returns the event it made the first time. One that is expired, or another person's, is refused.
+- [ ] `scripts/dev-seed.ts` files its events through `fileEvent`.
 
 Result
 - [ ] After a filing that fails on its last statement, the database has no event, no revision and no history row.
@@ -460,10 +502,11 @@ Result
 Verification
 
 Unit
-- [ ] A filing writes exactly one row in each of the three tables, with `created_by` set (H1).
+- [ ] A filing writes exactly one event and one revision, and the history rows above, with `created_by` set (H1).
 - [ ] A batch forced to fail on the history insert leaves zero rows in all three.
-- [ ] The same form token submitted twice yields one event.
-- [ ] Approving revision 1 after revision 2 exists is refused.
+- [ ] The same form token submitted twice yields one event. An expired token and another person's token are refused.
+- [ ] Approving a revision that is not `proposed`, or one written from an older published revision, is refused.
+- [ ] Property test: after any generated sequence of filings and approvals by generated people, every `published` event points at an `accepted` revision of its own, no organization's rows name another organization, and `publicEvent` returns exactly that revision.
 
 Live
 - [ ] `test/live/store-writes.ts` files, kills the local runner, restarts, and finds one whole event. It then repeats with the runner killed mid-request 20 times and never finds a revision without its event.
@@ -473,13 +516,13 @@ Live
 ### m1-08-membership-gate
 
 Depends on
-- [ ] `m1-02-sign-in-proof` and `m1-05-schema` merged.
+- [ ] `m1-02-sign-in-proof`, `m1-05-schema` and `m1-25-session-hardening` merged.
 
 Files
 - [ ] Only the files in the dependency table. `/whoami` is deleted.
 
 Change
-- [ ] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first. It reads the session cookie, then the `memberships` row for that person and that organization. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. The callback copies the person's WorkOS memberships into `memberships`. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several.
+- [ ] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first. It reads the session cookie, then calls the store's `accessFor`, which reads the `memberships` row for that person and that organization. The `OrgAccess` it returns is the only way a page can read or write that team's data. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. The callback copies the person's WorkOS memberships into `memberships`. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several.
 
 Result
 - [ ] A Film Club lead who types Tokyo Makers' address sees "not found". After the operator removes them, their next click goes to sign-in.
@@ -490,6 +533,8 @@ Unit
 - [ ] Gate matrix: lead, member, member of another team, removed member, signed out, each against a team page. Only the first two pass (findings 2, 3).
 - [ ] The 404 for "not your team" and for "no such team" are byte-identical.
 - [ ] The gate makes no call to WorkOS.
+- [ ] `test/isolation.test.ts` (moved here from `m1-13-approve`) reads the route list from `app/routes.ts`, so a route added later is covered without editing the test. Every signed-in route answers 404 to another team's lead and redirects a removed member (findings 2, 3). A route under `/o/` that does not call the gate fails the test. This is the test to trust.
+- [ ] The callback writes a `membership_changes` row for each membership it adds.
 
 Live
 - [ ] `test/live/gate.ts` runs the matrix over HTTP with self-sealed cookies.
@@ -553,7 +598,7 @@ Left out on purpose: the command menu (M1 has too few commands to need one), sno
 ### m1-10-events-home
 
 Depends on
-- [ ] `m1-04-crea-blue-shell`, `m1-07-store-writes` and `m1-08-membership-gate` merged.
+- [ ] `m1-04-crea-blue-shell`, `m1-07-store-writes`, `m1-08-membership-gate` and `m1-12-public-page` merged.
 
 Files
 - [ ] Only the files in the dependency table.
@@ -591,6 +636,7 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
+- [ ] This PR also ticks the boxes marked (11) under `m1-17-time-zones` and `m1-18-any-text`: the form turns a typed local time into an exact moment, and holds the text limits.
 - [ ] `/o/<slug>/events/new` has title, when, where, summary and one button, labelled "Propose" or "Publish" by the rule. Submitting calls `fileEvent` and lands on `/o/<slug>/events/<id>`, the host view, whose status line reads "Sent to a lead" or "Published". A field error returns the form with what was typed and one message per field.
 
 Result
@@ -624,7 +670,7 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] `/o/<slug>/e/<id>` needs no session and is designed at 375 px first. It shows, in order: event name, when and where, summary, hosting organization. It reads the latest approved revision only when `isPublic` is true. Anything else answers 404 with "This event is not available." It has no host controls.
+- [ ] `/o/<slug>/e/<id>` needs no session and is designed at 375 px first. It shows, in order: event name, when and where, summary, hosting organization. It reads through the store's `publicEvent` only, so it can show nothing but a published event's published revision. The time is shown in the event's zone with the zone named, by `app/lib/time.ts`, and people's text is rendered through `UserText` (both from the folded 17 and 18). Anything else answers 404 with "This event is not available." It has no host controls.
 
 Result
 - [ ] A guest with no account opens a published event's link on a phone and sees its name, time and place without scrolling.
@@ -635,6 +681,7 @@ Unit
 - [ ] Published: 200 with the five guest fields. Pending, taken down, unknown status, unknown id, right id under the wrong team: 404, and the body does not contain the title.
 - [ ] A title of `<script>alert(1)</script>` appears escaped.
 - [ ] The page is the same with and without a session cookie.
+- [ ] A published event with a newer proposed revision still shows the published one.
 
 Live
 - [ ] `test/live/public-page.ts` requests a pending event (404), approves it through the store, requests again (200 with the five fields).
@@ -656,7 +703,7 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] The host view shows, in order: status line, the details as guests will see them, and for a lead of this team one Approve button that carries the revision number shown. `POST /o/<slug>/events/<id>/approve` calls `approveEvent` and redirects to the public page. If the revision changed, the lead sees the event again with "This changed since you opened it." Add `test/isolation.test.ts`: every signed-in route in the app, tried with another team's session.
+- [ ] The host view shows, in order: status line, the details as guests will see them, and for a lead of this team one Approve button that carries the revision number shown. `POST /o/<slug>/events/<id>/approve` calls `approveEvent` and redirects to the public page. If the revision changed, the lead sees the event again with "This changed since you opened it." `test/isolation.test.ts`, which `m1-08-membership-gate` added, covers the new routes without an edit.
 
 Result
 - [ ] A lead presses Approve and lands on the public page. A lead of another team who posts to the same address gets "not found" and nothing changes.
@@ -664,7 +711,7 @@ Result
 Verification
 
 Unit
-- [ ] The isolation test reads the route list from `app/routes.ts`, so a route added later is covered without editing the test. Every route answers 404 to the other team's lead and redirects a removed member (findings 2, 3). This is the test to trust.
+- [ ] The isolation test from `m1-08` lists this PR's routes in its output and passes for each.
 - [ ] A member sees no Approve button, and their POST is refused.
 - [ ] A second approve redirects to the same public page and writes no second history row.
 - [ ] A stale revision number is refused with the message above.
@@ -776,65 +823,61 @@ Live
 
 ## Chunk 5: any organization
 
-### m1-17-time-zones
+### m1-17-time-zones (folded into 05, 11 and 12)
 
-Depends on
-- [ ] `m1-13-approve` merged.
-
-Files
-- [ ] Only the files in the dependency table.
+Not a PR since 9 December 2026. The number in brackets on each box is the PR that ticks it.
 
 Change
-- [ ] `time.ts` turns a typed local date and time plus the team's zone into an instant, using the platform's `Intl` and no package. A local time that does not exist (clocks go forward) or happens twice (clocks go back) returns the form with a message. Every page shows times in the team's zone with the zone named, for example "7:00 PM Eastern Time" (R17). The New event form names the zone beside the field.
+- [ ] (05) Every start time is saved as an exact moment in UTC with the event's zone beside it, and the store refuses a zone the platform does not know.
+- [ ] (12) `time.ts` shows a moment in the event's zone with the zone named, for example "7:00 PM Eastern Time" (R17), using the platform's `Intl` and no package.
+- [ ] (11) `time.ts` turns a typed local date and time plus the team's zone into an instant. A local time that does not exist (clocks go forward) or happens twice (clocks go back) returns the form with a message. The New event form names the zone beside the field.
+- [ ] (10) The Events page shows times the same way.
 
 Result
-- [ ] Film Club's event reads "7:00 PM Eastern Time" and Tokyo Makers' reads "7:00 PM Japan Standard Time", each stored as the right instant.
+- [ ] (11) Film Club's event reads "7:00 PM Eastern Time" and Tokyo Makers' reads "7:00 PM Japan Standard Time", each stored as the right instant.
 
 Verification
 
 Unit
-- [ ] 19:00 on 20 December 2026 in `America/New_York` is `2026-12-21T00:00:00Z`. The same wall time in `Asia/Tokyo` is `2026-12-20T10:00:00Z` (finding 6).
-- [ ] 02:30 on 14 March 2027 in New York is rejected as not existing. 01:30 on 7 November 2027 is rejected as happening twice.
-- [ ] `create-team` refuses a zone the platform does not know.
-- [ ] No source file contains a zone name outside tests and the dev seed.
+- [ ] (11) 19:00 on 20 December 2026 in `America/New_York` is `2026-12-21T00:00:00Z`. The same wall time in `Asia/Tokyo` is `2026-12-20T10:00:00Z` (finding 6).
+- [ ] (11) 02:30 on 14 March 2027 in New York is rejected as not existing. 01:30 on 7 November 2027 is rejected as happening twice.
+- [ ] (05) `createOrganization`, which `create-team` calls, refuses a zone the platform does not know.
+- [ ] (11) No source file contains a zone name outside tests and the dev seed.
 
 Live
-- [ ] `test/live/time-zones.ts` files one event per team at the same wall time and reads both public pages. Pass predicate: each page names its own zone and the two `datetime` attributes differ by 14 hours.
-- [ ] Skill: `features/time-zones.md` is added, and `verify.ts drive time-zones` passes with its evidence kept after cleanup.
+- [ ] (11) `test/live/time-zones.ts` files one event per team at the same wall time and reads both public pages. Pass predicate: each page names its own zone and the two `datetime` attributes differ by 14 hours.
+- [ ] (11) Skill: `features/time-zones.md` is added, and `verify.ts drive time-zones` passes with its evidence kept after cleanup.
 
-### m1-18-any-text
+### m1-18-any-text (folded into 11 and 12)
 
-Depends on
-- [ ] `m1-17-time-zones` merged.
-
-Files
-- [ ] Only the files in the dependency table.
+Not a PR since 9 December 2026. The number in brackets on each box is the PR that ticks it.
 
 Change
-- [ ] Limits counted in characters as a person sees them: title 200, place 200, summary 5,000 (R11). Over a field limit: the form returns with everything typed and a message on that field. Over 64 KB for the whole request: a styled page saying the form was too long. People's text is rendered through `UserText`, which sets `dir="auto"` so right-to-left scripts display correctly (R17). The type stack falls back to the device's fonts.
+- [ ] (11) Limits counted in characters as a person sees them: title 200, place 200, summary 5,000 (R11). Over a field limit: the form returns with everything typed and a message on that field. Over 64 KB for the whole request: a styled page saying the form was too long.
+- [ ] (12) People's text is rendered through `UserText`, which sets `dir="auto"` so right-to-left scripts display correctly (R17). The type stack falls back to the device's fonts.
 
 Result
-- [ ] An event titled "冬の上映会", one titled "Зимний показ" and one titled "عرض الشتاء" each save and show correctly, the Arabic one right to left.
+- [ ] (11) An event titled "冬の上映会", one titled "Зимний показ" and one titled "عرض الشتاء" each save and show correctly, the Arabic one right to left.
 
 Verification
 
 Unit
-- [ ] The three titles above and "Café ☕ night" are accepted and stored unchanged (finding 5).
-- [ ] A 460-character Japanese summary is accepted. It is over 1,300 bytes and under the limit.
-- [ ] A 5,001-character summary returns the form containing all 5,001 characters and the other three fields.
-- [ ] A 65 KB body returns 413 with the shell around it.
-- [ ] A title that is only spaces or only control characters is rejected.
+- [ ] (11) The three titles above and "Café ☕ night" are accepted and stored unchanged (finding 5).
+- [ ] (11) A 460-character Japanese summary is accepted. It is over 1,300 bytes and under the limit.
+- [ ] (11) A 5,001-character summary returns the form containing all 5,001 characters and the other three fields.
+- [ ] (11) A 65 KB body returns 413 with the shell around it.
+- [ ] (11) A title that is only spaces or only control characters is rejected.
 
 Live
-- [ ] `test/live/any-text.ts` files the three titles and reads each public page. Pass predicate: the title appears byte-for-byte and the Arabic heading carries `dir="auto"`.
-- [ ] Skill: `features/any-text.md` is added, and `verify.ts drive any-text` passes with its evidence kept after cleanup.
+- [ ] (11) `test/live/any-text.ts` files the three titles and reads each public page. Pass predicate: the title appears byte-for-byte and the Arabic heading carries `dir="auto"`.
+- [ ] (11) Skill: `features/any-text.md` is added, and `verify.ts drive any-text` passes with its evidence kept after cleanup.
 
 ## Chunk 6, second part
 
 ### m1-19-closing-pages
 
 Depends on
-- [ ] `m1-14-history` and `m1-18-any-text` merged.
+- [ ] `m1-11-propose` and `m1-14-history` merged.
 
 Files
 - [ ] Only the files in the dependency table. No existing page is restyled here. If the scan finds a fault on a page, the fix goes in a follow-up PR for that page.
@@ -868,7 +911,7 @@ Operator review
 ### m1-20-share-links (share extra)
 
 Depends on
-- [ ] `m1-17-time-zones` merged. This PR waits if time runs short.
+- [ ] `m1-13-approve` and `m1-24-go-live` merged. This PR is built after launch.
 
 Files
 - [ ] Only the files in the dependency table.
@@ -989,7 +1032,7 @@ Live
 ### m1-24-go-live
 
 Depends on
-- [ ] `m1-09`, `m1-19`, `m1-22` and `m1-23` merged. The extras (15, 20, 21) are not required. The founder has bought the web address through Cloudflare, and the WorkOS production environment exists. Its keys and a cookie password are in Doppler config `prd`. The sign-in page stays on WorkOS's free address.
+- [ ] `m1-09`, `m1-16`, `m1-19`, `m1-22`, `m1-23` and `m1-26` merged. The extras (15, 20, 21) come after launch. The founder has bought the web address through Cloudflare, and the WorkOS production environment exists. Its keys and a cookie password are in Doppler config `prd`. The sign-in page stays on WorkOS's free address.
 
 Files
 - [ ] Only the files in the dependency table.
@@ -1020,6 +1063,62 @@ Perf
 Operator review
 - [ ] The founder has watched the outside person finish and confirmed M1 is live.
 
+## Sign-in hardening and the security review
+
+Added on 9 December 2026. `app/lib/auth.ts` locks Crea's own session cookie, because WorkOS's helper did not fit a Worker. It is the most security-sensitive file in Crea, so it gets its own tests that try to break it, and the whole product gets one attack pass before strangers use it.
+
+### m1-25-session-hardening
+
+Depends on
+- [ ] `m1-02-sign-in-proof` merged. It lands before `m1-08-membership-gate`, which edits the same file.
+
+Files
+- [ ] Only the files in the dependency table. It changes `app/lib/auth.ts` and `AGENTS.md`, so it needs the founder's `founder-approved` label.
+
+Change
+- [ ] Two cookie keys at once. `WORKOS_COOKIE_PASSWORD` seals every new session. `WORKOS_COOKIE_PASSWORD_PREVIOUS`, when it is set, still opens sessions sealed before the key was changed, and a session opened with it is sealed again with the current key. With no previous key set, nothing changes. A previous key is held to the same rules as the current one: at least 32 characters, and no placeholder outside the local runner.
+- [ ] `scripts/ops/push-secrets.ts` pushes the previous key when Doppler holds one. `docs/runbook.md` gains "Changing the cookie key": the four steps to change the key after a leak, and when to delete the old one (7 days later, when every session sealed with it has expired).
+- [ ] `AGENTS.md`'s protected list gains `app/lib/auth.ts`, `app/lib/rules.ts`, `app/lib/store.ts` and `migrations/`, so a change to any of them waits for the founder's approval.
+
+Result
+- [ ] The operator changes the cookie key on the test copy while a person is signed in. That person's next click still works, and a cookie sealed with a made-up key does not.
+
+Verification
+
+Unit
+- [ ] Property tests in `test/auth-properties.test.ts`, over generated sessions, keys and times: a sealed session always opens to the same person; a cookie with any one byte changed, cut short or extended never opens; a cookie never opens after its seven days, whatever the clock says before then; a cookie sealed with any other key never opens; the version mark cannot be swapped.
+- [ ] A session sealed with the previous key opens and comes back sealed with the current key. A session sealed with a key that is neither does not open.
+- [ ] A previous key that is too short or a placeholder is refused the way the current one is.
+- [ ] Each property is first shown to fail against a deliberately broken copy of the check it guards, so the test is known to bite.
+
+Live
+- [ ] `test/live/sign-in.ts` signs in with a self-sealed cookie under the previous key and is still signed in on the next request, which now carries a cookie sealed with the current key.
+- [ ] `npm run live` still passes on GitHub with one placeholder key.
+
+### m1-26-security-review
+
+Depends on
+- [ ] `m1-09-operator-commands`, `m1-13-approve` and `m1-25-session-hardening` merged, so every flow a person can reach exists.
+
+Files
+- [ ] Only the files in the dependency table. A finding's fix is made in this PR when it is small, and its files are added to this PR's row. A larger fix gets its own PR, which this one waits for.
+
+Change
+- [ ] A model that wrote none of `app/lib/auth.ts`, `app/lib/gate.ts` or `app/lib/store.ts` reviews those three files and every route for ways in: a session it should not have, another team's data, a guest seeing what is not published. It writes each finding in `docs/security-review.md` as a scenario with a severity, and every finding gets a test that fails before its fix.
+- [ ] `test/live/attack.ts` drives every flow in a headless browser the way an attacker would, many times over with generated input: forms with hostile text (script tags, SQL, very long values, control characters, other scripts), other teams' addresses and event ids, replayed and swapped form tokens, changed and expired cookies, and the same button pressed many times at once.
+
+Result
+- [ ] `docs/security-review.md` lists what was tried, what was found and the commit that closed each finding. No finding of P0 or P1 is open.
+
+Verification
+
+Unit
+- [ ] `test/attack.test.ts` holds one test per finding. Each is quoted failing on the parent commit.
+
+Live
+- [ ] `test/live/attack.ts` passes. Pass predicate over the whole run: no response contains another team's data, no unpublished event is readable by a guest, no response is a 500, no input comes back unescaped, and the database holds no half-saved event and no duplicate from a repeated submit.
+- [ ] Skill: `features/attack.md` is added, and `verify.ts drive attack` passes with its evidence kept after cleanup.
+
 ## Mapping: every M1 requirement and finding to a PR
 
 ### Ledger rows
@@ -1030,7 +1129,7 @@ In these tables "01" means `m1-01a-scaffold`, `m1-01b-deploy` and `m1-01c-https-
 | --- | --- | --- |
 | H1 | Ids not from titles, addresses scoped to the team, session checked against membership every request, author on every record | 05 (ids, scoping), 07 (author), 08 (membership check), 11, 12, 13 (isolation test) |
 | H2 | Safe at a public address: HTTPS, `Secure` cookie, sign-in limits, sessions survive a restart, health check, backups | 01b (public address), 01c (HTTPS), 02 (cookie, limits recorded), 08 (survives restart), 22 (health), 23 (backups), 24 (all on production) |
-| H3 | Time zone per team, titles in any script, larger form limit that returns what was typed | 17, 18 |
+| H3 | Time zone per team, titles in any script, larger form limit that returns what was typed | 05, 11, 12 (the folded 17 and 18) |
 | H4 | Checks run in parallel, missing live scripts exist, old-rule tests rewritten, M0 status corrected | 01 (port per run), 03 (database per run), 02 and 11 (the two scripts), 06 (lead rule test), 16 (old tests retired, plans marked) |
 | E1 | Link preview, QR code, add-to-calendar file | 20, 21 |
 | R2 | One account per person, a role per team | 05 (`memberships`), 08 |
@@ -1051,11 +1150,11 @@ Also covered though not asked for: R14 (20 and 21 are the extras that wait, and 
 | # | Finding | Test written first in | Closed in |
 | --- | --- | --- | --- |
 | 1 | A lead's own event stays pending | 06 | 06, 11 |
-| 2 | A lead of one team can approve another team's event | 06 | 08, 13 |
+| 2 | A lead of one team can approve another team's event | 06 | 05 (the store), 08 (every route), 13 |
 | 3 | A removed member keeps access | 08 | 08, 09 |
 | 4 | Two events with one title collide | 05 | 05, 11 |
-| 5 | Titles in Japanese, Cyrillic and Arabic are rejected | 18 | 18 |
-| 6 | Every time is stamped New York | 17 | 17 |
+| 5 | Titles in Japanese, Cyrillic and Arabic are rejected | 11 | 11 |
+| 6 | Every time is stamped New York | 05 | 05, 11, 12 |
 | 7 | Sign-in accepts unlimited guesses | 02 | 02 (behaviour recorded), 24 (checked on production) |
 | 8 | Local-only address, cookie not `Secure` | 01c | 01b, 01c, 02, 24 |
 | 9 | `live-sign-in` and `live-file` do not exist; live checks collide on one port | 01 | 01, 02, 11 |
@@ -1076,9 +1175,19 @@ Reported and not rerun, also covered: the 4 KB limit (18), two live scripts on o
 
 Email from Crea (Resend), self-serve sign-up, payment (Stripe), image storage (R2), bot blocking (Turnstile), visitor counts, scheduled jobs, the MCP interface, decline, cancel, proposed changes, comments, drafts, RSVP: M2. Passes, scanning, check-in: M3. Dark theme, generated artwork, single sign-on, a command menu, a settings page.
 
-Requests, several open proposed changes on one event, conflicts between them, and the team calendar were decided on 5 December 2026 (see the product plan). None of them is in M1. M1 keeps one line of revisions per event; the plan that builds proposed changes extends `event_revisions`.
+Requests, several open proposed changes on one event, conflicts between them, and the team calendar were decided on 5 December 2026 (see the product plan). None of them is in M1. M1's pages keep one open proposal per event, but since revision 5 the tables are already shaped for the rest: each revision has its own state and the revision it was based on, and the event points at its published revision. The plan that builds proposed changes adds pages and store functions, not a new shape.
 
 ## Summary for Alex
+
+### What changed on 9 December 2026
+
+You approved five changes from the plan review, and this plan now holds them. The order of work is in "Build order from 9 December 2026" near the top, and it has no fixed dates.
+
+- **The database is designed for what Crea will become.** Each version of an event has its own state, the event points at the version guests see, times are exact moments with a time zone, and history is kept as facts a page can turn into words.
+- **One team can never read another's data by accident.** Code that tries to read a team's data without first proving the person is a member does not pass the checks, so it cannot be merged.
+- **You see a working loop sooner.** The public page, the Events page, proposing and approving come first. Time zones and any-language text are built into those pages, not added later. The three extras wait until after launch.
+- **Sign-in gets attacked on purpose.** One new PR tries thousands of ways to forge the sign-in cookie and lets its key be changed safely. Another has a different model and a headless browser try to break the whole product before launch.
+- **You review pages in two sittings,** from screenshots and recordings each PR attaches.
 
 ### What a PR is
 
@@ -1095,26 +1204,26 @@ Foundation
 - **4. Crea Blue shell.** Code: colours, fonts, the top bar, and the automatic design check every later page must pass. You see: a blank page that already looks like Crea.
 
 Data
-- **5. Tables.** Code: the database tables for teams, members, events, versions and history. You see: two sample teams and their events stored.
+- **5. Tables.** Code: the database tables for teams, members, events, versions and history, the one file allowed to read them, and a check that keeps every other file out. You see: two sample teams and their events stored, and a test that makes up thousands of teams and never once reads across them.
 - **6. Rules.** Code: the rules for who can publish and approve, rewritten and tested. You see: a lead's own event publishes at once, which is wrong today.
-- **7. Safe saving.** Code: the functions that save an event and its history in one step. You see: nothing is ever half-saved, and a double click makes one event.
+- **7. Safe saving.** Code: the functions that save an event and its history in one step. You see: nothing is ever half-saved, a double click makes one event, and a lead approves the exact version they read.
 
 People
-- **8. Team gate.** Code: the check, run on every click, that you belong to the team you are looking at. You see: your team and no other; a removed person is out on their next click.
+- **8. Team gate.** Code: the check, run on every click, that you belong to the team you are looking at, plus a test that tries every page as the wrong team. You see: your team and no other; a removed person is out on their next click.
 - **9. Your commands.** Code: four small scripts. You see: you create a team, invite someone, remove someone, take a page down.
 
 The host loop (each page is built in Crea Blue from the start)
 - **10. Events page.** Code: the home page for a team. You see: what needs approval, your proposals, what is published.
 - **11. Propose.** Code: the New event form and the event's page for hosts. You see: four fields, one button, the event exists.
 - **12. Public page.** Code: the page guests open. You see: a published event on your phone, with no account.
-- **13. Approve.** Code: the Approve button, plus a test that tries every page as the wrong team. You see: a lead approves; another team's lead cannot.
+- **13. Approve.** Code: the Approve button. You see: a lead approves; another team's lead cannot.
 - **14. History.** Code: the list of who did what on each event. You see: "Sam proposed this, 2 hours ago".
 - **15. Keyboard (extra).** Code: shortcuts adapted from Linear. You see: approve an event without the mouse. Waits if time is short.
 - **16. Remove the old server.** Code: the prototype server and its tests are deleted, and the README is rewritten. You see: one app in the repository, not two.
 
 Any organization
-- **17. Time zones.** Code: time handling per team. You see: a New York team and a Tokyo team each see their own times.
-- **18. Any language, any length.** Code: text handling and form limits. You see: Japanese, Russian and Arabic titles work, and a too-long form gives your text back.
+- **17. Time zones.** No longer its own PR. Built into 5, 11 and 12. You see: a New York team and a Tokyo team each see their own times.
+- **18. Any language, any length.** No longer its own PR. Built into 11 and 12. You see: Japanese, Russian and Arabic titles work, and a too-long form gives your text back.
 
 Finishing the look
 - **19. Closing pages.** Code: the not-found and error pages, and one scan that checks every page's design. You see: a mistyped address looks like Crea.
@@ -1126,7 +1235,11 @@ Share and launch
 - **23. Restore drill.** Code: backup scripts and a written runbook. You see: a deleted event brought back by following the steps.
 - **24. Go live.** Code: the web address and production settings. You see: Crea at its own address, and an outside person files an event while you watch.
 
-Each PR that adds something you can see also teaches the verification skill how to prove it, so any agent can re-check the whole product later. Three or four PRs can be built at the same time for most of the way. Ten change a page you use, and each waits for you to look at it once before it merges: 4, 10, 11, 12, 13, 14, 15, 19, 20, 21. You do not review any page twice, because there is no separate restyle step.
+Sign-in hardening and the security review
+- **25. Sign-in hardening.** Code: tests that try thousands of ways to forge or alter the sign-in cookie, and support for a second cookie key. You see: the key can be changed after a leak and nobody is signed out.
+- **26. Security review.** Code: a different model reviews sign-in, the team gate and the store, and a headless browser attacks every flow with hostile input. You see: a short report of what was tried, what was found and how each finding was closed.
+
+Each PR that adds something you can see also teaches the verification skill how to prove it, so any agent can re-check the whole product later. Three or four PRs can be built at the same time for most of the way. Six page PRs are still to come before launch (10, 11, 12, 13, 14, 19), and you look at them in two sittings. You do not review any page twice, because there is no separate restyle step.
 
 ### Decisions already made
 
@@ -1140,12 +1253,13 @@ Each PR that adds something you can see also teaches the verification skill how 
 | Before PR 1b | Setup step 1: Cloudflare login. Approve one login prompt in your browser. You may also be asked to connect the GitHub repository in Cloudflare's dashboard, if previews need it | 10 minutes |
 | Before PR 2 | Setup step 2: in Doppler, make sure configs `dev` and `stg` both hold the WorkOS staging keys and a cookie password. `dev` already has the two keys. The keys never go in a file or in GitHub | 10 minutes |
 | After PR 2 | Delete the old `.dev.vars` file from your Crea folder. While it exists, the app reads it instead of Doppler | 1 minute |
-| During | Look at each of the ten page PRs when it is ready, on your phone and laptop | 5 to 10 minutes each |
+| During | Review the pages in two sittings, from the screenshots and recordings on each PR: the core loop after step C, the rest after step E | about 30 minutes each |
 | Before PR 22 | Create the Sentry account and put its key into Doppler configs `stg` and `prd`. The free plan is enough | 10 minutes |
 | Around 17 December | CodeRabbit's trial ends. Decide whether to pay for it or drop it | 5 minutes |
 | Before PR 24 | Choose and buy the web address through Cloudflare, usually $10 to $15 a year | 15 minutes |
 | Before PR 24 | Create the WorkOS production environment and put its keys and a cookie password into Doppler config `prd` | 10 minutes |
-| At PR 24 | Find one person outside Crea to propose a real event while you watch | 30 minutes |
+| On PRs 5, 25 and any PR that changes a protected file | Add the `founder-approved` label on GitHub when you are happy with it | 1 minute each |
+| When you choose | Find one host outside Crea to try the core loop on the test copy after step D, and one to propose a real event at go-live. No date is fixed | 30 minutes each |
 
 ### Things to know about cost and risk
 
@@ -1157,4 +1271,4 @@ Each PR that adds something you can see also teaches the verification skill how 
 
 ### Where this stands
 
-You approved this plan on 3 December 2026, subject to the review fixes now folded in. PR 1a needs nothing from you. Your two setup steps, the Cloudflare login and the WorkOS staging keys, are needed before PRs 1b and 2. Building starts when you say go.
+You approved this plan on 3 December 2026 and its revision 5 changes on 9 December 2026. PRs 1a, 1b, 1c, 2, 3, 4 and 6 are merged, and you have signed in and out on the test copy. PR 5 is next.
