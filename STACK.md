@@ -22,6 +22,7 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 | QR codes | `qrcode-generator` | Other QR packages |
 | Deploy tool | `wrangler` | Other deploy tools |
 | Browser tests (test-only, never shipped to users) | `@playwright/test` and `@axe-core/playwright` | Cypress, Selenium, other browser test tools |
+| Property tests (test-only, never shipped to users) | `fast-check`. It makes up thousands of cases and checks that a rule holds for every one (the founder's yes, 9 December 2026) | Other property-test packages |
 | Code backup and checks on every PR | GitHub, private repository, GitHub Actions, on the GitHub Pro plan (the founder's yes, 4 December 2026) so GitHub can block merges into `main` | A public repository |
 | Error alerts | Sentry | Other error trackers |
 | Uptime check | Cloudflare health checks | Paid monitoring services |

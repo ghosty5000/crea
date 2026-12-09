@@ -64,4 +64,6 @@ doppler run -p crea -c dev -- npm run live
 npm audit --omit=dev
 ```
 
+To look at Crea with something in it, run `npm run dev-seed`. It fills the local database that `npm run dev` uses with two sample teams, a lead and a member each, and one pending event per team, and prints what it holds. It never touches a deployed database, and it is safe to run twice.
+
 The live scripts need Crea's keys. `doppler run -p crea -c dev --` hands them over from config `dev` of the Doppler project `crea`, so no plain-text key file sits in the repository. Doppler itself keeps an encrypted fallback copy of the config in its own folder on this machine, so a run still works when Doppler cannot be reached. Build and deploy without `doppler run`: under it, the build copies the keys into `build/server/.dev.vars`. It needs the Doppler CLI installed and `doppler login` run once. GitHub uses placeholder values, and the one script that talks to WorkOS skips that part there.

@@ -1,45 +1,41 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { getPlatformProxy } from "wrangler";
 import { batch } from "../app/lib/db.ts";
-import { migrate, repo } from "../scripts/live.ts";
+import { repo } from "../scripts/live.ts";
+import { count, eventInserts, freshDatabase, historyInsert, organizationInsert } from "./lib/database.ts";
 
-// A real local D1, the same one the local runner uses, in a new folder with every migration applied.
-const stateDir = mkdtempSync(join(tmpdir(), "crea-batch-test-"));
-await migrate(stateDir);
-const proxy = await getPlatformProxy<Env>({ persist: { path: join(stateDir, "v3") } });
-const db = proxy.env.DB;
-test.after(async () => {
-  await proxy.dispose();
-  rmSync(stateDir, { recursive: true, force: true });
+// m1-03's proof that a batch lands whole or not at all, now on the real tables: an event, its revision and its
+// history row, saved together.
+const { db, dispose } = await freshDatabase();
+test.after(dispose);
+await organizationInsert(db, "org-a", "film-club").run();
+
+const filing = (id: string, historyEvent = id): [D1PreparedStatement, ...D1PreparedStatement[]] => {
+  const [event, ...rest] = eventInserts(db, { id, organization_id: "org-a", status: "pending_approval", revisions: [{ number: 1, state: "proposed" }] });
+  return [event, ...rest, historyInsert(db, "org-a", historyEvent, "proposed")];
+};
+
+const rows = async (id: string) => ({
+  events: await count(db, "events", "id = ?", id),
+  revisions: await count(db, "event_revisions", "event_id = ?", id),
+  history: await count(db, "history", "event_id = ?", id),
 });
 
-const insertEvent = (id: string) => db.prepare("INSERT INTO proof_events (id, title) VALUES (?, ?)").bind(id, `Event ${id}`);
-const insertFiled = (eventId: string) => db.prepare("INSERT INTO proof_history (event_id, what) VALUES (?, 'filed')").bind(eventId);
-
-async function rows(eventId: string): Promise<{ events: number; history: number }> {
-  const events = await db.prepare("SELECT count(*) AS n FROM proof_events WHERE id = ?").bind(eventId).first<number>("n");
-  const history = await db.prepare("SELECT count(*) AS n FROM proof_history WHERE event_id = ?").bind(eventId).first<number>("n");
-  return { events: events ?? 0, history: history ?? 0 };
-}
-
-test("a batch of two valid inserts leaves both rows", async () => {
-  await batch(db, [insertEvent("a"), insertFiled("a")]);
-  assert.deepEqual(await rows("a"), { events: 1, history: 1 });
+test("a batch of valid writes leaves every row", async () => {
+  await batch(db, filing("a"));
+  assert.deepEqual(await rows("a"), { events: 1, revisions: 1, history: 1 });
 });
 
-test("a batch whose second insert breaks a UNIQUE rule throws and leaves none of its rows", async () => {
-  await insertFiled("taken").run();
-  await assert.rejects(batch(db, [insertEvent("b"), insertFiled("taken")]), /UNIQUE constraint failed/);
-  assert.deepEqual(await rows("b"), { events: 0, history: 0 });
-  assert.deepEqual(await rows("taken"), { events: 0, history: 1 });
+test("a batch whose last write breaks a rule throws and leaves none of its rows", async () => {
+  // The history row names an event that does not exist, which the foreign key refuses.
+  await assert.rejects(batch(db, filing("b", "no-such-event")), /FOREIGN KEY constraint failed/);
+  assert.deepEqual(await rows("b"), { events: 0, revisions: 0, history: 0 });
+  assert.deepEqual(await rows("a"), { events: 1, revisions: 1, history: 1 });
 });
 
-test("a build has no /proof/batch address", () => {
+test("a build has no /proof address", () => {
   // react-router routes reads app/routes.ts with DEV false, as react-router build does.
   const routes = execFileSync(join(repo, "node_modules/.bin/react-router"), ["routes", "--json"], { cwd: repo, encoding: "utf8" });
   assert.match(routes, /"routes\/health\.ts"/);

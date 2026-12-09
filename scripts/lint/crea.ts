@@ -12,6 +12,8 @@ type Node = {
   property?: Node;
   arguments?: Node[];
   properties?: Node[];
+  expressions?: Node[];
+  quasis?: { value?: { cooked?: string } }[];
 };
 type Context = { report(problem: { node: Node; message: string }): void };
 
@@ -49,4 +51,39 @@ const fetchNeedsDeadline = {
   }),
 };
 
-export default { meta: { name: "crea" }, rules: { "fetch-needs-deadline": fetchNeedsDeadline } };
+// The methods of a D1 database or D1 session that run or prepare a query.
+const D1_METHODS = new Set(["prepare", "batch", "exec", "dump", "withSession"]);
+// What a database handle is called where one is passed around. `env.DB` is the Worker's binding.
+const DATABASE_NAMES = new Set(["db", "DB", "database"]);
+
+// A name written as a template with nothing filled in, `prepare`, is as fixed as "prepare".
+const fixedName = (key: Node | undefined, computed: boolean | undefined) =>
+  key?.type === "TemplateLiteral" && key.expressions?.length === 0 ? key.quasis?.[0]?.value?.cooked : staticName(key, computed);
+
+const namesDatabase = (node: Node | undefined) =>
+  node?.type === "Identifier" ? DATABASE_NAMES.has(node.name ?? "") : node?.type === "MemberExpression" && DATABASE_NAMES.has(String(fixedName(node.property, node.computed)));
+
+const DB_MESSAGE =
+  "Only app/lib/store.ts may reach the database. A query written here skips the membership check that keeps organizations apart (STACK.md hard limit 5). " +
+  "Add a function to app/lib/store.ts that takes an OrgAccess, or use publicEvent for a guest page, and call that. " +
+  "If this is not a database, as with a RegExp's exec, write it another way, such as text.match(pattern).";
+
+const dbOnlyInStore = {
+  create: (context: Context) => ({
+    // Any use of the method, called or not, so `const run = db.prepare` and `db.prepare?.(sql)` are caught too.
+    MemberExpression(node: Node) {
+      const name = fixedName(node.property, node.computed);
+      if (typeof name === "string" ? D1_METHODS.has(name) : name === undefined && namesDatabase(node.object)) context.report({ node, message: DB_MESSAGE });
+    },
+    // `const { prepare } = db`, and `const { [name]: run } = env.DB`, whose name is unknown here.
+    ObjectPattern(node: Node) {
+      for (const property of node.properties ?? []) {
+        if (property.type !== "Property") continue;
+        const name = fixedName(property.key, property.computed);
+        if (typeof name === "string" && D1_METHODS.has(name)) context.report({ node: property, message: DB_MESSAGE });
+      }
+    },
+  }),
+};
+
+export default { meta: { name: "crea" }, rules: { "fetch-needs-deadline": fetchNeedsDeadline, "db-only-in-store": dbOnlyInStore } };
