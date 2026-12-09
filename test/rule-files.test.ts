@@ -5,7 +5,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LABEL, approves, decide, pathsOf, protectedChanges, protectedPaths, splitNul } from "../scripts/check-rule-files.ts";
+import { LABEL, approves, decide, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
 import type { Approval } from "../scripts/check-rule-files.ts";
 
 const agents = (list: string) => `# Instructions\n\n## Where things live\n\n- \`app/\`\n\n## Protected rule files\n\nIntro.\n\n${list}\n\n## Later section\n\n- \`not/protected.ts\`\n`;
@@ -44,13 +44,13 @@ test("a dot in a listed path is a dot, not any character", () => {
   assert.deepEqual(protectedChanges(["STACK.md"], ["STACKxmd", "STACK.md"]), ["STACK.md"]);
 });
 
-const commit = "2026-12-09T01:00:00Z";
-const none: Approval = { labelled: false, labelledAt: null, committedAt: commit };
-const fresh: Approval = { labelled: true, labelledAt: "2026-12-09T02:00:00Z", committedAt: commit };
+const push = "2026-12-09T01:00:00Z";
+const none: Approval = { labelled: false, labelledAt: null, pushedAt: push };
+const fresh: Approval = { labelled: true, labelledAt: "2026-12-09T02:00:00Z", pushedAt: push };
 // The label from before the latest push, left behind because its removal failed (review finding on #25).
-const stale: Approval = { labelled: true, labelledAt: "2026-12-09T00:30:00Z", committedAt: commit };
+const stale: Approval = { labelled: true, labelledAt: "2026-12-09T00:30:00Z", pushedAt: push };
 // The label once added after the commit, then removed; a run that starts late reads labels live and sees it gone.
-const removed: Approval = { labelled: false, labelledAt: "2026-12-09T02:00:00Z", committedAt: commit };
+const removed: Approval = { labelled: false, labelledAt: "2026-12-09T02:00:00Z", pushedAt: push };
 
 test("a PR that changes no protected file passes, labelled or not", () => {
   assert.equal(decide([], none, "opened").ok, true);
@@ -73,7 +73,36 @@ test("a label older than the latest commit does not count, so a failed removal c
   assert.equal(approves(stale), false);
   const decision = decide(["STACK.md"], stale, "labeled");
   assert.equal(decision.ok, false);
-  assert.match(decision.message, /older than the latest commit/);
+  assert.match(decision.message, /older than the latest push/);
+});
+
+// Head A labelled at 02:00. Commit B was made at 01:30 on its author's clock but pushed at 03:00, and the push's label
+// removal failed. B's date is older than the label; its push is not (review finding on #25).
+test("a commit made before the label but pushed after it is not covered, whatever its own date says", () => {
+  const activity = [
+    { after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" },
+    { after: "bbbbbbb", timestamp: "2026-12-09T03:00:00Z" },
+  ];
+  const approval: Approval = { labelled: true, labelledAt: "2026-12-09T02:00:00Z", pushedAt: pushedAt(activity, "bbbbbbb") };
+  assert.equal(decide(["STACK.md"], approval, "labeled").ok, false);
+  assert.equal(decide(["STACK.md"], { ...approval, pushedAt: pushedAt(activity, "aaaaaaa") }, "labeled").ok, true);
+});
+
+test("the push time is the latest time the commit reached the branch, and unknown when GitHub lists none", () => {
+  const activity = [
+    { after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" },
+    { after: "bbbbbbb", timestamp: "2026-12-09T02:00:00Z" },
+    { after: "aaaaaaa", timestamp: "2026-12-09T04:00:00Z" },
+  ];
+  assert.equal(pushedAt(activity, "aaaaaaa"), "2026-12-09T04:00:00Z");
+  assert.equal(pushedAt(activity, "ccccccc"), null);
+  const unknown: Approval = { labelled: true, labelledAt: "2026-12-09T05:00:00Z", pushedAt: null };
+  assert.equal(approves(unknown), false);
+  assert.match(decide(["STACK.md"], unknown, "labeled").message, /does not list when/);
+});
+
+test("a label added in the same second as the push does not count", () => {
+  assert.equal(approves({ labelled: true, labelledAt: push, pushedAt: push }), false);
 });
 
 test("a label that was removed does not count, whatever its history", () => {

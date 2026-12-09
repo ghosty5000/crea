@@ -1,6 +1,7 @@
 // The founder's approval on protected rule files, checked by a machine. The files listed under "Protected rule files" in
 // AGENTS.md decide how every PR is checked, so a PR that changes one passes only while the founder-approved label is on
-// it and was added after the PR's latest commit. A push also removes the label, so the approval covers the final state.
+// it and was added after the PR's latest commit was pushed. A push also removes the label, so the approval covers the
+// final state.
 //
 // `.github/workflows/rule-files.yml` runs this on GitHub through pull_request_target, so the workflow and this script
 // always come from main, never from the PR: a PR cannot change the code that judges it. The PR's files, its own copy
@@ -50,13 +51,22 @@ export type Approval = {
   labelled: boolean;
   // When the label was last added, from the PR's events, or null when it never was.
   labelledAt: string | null;
-  // When the PR's latest commit was made.
-  committedAt: string;
+  // When the PR's latest commit reached its branch, from the repository's activity, or null when it cannot be found.
+  pushedAt: string | null;
 };
 
-// The label counts only when it is on the PR now and was added after the latest commit. The second half covers a push
-// whose label removal failed: the stale label stays, but it is older than the new commit (review finding on #25).
-export const approves = (a: Approval) => a.labelled && a.labelledAt !== null && Date.parse(a.labelledAt) >= Date.parse(a.committedAt);
+// The label counts only when it is on the PR now and was added after the latest commit was pushed. So a label left
+// behind by a failed removal does not cover a later push. The push time comes from GitHub, not from the commit, whose
+// date is whatever its author's clock said (review findings on #25).
+export const approves = (a: Approval) =>
+  a.labelled && a.labelledAt !== null && a.pushedAt !== null && Date.parse(a.labelledAt) > Date.parse(a.pushedAt);
+
+// When `sha` last reached the branch: the latest entry in the repository's activity for the branch whose `after` is
+// `sha`, a push, a force push or the branch's creation alike. Null when none is listed.
+export function pushedAt(activity: { after: string; timestamp: string }[], sha: string): string | null {
+  const times = activity.filter((entry) => entry.after === sha).map((entry) => entry.timestamp);
+  return times.length ? times.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b)) : null;
+}
 
 export type Decision = { ok: boolean; removeLabel: boolean; message: string };
 
@@ -78,7 +88,8 @@ export function decide(touched: string[], approval: Approval, action: string): D
     removeLabel: false,
     message:
       `rule-files: this PR changes protected rule files (AGENTS.md, "Protected rule files"):\n${files}` +
-      (approval.labelled ? `The ${LABEL} label is older than the latest commit, so it does not cover it. ` : "") +
+      (approval.labelled && approval.pushedAt === null ? "GitHub does not list when the latest commit was pushed, so no label can cover it. " : "") +
+      (approval.labelled && approval.pushedAt !== null ? `The ${LABEL} label is older than the latest push, so it does not cover it. ` : "") +
       `It passes once the founder has reviewed the latest commit and added the ${LABEL} label. Agents never add that label.`,
   };
 }
@@ -112,7 +123,8 @@ async function onGitHub(eventPath: string): Promise<Decision> {
   const number: number = event.pull_request.number;
 
   // Live reads, so a run that starts late decides on the PR as it is now.
-  const pr = (await (await github(`repos/${repository}/pulls/${number}`, token)).json()) as { head: { sha: string } };
+  type Pull = { head: { sha: string; ref: string } };
+  const pr = (await (await github(`repos/${repository}/pulls/${number}`, token)).json()) as Pull;
   const files = await all<{ filename: string; previous_filename?: string; status: string }>(`repos/${repository}/pulls/${number}/files`, token);
   if (files.length >= MAX_FILES) throw new Error(`rule-files: this PR changes ${MAX_FILES} or more files, more than GitHub lists, so it cannot be checked. Split it.`);
   const changed = files.flatMap(pathsOf);
@@ -129,12 +141,17 @@ async function onGitHub(eventPath: string): Promise<Decision> {
   const labels = await all<{ name: string }>(`repos/${repository}/issues/${number}/labels`, token);
   const events = await all<{ event: string; label?: { name: string }; created_at: string }>(`repos/${repository}/issues/${number}/events`, token);
   const added = events.filter((e) => e.event === "labeled" && e.label?.name === LABEL).map((e) => e.created_at);
-  const commit = (await (await github(`repos/${repository}/commits/${pr.head.sha}`, token)).json()) as { commit: { committer: { date: string } } };
+  const activity = await all<{ after: string; timestamp: string }>(`repos/${repository}/activity?ref=${encodeURIComponent(`refs/heads/${pr.head.ref}`)}`, token);
   const approval: Approval = {
     labelled: labels.some((label) => label.name === LABEL),
     labelledAt: added.length ? added.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b)) : null,
-    committedAt: commit.commit.committer.date,
+    pushedAt: pushedAt(activity, pr.head.sha),
   };
+
+  // Every read above must describe one commit. A push during the run changes the head, and that push's own run decides.
+  const after = (await (await github(`repos/${repository}/pulls/${number}`, token)).json()) as Pull;
+  if (after.head.sha !== pr.head.sha)
+    return { ok: false, removeLabel: false, message: `rule-files: the PR moved from ${pr.head.sha} to ${after.head.sha} during the check, so its result covers neither. The run for the newer push decides.` };
 
   const decision = decide(touched, approval, event.action ?? "");
   // A removal that comes late can clear a newer approval. That fails safe: the founder adds the label again.

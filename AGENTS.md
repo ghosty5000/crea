@@ -120,7 +120,7 @@ These rules are for the model that reviews a PR, which is never the model that w
 
 ## Protected rule files
 
-These files decide how every PR is checked, so a PR cannot loosen its own checks by changing them. A PR that changes any of them passes the `rule-files` check only while the founder's `founder-approved` label is on it and was added after its latest commit. A push removes the label, so the founder approves the PR's final state. The check always runs `main`'s copy of `scripts/check-rule-files.ts`, never the PR's. It reads this list from both `main` and the PR, and a path counts when either lists it.
+These files decide how every PR is checked, so a PR cannot loosen its own checks by changing them. A PR that changes any of them passes the `rule-files` check only while the founder's `founder-approved` label is on it and was added after its latest commit was pushed. A push removes the label, so the founder approves the PR's final state. The check always runs `main`'s copy of `scripts/check-rule-files.ts`, never the PR's. It reads this list from both `main` and the PR, and a path counts when either lists it.
 
 Agents never add the `founder-approved` label. They say in the PR which protected files changed and why, and wait for the founder.
 
