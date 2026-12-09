@@ -1,14 +1,21 @@
 // The founder's approval on protected rule files, checked by a machine. The files listed under "Protected rule files" in
-// AGENTS.md decide how every PR is checked, so a PR that changes one passes only while it carries the founder-approved
-// label. A new push removes the label, so the approval always covers the PR's latest commit. The list is read from the
-// PR and from the commit it is compared with, and a path counts when either lists it, so a PR cannot drop a file from
-// the list to slip past. `.github/workflows/rule-files.yml` runs this on GitHub. RULES_BASE is the commit the PR is
-// compared with: on GitHub the merge commit's first parent, here the merge base with origin/main.
+// AGENTS.md decide how every PR is checked, so a PR that changes one passes only while the founder-approved label is on
+// it and was added after the PR's latest commit. A push also removes the label, so the approval covers the final state.
+//
+// `.github/workflows/rule-files.yml` runs this on GitHub through pull_request_target, so the workflow and this script
+// always come from main, never from the PR: a PR cannot change the code that judges it. The PR's files, its own copy
+// of AGENTS.md, its labels and its latest commit are read from GitHub's API as data at the moment the check runs, so a
+// delayed run cannot act on an old picture. The list is read from main and from the PR, and a path counts when either
+// lists it. Any failed read fails the check.
+//
+// On a laptop, with no GitHub event, it lists the protected files this branch changes and checks nothing else.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export const LABEL = "founder-approved";
 const HEADING = "## Protected rule files";
+// GitHub lists at most 3,000 files for a PR. A PR that size is refused rather than checked in part.
+export const MAX_FILES = 3000;
 
 // The paths listed under the heading, one "- `path`" line each. A path ending in / is a folder, * stands for any
 // characters inside one folder name, and a leading **/ stands for any folders, the root included.
@@ -20,7 +27,7 @@ export function protectedPaths(agents: string): string[] {
 function pattern(listed: string): RegExp {
   const anyFolders = listed.startsWith("**/");
   const rest = (anyFolders ? listed.slice(3) : listed).replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*");
-  return new RegExp(`^${anyFolders ? "(?:.*/)?" : ""}${rest}${listed.endsWith("/") ? "" : "$"}`);
+  return new RegExp(`^${anyFolders ? "(?:.*/)?" : ""}${rest}${listed.endsWith("/") ? "" : "$"}`, "s");
 }
 
 // The changed files that any listed path covers, in the order they were changed.
@@ -29,75 +36,140 @@ export function protectedChanges(listed: string[], changed: string[]): string[] 
   return changed.filter((file) => patterns.some((p) => p.test(file)));
 }
 
+// `git diff --name-only -z` output as paths. -z keeps a path with spaces, quotes, newlines or non-ASCII letters as it
+// is; without it git quotes and escapes such a path, and the quoted form matches no listed path (review finding on #25).
+export const splitNul = (output: string) => output.split("\0").filter(Boolean);
+
+// The paths one entry of GitHub's "list pull request files" answer touches. A rename touches its old path too, since
+// moving a protected file away is a change to it.
+export const pathsOf = (file: { filename: string; previous_filename?: string }) =>
+  file.previous_filename ? [file.filename, file.previous_filename] : [file.filename];
+
+export type Approval = {
+  // Whether the label is on the PR now, read live.
+  labelled: boolean;
+  // When the label was last added, from the PR's events, or null when it never was.
+  labelledAt: string | null;
+  // When the PR's latest commit was made.
+  committedAt: string;
+};
+
+// The label counts only when it is on the PR now and was added after the latest commit. The second half covers a push
+// whose label removal failed: the stale label stays, but it is older than the new commit (review finding on #25).
+export const approves = (a: Approval) => a.labelled && a.labelledAt !== null && Date.parse(a.labelledAt) >= Date.parse(a.committedAt);
+
 export type Decision = { ok: boolean; removeLabel: boolean; message: string };
 
-// What the check says for one run. `action` is the pull_request event's action, such as "synchronize" for a push.
-export function decide(touched: string[], labels: string[], action: string): Decision {
+// What the check says for one run. `action` is the event's action, such as "synchronize" for a push.
+export function decide(touched: string[], approval: Approval, action: string): Decision {
   const files = touched.map((file) => `  ${file}\n`).join("");
   if (touched.length === 0) return { ok: true, removeLabel: false, message: "rule-files: this PR changes no protected rule file" };
-  const approved = labels.includes(LABEL);
-  if (approved && action === "synchronize")
+  if (action === "synchronize")
     return {
       ok: false,
-      removeLabel: true,
-      message: `rule-files: a push came after the founder's approval, so the ${LABEL} label is removed. The founder reviews the latest commit and adds it again. Protected files this PR changes:\n${files}`,
+      removeLabel: approval.labelled,
+      message:
+        `rule-files: a push changes this PR, so the founder approves its latest commit again` +
+        `${approval.labelled ? ` (the ${LABEL} label is removed)` : ""}. Protected files this PR changes:\n${files}`,
     };
-  if (approved) return { ok: true, removeLabel: false, message: `rule-files: the founder approved this PR's changes to:\n${files}` };
+  if (approves(approval)) return { ok: true, removeLabel: false, message: `rule-files: the founder approved this PR's latest commit, which changes:\n${files}` };
   return {
     ok: false,
     removeLabel: false,
     message:
       `rule-files: this PR changes protected rule files (AGENTS.md, "Protected rule files"):\n${files}` +
-      `It passes once the founder has reviewed them and added the ${LABEL} label. Agents never add that label.`,
+      (approval.labelled ? `The ${LABEL} label is older than the latest commit, so it does not cover it. ` : "") +
+      `It passes once the founder has reviewed the latest commit and added the ${LABEL} label. Agents never add that label.`,
   };
 }
 
-async function removeLabel(repository: string, number: number, token: string): Promise<void> {
-  const response = await fetch(`https://api.github.com/repos/${repository}/issues/${number}/labels/${LABEL}`, {
-    method: "DELETE",
-    headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
+async function github(path: string, token: string, init: { method?: string; accept?: string } = {}): Promise<Response> {
+  const response = await fetch(`https://api.github.com/${path}`, {
+    method: init.method ?? "GET",
+    headers: { authorization: `Bearer ${token}`, accept: init.accept ?? "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
     signal: AbortSignal.timeout(10_000),
   });
-  // 404: the label is already gone, which is the state this asks for.
-  if (!response.ok && response.status !== 404)
-    throw new Error(`rule-files could not remove the ${LABEL} label: GitHub answered ${response.status} ${await response.text()}`);
+  if (!response.ok && !(init.method === "DELETE" && response.status === 404))
+    throw new Error(`rule-files could not read ${path}: GitHub answered ${response.status} ${await response.text()}`);
+  return response;
+}
+
+// Every page of a list. GitHub's own pagination links are not followed, since a page shorter than 100 ends the list.
+async function all<T>(path: string, token: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const batch = (await (await github(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`, token)).json()) as T[];
+    items.push(...batch);
+    if (batch.length < 100) return items;
+  }
+}
+
+async function onGitHub(eventPath: string): Promise<Decision> {
+  const token = process.env.GITHUB_TOKEN;
+  const repository = process.env.GITHUB_REPOSITORY;
+  if (!token || !repository) throw new Error("rule-files needs GITHUB_TOKEN and GITHUB_REPOSITORY on GitHub");
+  const event = JSON.parse(readFileSync(eventPath, "utf8"));
+  const number: number = event.pull_request.number;
+
+  // Live reads, so a run that starts late decides on the PR as it is now.
+  const pr = (await (await github(`repos/${repository}/pulls/${number}`, token)).json()) as { head: { sha: string } };
+  const files = await all<{ filename: string; previous_filename?: string; status: string }>(`repos/${repository}/pulls/${number}/files`, token);
+  if (files.length >= MAX_FILES) throw new Error(`rule-files: this PR changes ${MAX_FILES} or more files, more than GitHub lists, so it cannot be checked. Split it.`);
+  const changed = files.flatMap(pathsOf);
+  // The PR's own AGENTS.md, as text, when the PR changes it. It may add paths; it cannot remove main's, which come from
+  // the checkout of main.
+  const agentsFile = files.find((file) => file.filename === "AGENTS.md");
+  const prAgents =
+    agentsFile && agentsFile.status !== "removed"
+      ? await (await github(`repos/${repository}/contents/AGENTS.md?ref=${pr.head.sha}`, token, { accept: "application/vnd.github.raw+json" })).text()
+      : "";
+  const listed = [...new Set([...protectedPaths(readFileSync("AGENTS.md", "utf8")), ...protectedPaths(prAgents)])];
+  const touched = protectedChanges(listed, changed);
+
+  const labels = await all<{ name: string }>(`repos/${repository}/issues/${number}/labels`, token);
+  const events = await all<{ event: string; label?: { name: string }; created_at: string }>(`repos/${repository}/issues/${number}/events`, token);
+  const added = events.filter((e) => e.event === "labeled" && e.label?.name === LABEL).map((e) => e.created_at);
+  const commit = (await (await github(`repos/${repository}/commits/${pr.head.sha}`, token)).json()) as { commit: { committer: { date: string } } };
+  const approval: Approval = {
+    labelled: labels.some((label) => label.name === LABEL),
+    labelledAt: added.length ? added.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b)) : null,
+    committedAt: commit.commit.committer.date,
+  };
+
+  const decision = decide(touched, approval, event.action ?? "");
+  // A removal that comes late can clear a newer approval. That fails safe: the founder adds the label again.
+  if (decision.removeLabel) await github(`repos/${repository}/issues/${number}/labels/${LABEL}`, token, { method: "DELETE" });
+  return decision;
 }
 
 if (import.meta.main) {
-  const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  let base = process.env.RULES_BASE;
-  if (!base) {
-    try {
-      base = git("merge-base", "origin/main", "HEAD");
-    } catch (err) {
-      throw new Error(`rule-files cannot compare this branch with origin/main. Run git fetch origin main, or set RULES_BASE.\n${err instanceof Error ? err.message : err}`);
-    }
-  }
-  // --no-renames lists a moved file at both paths, since moving a protected file away is a change to it too.
-  const changed = git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean);
-  let baseAgents = "";
-  try {
-    baseAgents = git("show", `${base}:AGENTS.md`);
-  } catch {
-    // The base has no AGENTS.md. The PR's own list still applies, and deleting AGENTS.md is itself a protected change.
-  }
-  const listed = [...new Set([...protectedPaths(readFileSync("AGENTS.md", "utf8")), ...protectedPaths(baseAgents)])];
-  const touched = protectedChanges(listed, changed);
-
   const eventPath = process.env.GITHUB_EVENT_PATH;
-  if (!eventPath) {
-    // On a laptop there is no label to read, so this only reports what the founder will be asked to approve.
-    console.log(touched.length ? `rule-files: on GitHub this PR will need the ${LABEL} label for:\n${touched.map((f) => `  ${f}\n`).join("")}` : decide([], [], "").message);
-  } else {
-    const event = JSON.parse(readFileSync(eventPath, "utf8"));
-    const labels: string[] = (event.pull_request?.labels ?? []).map((label: { name: string }) => label.name);
-    const decision = decide(touched, labels, event.action ?? "");
-    if (decision.removeLabel) {
-      const token = process.env.GITHUB_TOKEN;
-      if (!token) throw new Error("rule-files needs GITHUB_TOKEN to remove the label after a push");
-      await removeLabel(process.env.GITHUB_REPOSITORY ?? "", event.pull_request.number, token);
-    }
+  if (eventPath) {
+    const decision = await onGitHub(eventPath);
     (decision.ok ? console.log : console.error)(decision.message);
     if (!decision.ok) process.exitCode = 1;
+  } else {
+    const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    let base: string;
+    try {
+      base = git("merge-base", "origin/main", "HEAD").trim();
+    } catch (err) {
+      throw new Error(`rule-files cannot compare this branch with origin/main. Run git fetch origin main.\n${err instanceof Error ? err.message : err}`);
+    }
+    // --no-renames lists a moved file at both paths.
+    const changed = splitNul(git("diff", "--name-only", "--no-renames", "-z", base, "HEAD"));
+    let baseAgents = "";
+    try {
+      baseAgents = git("show", `${base}:AGENTS.md`);
+    } catch {
+      // main has no AGENTS.md. This branch's own list still applies.
+    }
+    const listed = [...new Set([...protectedPaths(readFileSync("AGENTS.md", "utf8")), ...protectedPaths(baseAgents)])];
+    const touched = protectedChanges(listed, changed);
+    console.log(
+      touched.length
+        ? `rule-files: on GitHub this branch's PR will need the ${LABEL} label for:\n${touched.map((f) => `  ${f}\n`).join("")}`
+        : "rule-files: this branch changes no protected rule file",
+    );
   }
 }
