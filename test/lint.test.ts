@@ -112,3 +112,30 @@ test("oxlint applies db-only-in-store to app/ and workers/, and not to the store
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// RuleTester reads plain JavaScript, so it cannot hold the two TypeScript ways to wrap a database: a type assertion and
+// a non-null mark. The real oxlint reads TypeScript, so this gives it one route file per form. The last file is the
+// control: a wrapped value that is not a database stays clean.
+test("oxlint sees a database through a TypeScript assertion and a non-null mark", () => {
+  const repo = join(import.meta.dirname, "..");
+  const dir = mkdtempSync(join(tmpdir(), "crea-lint-"));
+  try {
+    cpSync(join(repo, ".oxlintrc.json"), join(dir, ".oxlintrc.json"));
+    cpSync(join(repo, "scripts/lint"), join(dir, "scripts/lint"), { recursive: true });
+    const env = "type Db = { prepare(sql: string): unknown };\ntype Env = { DB?: Db; cache?: { read(key: string): unknown } };\n";
+    const files: Record<string, string> = {
+      "app/routes/assertion.ts": env + "export const rows = (env: Env) => (env.DB as Db).prepare('SELECT 1');\n",
+      "app/routes/non-null.ts": env + "export const rows = (env: Env) => env.DB!.prepare('SELECT 1');\n",
+      "app/routes/both.ts": env + "export const rows = (env: Env, method: 'prepare') => (env.DB! as Db)[method]('SELECT 1');\n",
+      "app/routes/clean.ts": env + "export const rows = (env: Env) => (env.cache as { read(key: string): unknown })!.read('k');\n",
+    };
+    mkdirSync(join(dir, "app/routes"), { recursive: true });
+    for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
+    const lint = spawnSync(join(repo, "node_modules/.bin/oxlint"), ["-c", ".oxlintrc.json", "--format", "json", "app"], { cwd: dir, encoding: "utf8" });
+    const report: { diagnostics: { code: string; filename: string }[] } = JSON.parse(lint.stdout);
+    const flagged = report.diagnostics.filter((d) => d.code.includes("db-only-in-store")).map((d) => d.filename).sort();
+    assert.deepEqual(flagged, ["app/routes/assertion.ts", "app/routes/both.ts", "app/routes/non-null.ts"], lint.stdout + lint.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
