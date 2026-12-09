@@ -21,6 +21,9 @@ permissions:
   contents: read
   # To remove the founder-approved label after a push.
   pull-requests: write
+  # To publish the verdict as a commit status on the PR's head commit. Branch protection requires that status
+  # ("rule-files / founder approval"), not this job, because this job runs on main's commit.
+  statuses: write
 
 jobs:
   rule-files:

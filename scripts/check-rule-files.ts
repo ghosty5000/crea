@@ -97,10 +97,11 @@ export function decide(touched: string[], approval: Approval, action: string): D
 // How the check reaches GitHub. Tests pass their own `fetch` that answers from a fixed picture of a PR.
 export type GitHubClient = { token: string; repository: string; fetch: typeof fetch };
 
-async function call(gh: GitHubClient, path: string, init: { method?: string; accept?: string } = {}): Promise<Response> {
+async function call(gh: GitHubClient, path: string, init: { method?: string; accept?: string; body?: unknown } = {}): Promise<Response> {
   const response = await gh.fetch(`https://api.github.com/${path}`, {
     method: init.method ?? "GET",
     headers: { authorization: `Bearer ${gh.token}`, accept: init.accept ?? "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok && !(init.method === "DELETE" && response.status === 404))
@@ -129,6 +130,12 @@ async function all<T>(gh: GitHubClient, path: string): Promise<T[]> {
   return items;
 }
 
+// The verdict is published as a commit status on the exact head commit it judged, under this name, and main's branch
+// protection requires this name. A pull_request_target job runs on main's commit, so its own pass or fail is not tied
+// to the PR's head; the status is (review finding on #25). A run that fails before deciding publishes nothing, which
+// leaves the requirement unmet, so merging stays blocked.
+export const STATUS_CONTEXT = "rule-files / founder approval";
+
 // One run on GitHub. `event` is the pull_request_target event; only its action and PR number are used, since the
 // rest of it can be out of date by the time the run starts. `mainAgents` is main's AGENTS.md.
 export async function checkPullRequest(event: { action?: string; pull_request: { number: number } }, mainAgents: string, gh: GitHubClient): Promise<Decision> {
@@ -149,6 +156,24 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
       : "";
   const listed = [...new Set([...protectedPaths(mainAgents), ...protectedPaths(prAgents)])];
   const touched = protectedChanges(listed, changed);
+  const pullNow = async () => ((await (await call(gh, pulls)).json()) as Pull).head.sha;
+  const moved = (now: string): Decision => ({
+    ok: false,
+    removeLabel: false,
+    message: `rule-files: the PR moved from ${pr.head.sha} to ${now} during the check, so its result covers neither. The run for the newer push decides.`,
+  });
+  const publish = async (decision: Decision) => {
+    const description = decision.message.split("\n")[0].slice(0, 140);
+    await call(gh, `repos/${gh.repository}/statuses/${pr.head.sha}`, { method: "POST", body: { state: decision.ok ? "success" : "failure", context: STATUS_CONTEXT, description } });
+    return decision;
+  };
+
+  // A PR that changes no protected file needs no approval, so its result does not wait on the label history, which
+  // a failed read would otherwise turn into a blocked ordinary PR (review finding on #25).
+  if (touched.length === 0) {
+    const now = await pullNow();
+    return now === pr.head.sha ? publish(decide([], { labelled: false, labelledAt: null, pushedAt: null }, event.action ?? "")) : moved(now);
+  }
 
   const labels = await all<{ name: string }>(gh, `${issue}/labels`);
   const events = await all<{ event: string; label?: { name: string }; created_at: string }>(gh, `${issue}/events`);
@@ -163,15 +188,14 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
   // Every read above must describe one PR state. A push during the run changes the head, and that push's own run
   // decides. A label removed during the run withdraws the approval, so the labels are read again last. The workflow
   // also cancels a run when a newer event for the same PR starts one (review findings on #25).
-  const after = (await (await call(gh, pulls)).json()) as Pull;
-  if (after.head.sha !== pr.head.sha)
-    return { ok: false, removeLabel: false, message: `rule-files: the PR moved from ${pr.head.sha} to ${after.head.sha} during the check, so its result covers neither. The run for the newer push decides.` };
+  const now = await pullNow();
+  if (now !== pr.head.sha) return moved(now);
   if (approval.labelled && !(await all<{ name: string }>(gh, `${issue}/labels`)).some((label) => label.name === LABEL)) approval.labelled = false;
 
   const decision = decide(touched, approval, event.action ?? "");
   // A removal that comes late can clear a newer approval. That fails safe: the founder adds the label again.
   if (decision.removeLabel) await call(gh, `${issue}/labels/${LABEL}`, { method: "DELETE" });
-  return decision;
+  return publish(decision);
 }
 
 if (import.meta.main) {

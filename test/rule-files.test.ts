@@ -5,7 +5,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LABEL, MAX_PAGES, approves, checkPullRequest, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
+import { LABEL, MAX_PAGES, STATUS_CONTEXT, approves, checkPullRequest, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
 import type { Approval, GitHubClient } from "../scripts/check-rule-files.ts";
 
 const agents = (list: string) => `# Instructions\n\n## Where things live\n\n- \`app/\`\n\n## Protected rule files\n\nIntro.\n\n${list}\n\n## Later section\n\n- \`not/protected.ts\`\n`;
@@ -159,8 +159,10 @@ type Picture = {
 
 // Lists are paged as GitHub pages them: 100 to a page with a Link header to the next. Repository activity pages by an
 // `after` cursor and answers any page number with its first page, as GitHub's does.
-function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[] } {
+type Status = { sha: string; state: string; context: string; description: string };
+function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; statuses: Status[] } {
   const calls: string[] = [];
+  const statuses: Status[] = [];
   const heads = [...(picture.heads ?? ["bbbbbbb"])];
   const json = (body: unknown, link?: string) => new Response(JSON.stringify(body), { status: 200, headers: link ? { link } : {} });
   const paged = (items: unknown[], url: URL, by: "page" | "cursor") => {
@@ -181,9 +183,13 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[] } {
     if (path === "/issues/7/events") return paged((picture.labelled ?? []).map((at) => ({ event: "labeled", label: { name: LABEL }, created_at: at })), url, "page");
     if (path === "/activity") return paged(picture.pushes ?? [{ after: "bbbbbbb", timestamp: "2026-12-09T01:00:00Z" }], url, "cursor");
     if (path === `/issues/7/labels/${LABEL}`) return new Response(null, { status: 204 });
+    if (path.startsWith("/statuses/") && init?.method === "POST") {
+      statuses.push({ sha: path.slice("/statuses/".length), ...JSON.parse(String(init.body)) });
+      return json({}, undefined);
+    }
     return new Response("not found", { status: 404 });
   };
-  return { gh: { token: "t", repository: "o/r", fetch: fake as typeof fetch }, calls };
+  return { gh: { token: "t", repository: "o/r", fetch: fake as typeof fetch }, calls, statuses };
 }
 
 const mainAgents = "# Instructions\n\n## Protected rule files\n\n- `STACK.md`\n- `AGENTS.md`\n";
@@ -279,4 +285,41 @@ test("on GitHub: a label removed while the run is in progress withdraws the appr
   };
   assert.equal((await checkPullRequest(labeled(), mainAgents, racing)).ok, false);
   assert.equal(reads, 2);
+});
+
+// The verdict is a commit status on the head commit it judged, which branch protection can require; the job's own
+// result sits on main's commit (review finding on #25).
+test("on GitHub: the verdict is published as a status on the judged head commit", async () => {
+  const pass = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  await checkPullRequest(labeled(), mainAgents, pass.gh);
+  assert.deepEqual(pass.statuses.map((s) => [s.sha, s.state, s.context]), [["bbbbbbb", "success", STATUS_CONTEXT]]);
+  const fail = fakeGitHub({ labels: [] });
+  await checkPullRequest(labeled(), mainAgents, fail.gh);
+  assert.deepEqual(fail.statuses.map((s) => [s.sha, s.state]), [["bbbbbbb", "failure"]]);
+  assert.ok(fail.statuses[0].description.length <= 140);
+});
+
+test("on GitHub: a run that moves or fails publishes no status, so the required status stays unmet", async () => {
+  const moved = fakeGitHub({ heads: ["bbbbbbb", "ccccccc"], labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  await checkPullRequest(labeled(), mainAgents, moved.gh);
+  assert.deepEqual(moved.statuses, []);
+  const broken = fakeGitHub({ fail: "/activity", labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  await assert.rejects(checkPullRequest(labeled(), mainAgents, broken.gh));
+  assert.deepEqual(broken.statuses, []);
+});
+
+// A PR with no protected file needs no approval, so a failed history read cannot block it (review finding on #25).
+test("on GitHub: a PR that touches no protected file passes without reading labels, events or activity", async () => {
+  for (const fail of ["/issues/7/labels", "/issues/7/events", "/activity"]) {
+    const { gh, calls, statuses } = fakeGitHub({ fail, files: [{ filename: "app/routes/home.tsx", status: "added" }] });
+    assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, true, fail);
+    assert.ok(!calls.some((c) => c.includes("/issues/7/") || c.includes("/activity")), calls.join("\n"));
+    assert.deepEqual(statuses.map((s) => s.state), ["success"]);
+  }
+});
+
+test("on GitHub: a PR that touches no protected file still gives no pass when its head moves during the run", async () => {
+  const { gh, statuses } = fakeGitHub({ heads: ["bbbbbbb", "ccccccc"], files: [{ filename: "app/routes/home.tsx", status: "added" }] });
+  assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, false);
+  assert.deepEqual(statuses, []);
 });
