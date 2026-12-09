@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CODEX_APP, CODEX_LOGIN, MAX_OPEN, STATUS_CONTEXT, UNREAD, checkAll, checkPullRequest, decide, reviewState, severity } from "../scripts/check-review-gate.ts";
+import { CODEX_APP, CODEX_LOGIN, DRY_RUN, MAX_OPEN, RERUN, STATUS_CONTEXT, UNREAD, main, checkAll, checkPullRequest, decide, reviewState, severity } from "../scripts/check-review-gate.ts";
 import type { Comment, Facts, GitHubClient, Thread } from "../scripts/check-review-gate.ts";
 
 const HEAD = "7d6b773a7243f32997bff814864bccb9d190e33a";
@@ -299,4 +299,27 @@ test("a PR pushed back to a commit that passed earlier does not pass while a lat
   const back = (comments: Comment[], threads: Thread[]) => decide({ head: OLD, comments, threads, reviews: [] });
   assert.equal(back([codexComment(summary(HEAD, "completed"))], []).state, "pending");
   assert.equal(back([codexComment(summary(OLD, "completed"))], [thread()]).state, "failure");
+});
+
+test("the command line ends every failure with ok: false and the next command, and keeps the error", async () => {
+  const run = async (argv: string[], env: Record<string, string | undefined>, fetchImpl?: typeof fetch) => {
+    const lines: string[] = [];
+    const code = await main(argv, env, (line) => lines.push(line), fetchImpl);
+    return { code, text: lines.join("\n") };
+  };
+  const missing = await run(["26"], {});
+  assert.equal(missing.code, 1);
+  assert.match(missing.text, /needs GITHUB_TOKEN and GITHUB_REPOSITORY\n[\s\S]*ok: false\nnext: /);
+  assert.ok(missing.text.endsWith(`next: ${DRY_RUN}`));
+  const notNumber = await run(["26;x"], { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r" });
+  assert.match(notNumber.text, /is not a PR number[\s\S]*ok: false/);
+  const { gh } = fakeGitHub({ open: [26], heads: { 26: [HEAD] }, graphqlErrors: [{ message: "boom" }] });
+  const broken = await run(["26"], { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r" }, gh.fetch);
+  assert.equal(broken.code, 1);
+  assert.match(broken.text, /boom[\s\S]*ok: false\nnext: /);
+  const ok = fakeGitHub({ open: [26], heads: { 26: [HEAD] }, comments: [restSummary(HEAD)] });
+  const passed = await run(["26"], { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r" }, ok.gh.fetch);
+  assert.equal(passed.code, 0);
+  assert.match(passed.text, /^success\..*\nok: true$/);
+  assert.match(RERUN, /Run workflow/);
 });

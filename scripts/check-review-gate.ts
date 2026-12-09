@@ -311,21 +311,47 @@ export async function checkAll(gh: GitHubClient, log: (line: string) => void = c
   return ok;
 }
 
-if (import.meta.main) {
-  const token = process.env.GITHUB_TOKEN;
-  const repository = process.env.GITHUB_REPOSITORY;
-  if (!token || !repository) throw new Error("review-gate needs GITHUB_TOKEN and GITHUB_REPOSITORY");
-  const gh = { token, repository, fetch };
-  const one = process.argv[2];
-  if (one) {
-    // A dry run for one PR: prints the verdict and writes nothing.
-    const decision = await checkPullRequest(gh, Number(one), false);
-    console.log(decision ? `${decision.state}. ${decision.message}` : "the PR moved during the check; run it again");
-  } else {
-    if (!process.env.GITHUB_EVENT_PATH) throw new Error("review-gate writes statuses only on GitHub. Pass a PR number for a dry run.");
+// The command line. Every outcome ends in an `ok:` line, and a failure names the next command to run (AGENTS.md,
+// "Errors that surface"; review finding on #28). Returns the exit code.
+export const DRY_RUN = "GITHUB_TOKEN=$(gh auth token) GITHUB_REPOSITORY=ghosty5000/crea node scripts/check-review-gate.ts <PR number>";
+export const RERUN = 'Actions tab > "Review gate" > Run workflow, or any comment on the PR';
+export async function main(
+  argv: string[],
+  env: Record<string, string | undefined>,
+  log: (line: string) => void,
+  fetchImpl: typeof fetch = fetch,
+): Promise<number> {
+  const onGitHub = !argv[0] && !!env.GITHUB_EVENT_PATH;
+  const fail = (err: unknown, next: string) => {
+    log(err instanceof Error ? (err.stack ?? err.message) : String(err));
+    log("ok: false");
+    log(`next: ${next}`);
+    return 1;
+  };
+  try {
+    const token = env.GITHUB_TOKEN;
+    const repository = env.GITHUB_REPOSITORY;
+    if (!token || !repository) return fail(new Error("review-gate needs GITHUB_TOKEN and GITHUB_REPOSITORY"), onGitHub ? RERUN : DRY_RUN);
+    const gh = { token, repository, fetch: fetchImpl };
+    if (argv[0] !== undefined) {
+      // A dry run for one PR: prints the verdict and writes nothing.
+      if (!/^[1-9]\d{0,9}$/.test(argv[0])) return fail(new Error(`review-gate: ${JSON.stringify(argv[0])} is not a PR number`), DRY_RUN);
+      const decision = await checkPullRequest(gh, Number(argv[0]), false);
+      if (!decision) return fail(new Error("review-gate: the PR changed during the check"), DRY_RUN.replace("<PR number>", argv[0]));
+      log(`${decision.state}. ${decision.message}`);
+      log("ok: true");
+      return 0;
+    }
+    if (!env.GITHUB_EVENT_PATH) return fail(new Error("review-gate writes statuses only on GitHub. Pass a PR number for a dry run."), DRY_RUN);
     // The event is read only to log what started the run; every run checks every open PR.
-    const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
-    console.log(`review-gate: started by ${process.env.GITHUB_EVENT_NAME}${event.issue?.number ? ` on #${event.issue.number}` : ""}`);
-    if (!(await checkAll(gh))) process.exitCode = 1;
+    const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+    log(`review-gate: started by ${env.GITHUB_EVENT_NAME}${event.issue?.number ? ` on #${event.issue.number}` : ""}`);
+    if (!(await checkAll(gh, log))) return fail(new Error("review-gate: one or more PRs could not be checked (see above)"), RERUN);
+    log("ok: true");
+    return 0;
+  } catch (err) {
+    return fail(err, onGitHub ? RERUN : DRY_RUN);
   }
 }
+
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2), process.env, console.log);
