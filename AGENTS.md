@@ -14,7 +14,7 @@ Every PR gets its own chat and its own worktree in `../crea-worktrees/<branch>`.
 /pstack:poteto-mode build <PR name> from PLAN-m1.md. First restate in plain English what this PR changes for a person. Then build it and prove it with the checks its section names, driving the real app with the verify-crea skill for anything a person sees or does.
 ```
 
-The steps after that are in "Workflow for each PR" in `docs/pstack.md`. A PR merges only after Codex has reviewed its code, and CodeRabbit too until its trial ends on 17 December 2026 (`STACK.md`, "Code review"). If either skips the review, ask it for one before merging.
+The steps after that are in "Workflow for each PR" in `docs/pstack.md`. A PR merges only after Codex has reviewed its code, and CodeRabbit too until the founder swaps GitHub's required `CodeRabbit` check for Codex's, planned for 17 December 2026 when its trial ends (`STACK.md`, "Code review"). If either skips the review, ask it for one before merging.
 
 ## Words we use
 
