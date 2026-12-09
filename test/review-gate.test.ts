@@ -293,3 +293,10 @@ test("a review Codex starts during the check withdraws an earlier pass on that c
   assert.equal(await checkAll(gh, () => {}), true);
   assert.deepEqual(statuses.slice(1).map((s) => [s.sha, s.body.state]), [[HEAD, "pending"]]);
 });
+
+test("a PR pushed back to a commit that passed earlier does not pass while a later finding is open", () => {
+  // Passed at OLD; Codex then reviewed HEAD and left a P1; the PR is force-pushed back to OLD.
+  const back = (comments: Comment[], threads: Thread[]) => decide({ head: OLD, comments, threads, reviews: [] });
+  assert.equal(back([codexComment(summary(HEAD, "completed"))], []).state, "pending");
+  assert.equal(back([codexComment(summary(OLD, "completed"))], [thread()]).state, "failure");
+});
