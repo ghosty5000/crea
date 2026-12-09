@@ -48,6 +48,11 @@ export function reviewState(body: string): ReviewState | null {
 // The severity a Codex finding states with its badge, such as "P1", or null when it states none.
 export const severity = (body: string): string | null => body.match(/!\[(P\d) Badge\]/)?.[1] ?? null;
 
+// Whether any badge in `body` is a blocking level. A review body can list several findings, and a P2 listed first must
+// not hide a P1 after it (review finding on #28).
+const blockingLevel = (body: string): string | undefined => [...body.matchAll(/!\[(P\d) Badge\]/g)].map((match) => match[1]).find((level) => BLOCKING.includes(level));
+export const blocks = (body: string): boolean => blockingLevel(body) !== undefined;
+
 export type Comment = { login: string; app: string | null; body: string; updatedAt: string };
 export type Thread = { resolved: boolean; author: string | null; isBot: boolean; body: string; path: string; url: string };
 export type Review = { login: string; commitId: string; body: string };
@@ -88,13 +93,13 @@ export function decide(facts: Facts): Decision {
 
   // A finding in the body of a review of the latest commit has no thread to resolve, so it blocks until Codex
   // reviews a later commit.
-  const inBody = facts.reviews.filter((review) => fromCodex({ login: review.login, app: CODEX_APP }) && review.commitId === facts.head && BLOCKING.includes(severity(review.body) ?? ""));
+  const inBody = facts.reviews.filter((review) => fromCodex({ login: review.login, app: CODEX_APP }) && review.commitId === facts.head && blocks(review.body));
   // Codex's P0 and P1 findings, on any commit, that are still open. A finding that a later commit fixed is resolved
   // by whoever fixed it; one that is wrong is answered and resolved.
-  const open = facts.threads.filter((thread) => !thread.resolved && thread.isBot && thread.author === CODEX_APP && BLOCKING.includes(severity(thread.body) ?? ""));
+  const open = facts.threads.filter((thread) => !thread.resolved && thread.isBot && thread.author === CODEX_APP && blocks(thread.body));
   if (inBody.length || open.length) {
     const lines = [
-      ...open.map((thread) => `  ${severity(thread.body)} ${thread.path}: ${title(thread.body)} ${thread.url}\n`),
+      ...open.map((thread) => `  ${blockingLevel(thread.body)} ${thread.path}: ${title(thread.body)} ${thread.url}\n`),
       ...inBody.map(() => `  a ${BLOCKING.join("/")} finding in the body of Codex's review of ${short(facts.head)}\n`),
     ];
     return {

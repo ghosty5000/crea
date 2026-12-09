@@ -242,3 +242,10 @@ test("a failed read withdraws a pass on the PR's head now, not only on the head 
   assert.equal(await checkAll(gh, () => {}), false);
   assert.deepEqual(statuses.slice(1).map((s) => [s.sha, s.body.state]), [[HEAD, "pending"]]);
 });
+
+test("a P0 or P1 listed after a P2 in the same body still blocks", async () => {
+  const body = `Summary\n\n${finding("P2")}\n\n${finding("P1")}`;
+  assert.equal(decide(facts({ reviews: [{ login: CODEX_LOGIN, commitId: HEAD, body }] })).state, "failure");
+  assert.equal(decide(facts({ threads: [thread({ body })] })).state, "failure");
+  assert.equal(decide(facts({ reviews: [{ login: CODEX_LOGIN, commitId: HEAD, body: `${finding("P2")}\n${finding("P3")}` }] })).state, "success");
+});
