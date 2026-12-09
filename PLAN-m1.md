@@ -121,14 +121,14 @@ Since revision 6 a row is a fence, not a list. A PR that is not built yet names 
 | `m1-06-rules` | 01a | `app/lib/rules.ts`, `test/rules.test.ts` |
 | `m1-07-store-writes` | 05, 06 | `app/lib/`, `scripts/dev-seed.ts`, `test/`, `docs/` |
 | `m1-08-membership-gate` | 02, 05, 25 | `app/`, `test/`, `docs/` |
-| `m1-09-operator-commands` | 07, 08 | `scripts/ops/`, `app/lib/`, `test/`, `docs/` |
+| `m1-09-operator-commands` | 07, 08 | `scripts/ops/`, `app/lib/`, `test/`, `docs/`, `package.json` (the `ops` command) |
 | `m1-10-events-home` | 04, 07, 08, 12 | `app/`, `test/`, `docs/` |
 | `m1-11-propose` | 10 | `app/`, `workers/`, `test/`, `docs/` |
 | `m1-12-public-page` | 04, 07 | `app/`, `test/`, `docs/` |
 | `m1-13-approve` | 11, 12 | `app/`, `test/`, `docs/` |
 | `m1-14-history` | 13 | `app/`, `test/`, `docs/` |
 | `m1-15-keyboard` (extra) | 14, 24 | `app/`, `test/`, `docs/` |
-| `m1-16-retire-old-server` | 13 | `docs/plan-fixes.md`; deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
+| `m1-16-retire-old-server` | 13 | `docs/plan-fixes.md`; deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `tsconfig.node.json`, `test/publish-rule.test.ts`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
 | `m1-19-closing-pages` | 11, 14 | `app/`, `test/`, `docs/` |
 | `m1-20-share-links` (extra) | 13, 24 | `app/`, `public/`, `test/`, `docs/` |
 | `m1-21-qr` (extra) | 14, 24 | `package.json`, `package-lock.json`, `app/`, `test/`, `docs/` |
