@@ -1,0 +1,266 @@
+// The review gate: a PR into main can merge only after Codex has reviewed its latest commit and no P0 or P1 finding of
+// Codex's is left unresolved. Codex review only posts comments, which GitHub cannot require, so this script turns
+// them into a commit status, `review-gate / codex`, that main's branch protection requires.
+//
+// `.github/workflows/review-gate.yml` runs it on GitHub. Every trigger it uses (a PR comment, a timer, a manual run)
+// runs the workflow and this script as they are on main, never a PR's copies, so a PR cannot change the code that
+// judges it. Each run checks every open PR into main, reading everything live from GitHub's API, so a run that starts
+// late or replaces a queued one still decides on the PRs as they are now. Runs never overlap.
+//
+// What Codex posts, as seen on Crea's PRs (#26, #27):
+// - a summary comment on the PR, edited in place, that ends with a machine-readable line
+//   `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"…","status":"completed",…}} -->`;
+// - a review whose inline comments each start with a severity badge, `![P1 Badge](…)`.
+// Only comments written by the Codex GitHub app count. Anyone can comment on a public repository, so a comment that
+// merely copies Codex's format is ignored.
+//
+// On a laptop, `node scripts/check-review-gate.ts <PR number>` prints the verdict for one PR and writes nothing.
+// It needs GITHUB_TOKEN and GITHUB_REPOSITORY.
+import { readFileSync } from "node:fs";
+
+export const STATUS_CONTEXT = "review-gate / codex";
+// The Codex GitHub app. REST names its account with "[bot]"; GraphQL names it without and calls it a Bot.
+export const CODEX_APP = "chatgpt-codex-connector";
+export const CODEX_LOGIN = `${CODEX_APP}[bot]`;
+// Findings at these levels block a merge. AGENTS.md "Code Review Rules" defines them.
+export const BLOCKING = ["P0", "P1"];
+// GitHub lists 100 open PRs a page. More than this many open PRs fails the run rather than skipping some.
+export const MAX_OPEN = 100;
+
+export type ReviewState = { commitSha: string | null; status: string | null };
+
+// The code-review state in one of Codex's summary comments, or null when the comment carries none or it is malformed.
+export function reviewState(body: string): ReviewState | null {
+  const line = body.match(/<!-- codex-review-state:v1 (\{.*?\}) -->/s)?.[1];
+  if (!line) return null;
+  try {
+    const review = JSON.parse(line)?.code_review;
+    if (typeof review !== "object" || review === null) return null;
+    return {
+      commitSha: typeof review.commit_sha === "string" ? review.commit_sha : null,
+      status: typeof review.status === "string" ? review.status : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// The severity a Codex finding states with its badge, such as "P1", or null when it states none.
+export const severity = (body: string): string | null => body.match(/!\[(P\d) Badge\]/)?.[1] ?? null;
+
+export type Comment = { login: string; app: string | null; body: string; updatedAt: string };
+export type Thread = { resolved: boolean; author: string | null; isBot: boolean; body: string; path: string; url: string };
+export type Review = { login: string; commitId: string; body: string };
+
+// Everything the verdict depends on, read for one PR.
+export type Facts = { head: string; comments: Comment[]; threads: Thread[]; reviews: Review[] };
+
+export type Decision = { state: "success" | "pending" | "failure"; message: string };
+
+const fromCodex = (comment: { login: string; app: string | null }) => comment.login === CODEX_LOGIN && comment.app === CODEX_APP;
+const short = (sha: string | null) => (sha ?? "none").slice(0, 7);
+const title = (body: string) =>
+  body
+    .split("\n")[0]
+    .replace(/\*\*<sub><sub>!\[[^\]]*\]\([^)]*\)<\/sub><\/sub>\s*/, "")
+    .replace(/\*\*/g, "")
+    .trim();
+
+// The verdict for one PR.
+export function decide(facts: Facts): Decision {
+  // The newest state Codex wrote. Codex edits one summary comment, but if it ever writes another the latest wins.
+  const states = facts.comments
+    .filter(fromCodex)
+    .map((comment) => ({ comment, state: reviewState(comment.body) }))
+    .filter((entry): entry is { comment: Comment; state: ReviewState } => entry.state !== null)
+    .sort((a, b) => Date.parse(a.comment.updatedAt) - Date.parse(b.comment.updatedAt));
+  const latest = states.at(-1)?.state;
+
+  if (!latest)
+    return { state: "failure", message: `review-gate: Codex has not reviewed this PR. Comment "@codex review" on it to ask for a review.` };
+  if (latest.commitSha !== facts.head)
+    return {
+      state: "pending",
+      message: `review-gate: Codex last reviewed ${short(latest.commitSha)}, not the latest commit ${short(facts.head)}. Wait for its review, or comment "@codex review".`,
+    };
+  if (latest.status !== "completed")
+    return { state: "pending", message: `review-gate: Codex's review of ${short(facts.head)} is ${latest.status ?? "in an unknown state"}. Wait for it to finish.` };
+
+  // A finding in the body of a review of the latest commit has no thread to resolve, so it blocks until Codex
+  // reviews a later commit.
+  const inBody = facts.reviews.filter((review) => fromCodex({ login: review.login, app: CODEX_APP }) && review.commitId === facts.head && BLOCKING.includes(severity(review.body) ?? ""));
+  // Codex's P0 and P1 findings, on any commit, that are still open. A finding that a later commit fixed is resolved
+  // by whoever fixed it; one that is wrong is answered and resolved.
+  const open = facts.threads.filter((thread) => !thread.resolved && thread.isBot && thread.author === CODEX_APP && BLOCKING.includes(severity(thread.body) ?? ""));
+  if (inBody.length || open.length) {
+    const lines = [
+      ...open.map((thread) => `  ${severity(thread.body)} ${thread.path}: ${title(thread.body)} ${thread.url}\n`),
+      ...inBody.map(() => `  a ${BLOCKING.join("/")} finding in the body of Codex's review of ${short(facts.head)}\n`),
+    ];
+    return {
+      state: "failure",
+      message:
+        `review-gate: ${lines.length} unresolved Codex ${lines.length === 1 ? "finding" : "findings"} at ${BLOCKING.join(" or ")}. ` +
+        `Fix each and resolve its thread, or answer why it is wrong and resolve it.\n${lines.join("")}`,
+    };
+  }
+  return { state: "success", message: `review-gate: Codex reviewed ${short(facts.head)} and no P0 or P1 finding is open` };
+}
+
+// How the script reaches GitHub. Tests pass their own `fetch` that answers from a fixed picture of the repository.
+export type GitHubClient = { token: string; repository: string; fetch: typeof fetch };
+
+async function call(gh: GitHubClient, path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
+  const response = await gh.fetch(`https://api.github.com/${path}`, {
+    method: init.method ?? "GET",
+    headers: { authorization: `Bearer ${gh.token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`review-gate could not read ${path}: GitHub answered ${response.status} ${await response.text()}`);
+  return response;
+}
+
+// Every page of a list, following GitHub's `Link: <...>; rel="next"` header. More than MAX_PAGES pages fails.
+export const MAX_PAGES = 50;
+const nextPage = (link: string | null) =>
+  link
+    ?.split(",")
+    .find((part) => /rel="next"/.test(part))
+    ?.match(/<https:\/\/api\.github\.com\/([^>]+)>/)?.[1] ?? null;
+
+async function all<T>(gh: GitHubClient, path: string): Promise<T[]> {
+  const items: T[] = [];
+  let next: string | null = `${path}${path.includes("?") ? "&" : "?"}per_page=100`;
+  for (let pages = 0; next; pages++) {
+    if (pages === MAX_PAGES) throw new Error(`review-gate: ${path} has more than ${MAX_PAGES} pages, so it cannot be read whole`);
+    const response = await call(gh, next);
+    items.push(...((await response.json()) as T[]));
+    next = nextPage(response.headers.get("link"));
+  }
+  return items;
+}
+
+// Review threads and whether each is resolved exist only in GitHub's GraphQL API.
+const THREADS = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { isResolved path comments(first: 1) { nodes { body url author { __typename login } } } }
+      }
+    }
+  }
+}`;
+
+type ThreadPage = {
+  data?: {
+    repository?: {
+      pullRequest?: {
+        reviewThreads: {
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          nodes: { isResolved: boolean; path: string; comments: { nodes: { body: string; url: string; author: { __typename: string; login: string } | null }[] } }[];
+        };
+      };
+    };
+  };
+  errors?: unknown[];
+};
+
+async function threads(gh: GitHubClient, number: number): Promise<Thread[]> {
+  const [owner, name] = gh.repository.split("/");
+  const found: Thread[] = [];
+  let after: string | null = null;
+  for (let pages = 0; ; pages++) {
+    if (pages === MAX_PAGES) throw new Error(`review-gate: PR #${number} has more than ${MAX_PAGES} pages of review threads`);
+    const response = await call(gh, "graphql", { method: "POST", body: { query: THREADS, variables: { owner, name, number, after } } });
+    const page = (await response.json()) as ThreadPage;
+    const list = page.data?.repository?.pullRequest?.reviewThreads;
+    if (page.errors?.length || !list) throw new Error(`review-gate could not read the review threads of PR #${number}: ${JSON.stringify(page.errors ?? page)}`);
+    for (const node of list.nodes) {
+      const first = node.comments.nodes[0];
+      found.push({
+        resolved: node.isResolved,
+        author: first?.author?.login ?? null,
+        isBot: first?.author?.__typename === "Bot",
+        body: first?.body ?? "",
+        path: node.path,
+        url: first?.url ?? "",
+      });
+    }
+    if (!list.pageInfo.hasNextPage) return found;
+    after = list.pageInfo.endCursor;
+  }
+}
+
+type Pull = { number: number; head: { sha: string }; base: { ref: string } };
+
+// Reads everything the verdict needs for one PR, then reads the head again. A push during the reads would mix two
+// states of the PR, so the reads are thrown away and the newer push is judged instead (null).
+export async function gather(gh: GitHubClient, number: number): Promise<Facts | null> {
+  const pulls = `repos/${gh.repository}/pulls/${number}`;
+  const head = ((await (await call(gh, pulls)).json()) as Pull).head.sha;
+  const comments = (await all<{ user: { login: string }; performed_via_github_app: { slug: string } | null; body: string | null; updated_at: string }>(gh, `repos/${gh.repository}/issues/${number}/comments`)).map(
+    (c) => ({ login: c.user.login, app: c.performed_via_github_app?.slug ?? null, body: c.body ?? "", updatedAt: c.updated_at }),
+  );
+  const reviews = (await all<{ user: { login: string } | null; commit_id: string; body: string | null }>(gh, `${pulls}/reviews`)).map((r) => ({
+    login: r.user?.login ?? "",
+    commitId: r.commit_id,
+    body: r.body ?? "",
+  }));
+  const found = await threads(gh, number);
+  const now = ((await (await call(gh, pulls)).json()) as Pull).head.sha;
+  return now === head ? { head, comments, threads: found, reviews } : null;
+}
+
+// Checks one PR and posts its verdict on its latest commit. Returns null when the PR moved during the check; the run
+// that its push or Codex's next comment starts judges the new commit, and until then that commit has no status,
+// which branch protection treats as not passed.
+export async function checkPullRequest(gh: GitHubClient, number: number, write = true): Promise<Decision | null> {
+  const facts = await gather(gh, number);
+  if (!facts) return null;
+  const decision = decide(facts);
+  if (write)
+    await call(gh, `repos/${gh.repository}/statuses/${facts.head}`, {
+      method: "POST",
+      body: { state: decision.state, context: STATUS_CONTEXT, description: decision.message.split("\n")[0].slice(0, 140) },
+    });
+  return decision;
+}
+
+// Every open PR into main, checked one after another. One PR's failed read does not stop the others, but it fails the
+// run so it shows in the Actions tab, and that PR keeps its earlier status until a later run succeeds.
+export async function checkAll(gh: GitHubClient, log: (line: string) => void = console.log): Promise<boolean> {
+  const open = await all<Pull>(gh, `repos/${gh.repository}/pulls?state=open&base=main`);
+  if (open.length >= MAX_OPEN) throw new Error(`review-gate: ${MAX_OPEN} or more open PRs, more than one run checks`);
+  let ok = true;
+  for (const pull of open) {
+    try {
+      const decision = await checkPullRequest(gh, pull.number);
+      log(`#${pull.number}: ${decision ? `${decision.state}. ${decision.message}` : "moved during the check; the run for its newer commit decides"}`);
+    } catch (err) {
+      ok = false;
+      log(`#${pull.number}: could not be checked. ${err instanceof Error ? err.message : err}`);
+    }
+  }
+  return ok;
+}
+
+if (import.meta.main) {
+  const token = process.env.GITHUB_TOKEN;
+  const repository = process.env.GITHUB_REPOSITORY;
+  if (!token || !repository) throw new Error("review-gate needs GITHUB_TOKEN and GITHUB_REPOSITORY");
+  const gh = { token, repository, fetch };
+  const one = process.argv[2];
+  if (one) {
+    // A dry run for one PR: prints the verdict and writes nothing.
+    const decision = await checkPullRequest(gh, Number(one), false);
+    console.log(decision ? `${decision.state}. ${decision.message}` : "the PR moved during the check; run it again");
+  } else {
+    if (!process.env.GITHUB_EVENT_PATH) throw new Error("review-gate writes statuses only on GitHub. Pass a PR number for a dry run.");
+    // The event is read only to log what started the run; every run checks every open PR.
+    const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+    console.log(`review-gate: started by ${process.env.GITHUB_EVENT_NAME}${event.issue?.number ? ` on #${event.issue.number}` : ""}`);
+    if (!(await checkAll(gh))) process.exitCode = 1;
+  }
+}

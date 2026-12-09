@@ -14,7 +14,7 @@ Every PR gets its own chat and its own worktree in `../crea-worktrees/<branch>`.
 /pstack:poteto-mode build <PR name> from PLAN-m1.md. First restate in plain English what this PR changes for a person. Then build it and prove it with the checks its section names, driving the real app with the verify-crea skill for anything a person sees or does.
 ```
 
-The steps after that are in "Workflow for each PR" in `docs/pstack.md`. A PR merges only after CodeRabbit has reviewed its code. If CodeRabbit skips the review, ask it for one before merging.
+The steps after that are in "Workflow for each PR" in `docs/pstack.md`. A PR merges only after Codex has reviewed its latest commit and every P0 or P1 finding of Codex's is fixed or answered, and its thread resolved. The `review-gate / codex` status, which `scripts/check-review-gate.ts` posts, holds the PR until then. If Codex has not reviewed the latest commit, comment `@codex review` on the PR.
 
 ## Words we use
 
@@ -48,14 +48,14 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `workers/app.ts` | The entry point that Cloudflare runs. |
 | `migrations/` | The D1 database's migrations, in the order `wrangler` applies them. |
 | `public/` | Files the app serves as they are. `public/fonts/` holds Host Grotesk and Inter, with each family's licence. |
-| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs, and `scripts/check-rule-files.ts` holds a PR that changes a protected rule file until the founder approves it. |
+| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs, `scripts/check-rule-files.ts` holds a PR that changes a protected rule file until the founder approves it, and `scripts/check-review-gate.ts` holds a PR until Codex has reviewed it. |
 | `test/` | Unit tests. `npm test` runs them. |
 | `test/live/` | Live scripts for the new app. `npm run live` runs them. Helpers they share go in `test/live/lib/`. |
 | `src/`, `data/`, `test/*.js` | The old Node server, its seed file and its tests. Do not add to them or copy from them. |
 | `test/publish-rule.test.ts` | The proof of hard limit 6 in `STACK.md`. It still drives the old server. `.cursor/skills/verify-publish-rule/SKILL.md` explains it. |
 | `.cursor/skills/` | The two verification skills. |
 | `.githooks/` | The commit hook described above. |
-| `.github/workflows/` | The checks that GitHub runs on every PR. `checks.yml` runs the type check, the lint, the unit tests, the live scripts and a package audit. `rule-files.yml` runs the founder's approval check on protected rule files. |
+| `.github/workflows/` | The checks that GitHub runs on every PR. `checks.yml` runs the type check, the lint, the unit tests, the live scripts and a package audit. `rule-files.yml` runs the founder's approval check on protected rule files. `review-gate.yml` turns Codex's review into a status. |
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/ideas/` | The founders' notes on ideas for later. Not a plan. |
@@ -138,11 +138,13 @@ Agents never add the `founder-approved` label. They say in the PR which protecte
 - `scripts/lint/`
 - `scripts/check-scope.ts`
 - `scripts/check-rule-files.ts`
+- `scripts/check-review-gate.ts`
 - `.cursor/skills/verify-crea/SKILL.md`
 - `.cursor/skills/verify-publish-rule/`
 - `test/layout.test.ts`
 - `test/lint.test.ts`
 - `test/pages.test.ts`
 - `test/publish-rule.test.ts`
+- `test/review-gate.test.ts`
 - `test/rule-files.test.ts`
 - `test/scope.test.ts`

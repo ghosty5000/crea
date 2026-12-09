@@ -1,0 +1,51 @@
+name: Review gate
+
+# Turns Codex's review into the `review-gate / codex` status that main's branch protection requires: a PR into main
+# passes once Codex has reviewed its latest commit and none of Codex's P0 or P1 findings is unresolved.
+# scripts/check-review-gate.ts explains the rule.
+#
+# Every trigger here runs this workflow and the script as they are on main, never a PR's copies, so a PR cannot change
+# the code that judges it. pull_request and pull_request_review are left out on purpose: they run the PR's own copy.
+# pull_request_target is left out too: GitHub blocks it on public repositories unless a policy allows it, and it is not
+# needed, because a new push has no status yet and branch protection treats a missing status as not passed.
+on:
+  # Codex writes its summary comment when a review starts and edits it when the review ends. Any other PR comment,
+  # such as "@codex review", also starts a run, which costs nothing but a minute.
+  issue_comment:
+    types: [created, edited]
+  # Resolving a review thread starts no workflow on GitHub, so a timer picks it up. GitHub may run it late.
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+# One run at a time, and a newer trigger replaces a queued one. Every run reads every open PR live, so the run that
+# goes last decides on the latest state, and an older run can never write over a newer verdict.
+concurrency:
+  group: review-gate
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  # To read PR comments, reviews and review threads.
+  pull-requests: read
+  # To publish the verdict as a commit status on each PR's latest commit.
+  statuses: write
+
+jobs:
+  review-gate:
+    # Comments on issues, as opposed to PRs, have nothing to check.
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      # main, named outright, never the PR.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.1
+      # Node's own modules only, so no npm ci.
+      - run: node scripts/check-review-gate.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
