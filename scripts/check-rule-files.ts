@@ -108,14 +108,25 @@ async function call(gh: GitHubClient, path: string, init: { method?: string; acc
   return response;
 }
 
-// Every page of a list. GitHub's own pagination links are not followed, since a page shorter than 100 ends the list.
+// Every page of a list, following GitHub's `Link: <...>; rel="next"` header. Lists differ in how they page: most take
+// page numbers, but repository activity takes before/after cursors and answers every page number with its first page
+// (review finding on #25). The header works for both. A list longer than MAX_PAGES pages fails rather than loops.
+export const MAX_PAGES = 50;
+export function nextPage(link: string | null): string | null {
+  const next = link?.split(",").find((part) => /rel="next"/.test(part));
+  return next?.match(/<https:\/\/api\.github\.com\/([^>]+)>/)?.[1] ?? null;
+}
+
 async function all<T>(gh: GitHubClient, path: string): Promise<T[]> {
   const items: T[] = [];
-  for (let page = 1; ; page++) {
-    const batch = (await (await call(gh, `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`)).json()) as T[];
-    items.push(...batch);
-    if (batch.length < 100) return items;
+  let next: string | null = `${path}${path.includes("?") ? "&" : "?"}per_page=100`;
+  for (let pages = 0; next; pages++) {
+    if (pages === MAX_PAGES) throw new Error(`rule-files: ${path} has more than ${MAX_PAGES} pages, so it cannot be read whole`);
+    const response = await call(gh, next);
+    items.push(...((await response.json()) as T[]));
+    next = nextPage(response.headers.get("link"));
   }
+  return items;
 }
 
 // One run on GitHub. `event` is the pull_request_target event; only its action and PR number are used, since the
@@ -149,10 +160,13 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
     pushedAt: pushedAt(activity, pr.head.sha),
   };
 
-  // Every read above must describe one commit. A push during the run changes the head, and that push's own run decides.
+  // Every read above must describe one PR state. A push during the run changes the head, and that push's own run
+  // decides. A label removed during the run withdraws the approval, so the labels are read again last. The workflow
+  // also cancels a run when a newer event for the same PR starts one (review findings on #25).
   const after = (await (await call(gh, pulls)).json()) as Pull;
   if (after.head.sha !== pr.head.sha)
     return { ok: false, removeLabel: false, message: `rule-files: the PR moved from ${pr.head.sha} to ${after.head.sha} during the check, so its result covers neither. The run for the newer push decides.` };
+  if (approval.labelled && !(await all<{ name: string }>(gh, `${issue}/labels`)).some((label) => label.name === LABEL)) approval.labelled = false;
 
   const decision = decide(touched, approval, event.action ?? "");
   // A removal that comes late can clear a newer approval. That fails safe: the founder adds the label again.

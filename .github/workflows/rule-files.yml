@@ -11,6 +11,12 @@ on:
   pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
+# A newer event for the same PR cancels a run still in progress, so a label removed mid-run cannot be outlived by an
+# older run that saw it.
+concurrency:
+  group: rule-files-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   # To remove the founder-approved label after a push.

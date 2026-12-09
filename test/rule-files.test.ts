@@ -5,7 +5,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LABEL, approves, checkPullRequest, decide, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
+import { LABEL, MAX_PAGES, approves, checkPullRequest, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
 import type { Approval, GitHubClient } from "../scripts/check-rule-files.ts";
 
 const agents = (list: string) => `# Instructions\n\n## Where things live\n\n- \`app/\`\n\n## Protected rule files\n\nIntro.\n\n${list}\n\n## Later section\n\n- \`not/protected.ts\`\n`;
@@ -157,21 +157,29 @@ type Picture = {
   fail?: string;
 };
 
+// Lists are paged as GitHub pages them: 100 to a page with a Link header to the next. Repository activity pages by an
+// `after` cursor and answers any page number with its first page, as GitHub's does.
 function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[] } {
   const calls: string[] = [];
   const heads = [...(picture.heads ?? ["bbbbbbb"])];
-  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+  const json = (body: unknown, link?: string) => new Response(JSON.stringify(body), { status: 200, headers: link ? { link } : {} });
+  const paged = (items: unknown[], url: URL, by: "page" | "cursor") => {
+    const start = by === "page" ? (Number(url.searchParams.get("page") ?? "1") - 1) * 100 : Number(url.searchParams.get("after") ?? "0");
+    const next = new URL(url);
+    if (by === "page") next.searchParams.set("page", String(start / 100 + 2));
+    else next.searchParams.set("after", String(start + 100));
+    return json(items.slice(start, start + 100), start + 100 < items.length ? `<${next}>; rel="next", <${url}>; rel="first"` : undefined);
+  };
   const fake = async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
     const path = url.pathname.replace("/repos/o/r", "");
-    calls.push(`${init?.method ?? "GET"} ${path}`);
+    calls.push(`${init?.method ?? "GET"} ${path}${url.search}`);
     if (picture.fail && path.startsWith(picture.fail)) return new Response("boom", { status: 500 });
-    if (Number(url.searchParams.get("page") ?? "1") > 1) return json([]);
     if (path === "/pulls/7") return json({ head: { sha: heads.length > 1 ? heads.shift() : heads[0], ref: "work" } });
-    if (path === "/pulls/7/files") return json(picture.files ?? [{ filename: "STACK.md", status: "modified" }]);
-    if (path === "/issues/7/labels") return json((picture.labels ?? []).map((name) => ({ name })));
-    if (path === "/issues/7/events") return json((picture.labelled ?? []).map((at) => ({ event: "labeled", label: { name: LABEL }, created_at: at })));
-    if (path === "/activity") return json(picture.pushes ?? [{ after: "bbbbbbb", timestamp: "2026-12-09T01:00:00Z" }]);
+    if (path === "/pulls/7/files") return paged(picture.files ?? [{ filename: "STACK.md", status: "modified" }], url, "page");
+    if (path === "/issues/7/labels") return paged((picture.labels ?? []).map((name) => ({ name })), url, "page");
+    if (path === "/issues/7/events") return paged((picture.labelled ?? []).map((at) => ({ event: "labeled", label: { name: LABEL }, created_at: at })), url, "page");
+    if (path === "/activity") return paged(picture.pushes ?? [{ after: "bbbbbbb", timestamp: "2026-12-09T01:00:00Z" }], url, "cursor");
     if (path === `/issues/7/labels/${LABEL}`) return new Response(null, { status: 204 });
     return new Response("not found", { status: 404 });
   };
@@ -227,4 +235,48 @@ test("on GitHub: any failed read fails the run instead of passing it", async () 
 test("on GitHub: a head with no push record cannot be approved", async () => {
   const { gh } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], pushes: [] });
   assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, false);
+});
+
+test("the next page comes from GitHub's Link header, and its absence ends the list", () => {
+  assert.equal(nextPage('<https://api.github.com/repos/o/r/activity?after=abc>; rel="next", <https://api.github.com/repos/o/r/activity>; rel="first"'), "repos/o/r/activity?after=abc");
+  assert.equal(nextPage('<https://api.github.com/repos/o/r/activity>; rel="first"'), null);
+  assert.equal(nextPage(null), null);
+});
+
+// 150 pushes, newest first; the head's push is the 130th entry, on the second page, which only the cursor reaches
+// (review finding on #25).
+test("on GitHub: a push past the first 100 activity entries is found through the cursor", async () => {
+  const pushes = Array.from({ length: 150 }, (_, i) => ({ after: i === 129 ? "bbbbbbb" : `old${i}`, timestamp: "2026-12-09T01:00:00Z" }));
+  const { gh, calls } = fakeGitHub({ pushes, labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, true);
+  assert.ok(calls.some((c) => c.startsWith("GET /activity") && c.includes("after=100")), calls.join("\n"));
+});
+
+test("on GitHub: a list that never ends fails instead of looping", async () => {
+  const endless: GitHubClient = {
+    token: "t",
+    repository: "o/r",
+    fetch: (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/pulls/7")) return new Response(JSON.stringify({ head: { sha: "bbbbbbb", ref: "work" } }));
+      return new Response("[]", { headers: { link: `<${url}>; rel="next"` } });
+    }) as typeof fetch,
+  };
+  await assert.rejects(checkPullRequest(labeled(), mainAgents, endless), new RegExp(`more than ${MAX_PAGES} pages`));
+});
+
+test("on GitHub: a label removed while the run is in progress withdraws the approval", async () => {
+  // Labels are read twice: at the start and again last. The second read finds the label gone.
+  let reads = 0;
+  const { gh } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  const inner = gh.fetch;
+  const racing: GitHubClient = {
+    ...gh,
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      if (new URL(String(input)).pathname.endsWith("/issues/7/labels") && ++reads === 2) return new Response("[]");
+      return inner(input, init);
+    }) as typeof fetch,
+  };
+  assert.equal((await checkPullRequest(labeled(), mainAgents, racing)).ok, false);
+  assert.equal(reads, 2);
 });
