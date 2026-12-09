@@ -400,3 +400,18 @@ test("on GitHub: siblings are counted among open PRs into main only", async () =
   assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, true);
   assert.ok(calls.some((c) => c.startsWith("GET /pulls?state=open&base=main")), calls.join("\n"));
 });
+
+// Recovery from a shared head: the sibling closes, the check is re-run, and the head's status moves from failure to
+// success (review finding on #25). The status line carries the instruction in full.
+test("on GitHub: after a shared-head failure, closing the sibling and re-running the check passes", async () => {
+  const statuses: Status[] = [];
+  const approved = { labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], statuses };
+  assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub({ ...approved, sharing: [8] }).gh)).ok, false);
+  assert.equal(latest(statuses), "failure");
+  const failure = statuses.at(-1)!.description;
+  assert.match(failure, /Close all but one, then re-run this check\.$/);
+  assert.ok(failure.length <= 140);
+  // PR 8 is closed; the re-run sees PR 7 alone on the head.
+  assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub(approved).gh)).ok, true);
+  assert.equal(latest(statuses), "success");
+});

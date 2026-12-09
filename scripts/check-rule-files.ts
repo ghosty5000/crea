@@ -165,7 +165,7 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
   const shared = (others: number[]): Decision => ({
     ok: false,
     removeLabel: false,
-    message: `rule-files: this PR's head commit is also the head of open PR ${others.map((n) => `#${n}`).join(", ")}. A status belongs to the commit, so neither PR can be judged alone. Close all but one, then re-run this check on the PR that is left.`,
+    message: `rule-files: head shared with open PR ${others.map((n) => `#${n}`).join(", ")}. Close all but one, then re-run this check.\nA status belongs to the commit, so neither PR can be judged alone.`,
   });
   // A pass is checked for siblings just before it is written and again just after. A sibling opened before the
   // second read is seen by it; one opened after it starts its own run, whose failure is written later still.
