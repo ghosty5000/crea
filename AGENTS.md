@@ -48,14 +48,14 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `workers/app.ts` | The entry point that Cloudflare runs. |
 | `migrations/` | The D1 database's migrations, in the order `wrangler` applies them. |
 | `public/` | Files the app serves as they are. `public/fonts/` holds Host Grotesk and Inter, with each family's licence. |
-| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, and `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs. |
+| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs, and `scripts/check-rule-files.ts` holds a PR that changes a protected rule file until the founder approves it. |
 | `test/` | Unit tests. `npm test` runs them. |
 | `test/live/` | Live scripts for the new app. `npm run live` runs them. Helpers they share go in `test/live/lib/`. |
 | `src/`, `data/`, `test/*.js` | The old Node server, its seed file and its tests. Do not add to them or copy from them. |
 | `test/publish-rule.test.ts` | The proof of hard limit 6 in `STACK.md`. It still drives the old server. `.cursor/skills/verify-publish-rule/SKILL.md` explains it. |
 | `.cursor/skills/` | The two verification skills. |
 | `.githooks/` | The commit hook described above. |
-| `.github/workflows/checks.yml` | The checks that GitHub runs on every PR: the type check, the lint, the unit tests, the live scripts and a package audit. |
+| `.github/workflows/` | The checks that GitHub runs on every PR. `checks.yml` runs the type check, the lint, the unit tests, the live scripts and a package audit. `rule-files.yml` runs the founder's approval check on protected rule files. |
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/ideas/` | The founders' notes on ideas for later. Not a plan. |
@@ -79,3 +79,70 @@ Files in `docs/plans/finished/`, `docs/designs/superseded/` and `docs/ideas/` ar
 Checkouts for PRs in progress live beside this repository in `../crea-worktrees/`, one folder for each branch. Do not create them inside this repository.
 
 A PR that adds, moves or removes a top-level folder updates the table above in the same PR. It changes only its own row. `PLAN-m1.md` allows this edit for every PR, under "Dependency graph".
+
+## Code Review Rules
+
+These rules are for the model that reviews a PR, which is never the model that wrote it. Codex reads this section when it reviews a PR on GitHub. Lint, the type check, the scope check and the tests already run on every PR, so do not repeat what they catch. Spend the review on what they cannot see.
+
+### How to review
+
+- Read the PR's own section of `PLAN-m1.md` and its row of "Dependency graph" first. Judge the change against what that section promised, not only against the diff.
+- Read each changed file whole, and the code that calls it. Most real findings in Crea's history sat outside the changed lines: a caller that drops an error, a check another file relies on, a plan row that a rule contradicts.
+- Before you post a finding, prove it. Trace the path or run the command. Then write it as a scenario: "If <input or state>, then <what goes wrong>, because <line>." Say what to change. Leave out findings you cannot turn into a scenario.
+- When the PR states how an outside service behaves (WorkOS, Cloudflare, D1, Doppler, GitHub), check the service's own documentation and link it.
+- Review the PR's latest commit. A finding on an older commit that the latest one fixed is not a finding.
+- Mark a problem the PR did not cause as pre-existing, and do not block the PR on it.
+- P0 is a broken hard limit from `STACK.md`, a security hole, or lost or leaked data. P1 is wrong behaviour that a person, the operator or a check would meet, or one of the rules below broken.
+
+### What must never break
+
+- **Only approved events are public.** Only a published event's latest approved revision is ever shown to a guest (`STACK.md` hard limit 6). Flag any path to a public page, link preview, share link, QR code or listing that reads an event without checking that its status is exactly `published` and that the revision was approved. A status outside the allowed list is never public.
+- **Organizations stay apart.** Every signed-in request reads the person's current row in `memberships` and stays inside that one organization (hard limit 5). Flag any query on `events`, `event_revisions`, `history` or `memberships` that is not limited to the organization the membership was checked for, and any page or action that trusts an organization id or slug from the request without that check. A removed member must be refused on their very next request.
+- **Sign-in stays in one place.** Session and cookie code lives only in `app/lib/auth.ts`, and the session lasts at most 7 days. Any change to that file needs the founder's yes: say so in the review.
+- **Saves are whole.** A change written in more than one step is saved in one D1 batch, so a failure leaves nothing half-written. Migrations only add. A release never drops or renames a column in the step that stops reading it.
+- **Input is checked before use.** Every value from a request, form, cookie or outside service is checked for type, length and allowed values before it reaches the database or a page. People's text is rendered through `UserText`.
+
+### What every change must carry
+
+- **A test for every new branch of logic** in `app/`, `workers/` and `migrations/`. A fix's test must fail on the parent commit, and the PR must quote that failure. Name the branch that has no test.
+- **A browser check for everything a person sees or does.** A new or changed page has a live script in `test/live/` that calls `designChecks` with its address, and a feature file in `.cursor/skills/verify-crea/features/`. A check written only against HTML text does not count.
+- **Errors that surface.** Every outside call has a deadline. A failure is reported, never swallowed, and cleanup keeps the first error. A script that fails prints `ok: false` and names the next command to run.
+- **Checks that cannot be fooled.** Code that checks other code (lint rules, `scripts/check-*.ts`, design checks, layout and page tests) is held to the same standard as the product. Look for inputs that slip past it, such as commented-out code, other quoting styles, computed names, nested routes or files in another format, and ask for a test for each one.
+- **A "How verified" section in the PR body** that lists each check run, its command and its result. Flag a claim that has no command or evidence behind it.
+
+### What stays consistent
+
+- Only what `STACK.md` allows. No new package, service or account without the founder's yes. Versions are pinned exactly. No keys in code. No personal data sent to Sentry. No AI model runs inside Crea.
+- The words in "Words we use" above, in code, tests and docs.
+- Pages use only Crea Blue tokens from `app/app.css`, respect reduced motion, and pass the design checks.
+- Docs match the code and each other. Flag a rule in one of `AGENTS.md`, `STACK.md`, `PLAN-m1.md` or `docs/` that another contradicts, or that a later PR in the plan could not follow with the files its row allows.
+- A PR that changes a protected rule file (next section) needs the founder's approval. Say so in the review.
+
+## Protected rule files
+
+These files decide how every PR is checked, so a PR cannot loosen its own checks by changing them. A PR that changes any of them passes the `rule-files` check only after the founder has reviewed it and added the `founder-approved` label. A push after that removes the label, so the founder approves the PR's final state. `scripts/check-rule-files.ts` reads this list from both the PR and `main`, and a path counts when either lists it.
+
+Agents never add the `founder-approved` label. They say in the PR which protected files changed and why, and wait for the founder.
+
+- `AGENTS.md`
+- `**/AGENTS.md`
+- `STACK.md`
+- `package.json`
+- `tsconfig.json`
+- `tsconfig.cloudflare.json`
+- `tsconfig.node.json`
+- `.coderabbit.yaml`
+- `.oxlintrc.json`
+- `.github/`
+- `.githooks/`
+- `scripts/lint/`
+- `scripts/check-scope.ts`
+- `scripts/check-rule-files.ts`
+- `.cursor/skills/verify-crea/SKILL.md`
+- `.cursor/skills/verify-publish-rule/`
+- `test/layout.test.ts`
+- `test/lint.test.ts`
+- `test/pages.test.ts`
+- `test/publish-rule.test.ts`
+- `test/rule-files.test.ts`
+- `test/scope.test.ts`
