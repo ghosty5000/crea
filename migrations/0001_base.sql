@@ -3,7 +3,7 @@
 -- What this file enforces, and what it leaves to app/lib/store.ts:
 --   * The database refuses what must never be true whatever code is running: a row whose organization is not its
 --     event's (the composite foreign keys), a published event with no accepted revision behind it, a change to a saved
---     revision's content, a change to a history or membership-change row.
+--     revision's content, and a change to, a replacement of or a removal of a history or membership-change row.
 --   * Lists that later releases add to (an event's status, a revision's state, a history action, a role, an actor
 --     kind) are checked by the store, not here. SQLite cannot widen a CHECK without rebuilding its table, and this
 --     schema may only ever add.
@@ -205,4 +205,53 @@ CREATE TRIGGER membership_changes_are_never_changed
 BEFORE UPDATE ON membership_changes
 BEGIN
   SELECT RAISE(ABORT, 'a membership-change row is never changed');
+END;
+
+-- The rules above are written for UPDATE. INSERT OR REPLACE is the other way to change a row: it removes the row with
+-- the same key and saves a new one, and no UPDATE rule sees it. These run before that removal and refuse it.
+CREATE TRIGGER events_are_never_replaced
+BEFORE INSERT ON events
+WHEN EXISTS (SELECT 1 FROM events WHERE id = NEW.id)
+BEGIN
+  SELECT RAISE(ABORT, 'an event is never replaced; this id is already saved');
+END;
+
+CREATE TRIGGER event_revisions_are_never_replaced
+BEFORE INSERT ON event_revisions
+WHEN EXISTS (SELECT 1 FROM event_revisions WHERE event_id = NEW.event_id AND number = NEW.number)
+BEGIN
+  SELECT RAISE(ABORT, 'a saved revision is never replaced; save a new revision');
+END;
+
+CREATE TRIGGER history_is_never_replaced
+BEFORE INSERT ON history
+WHEN EXISTS (SELECT 1 FROM history WHERE id = NEW.id)
+BEGIN
+  SELECT RAISE(ABORT, 'a history row is never replaced');
+END;
+
+CREATE TRIGGER membership_changes_are_never_replaced
+BEFORE INSERT ON membership_changes
+WHEN EXISTS (SELECT 1 FROM membership_changes WHERE id = NEW.id)
+BEGIN
+  SELECT RAISE(ABORT, 'a membership-change row is never replaced');
+END;
+
+-- Nor are the two logs, or a saved revision, ever taken away.
+CREATE TRIGGER event_revisions_are_never_deleted
+BEFORE DELETE ON event_revisions
+BEGIN
+  SELECT RAISE(ABORT, 'a saved revision is never deleted');
+END;
+
+CREATE TRIGGER history_is_never_deleted
+BEFORE DELETE ON history
+BEGIN
+  SELECT RAISE(ABORT, 'a history row is never deleted');
+END;
+
+CREATE TRIGGER membership_changes_are_never_deleted
+BEFORE DELETE ON membership_changes
+BEGIN
+  SELECT RAISE(ABORT, 'a membership-change row is never deleted');
 END;

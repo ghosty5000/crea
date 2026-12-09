@@ -142,3 +142,54 @@ test("a column holds only its declared type", async () => {
 test("an event with history cannot be deleted out from under it", async () => {
   await assert.rejects(db.prepare("DELETE FROM events WHERE id = 'event-a'").run(), /FOREIGN KEY constraint failed/);
 });
+
+// INSERT OR REPLACE removes the old row and saves a new one, and no UPDATE rule sees that (review of #27).
+test("a saved event, revision, history row or membership-change row cannot be replaced by INSERT OR REPLACE", async () => {
+  const replaced = (sql: string, ...values: unknown[]) => db.prepare(sql).bind(...values).run();
+  await assert.rejects(
+    replaced("INSERT OR REPLACE INTO events (id, organization_id, created_by, status, created_at) VALUES ('event-a', 'org-a', 'someone-else', 'pending_approval', ?)", AT),
+    /an event is never replaced/,
+  );
+  await assert.rejects(
+    replaced(
+      `INSERT OR REPLACE INTO event_revisions (organization_id, event_id, number, state, title, starts_at, time_zone, place, summary, created_by, created_at)
+       VALUES ('org-a', 'event-live', 1, 'proposed', 'Rewritten after guests saw it', ?, 'UTC', 'Elsewhere', '', 'someone-else', ?)`,
+      AT,
+      AT,
+    ),
+    /a saved revision is never replaced/,
+  );
+  assert.equal(await db.prepare("SELECT state FROM event_revisions WHERE event_id = 'event-live' AND number = 1").first("state"), "accepted");
+  assert.notEqual(await db.prepare("SELECT title FROM event_revisions WHERE event_id = 'event-live' AND number = 1").first("title"), "Rewritten after guests saw it");
+
+  const historyId = await db.prepare("SELECT id FROM history WHERE event_id = 'event-a'").first<number>("id");
+  await assert.rejects(
+    replaced("INSERT OR REPLACE INTO history (id, organization_id, event_id, action, actor_kind, actor_id, at) VALUES (?, 'org-a', 'event-a', 'accepted', 'person', 'someone-else', ?)", historyId, AT),
+    /a history row is never replaced/,
+  );
+  assert.equal(await db.prepare("SELECT action FROM history WHERE id = ?").bind(historyId).first("action"), "proposed");
+
+  await replaced("INSERT INTO membership_changes (organization_id, workos_user_id, action, role, actor_kind, actor_id, at) VALUES ('org-a', 'ana', 'added', 'lead', 'operator', 'operator', ?)", AT);
+  const changeId = await db.prepare("SELECT max(id) AS id FROM membership_changes").first<number>("id");
+  await assert.rejects(
+    replaced("INSERT OR REPLACE INTO membership_changes (id, organization_id, workos_user_id, action, role, actor_kind, actor_id, at) VALUES (?, 'org-a', 'ana', 'removed', NULL, 'operator', 'operator', ?)", changeId, AT),
+    /a membership-change row is never replaced/,
+  );
+  assert.equal(await db.prepare("SELECT action FROM membership_changes WHERE id = ?").bind(changeId).first("action"), "added");
+});
+
+test("a new revision, history row and membership-change row are still saved", async () => {
+  const before = { revisions: await count(db, "event_revisions", "event_id = 'event-a'"), history: await count(db, "history", "event_id = 'event-a'") };
+  const next = before.revisions + 1;
+  await revisionInsert(db, { id: "event-a", organization_id: "org-a" }, { number: next, state: "proposed", based_on: 1 }).run();
+  await historyInsert(db, "org-a", "event-a", "proposed").run();
+  assert.equal(await count(db, "event_revisions", "event_id = 'event-a'"), next);
+  assert.equal(await count(db, "history", "event_id = 'event-a'"), before.history + 1);
+});
+
+test("a saved revision, a history row and a membership-change row are never deleted", async () => {
+  await assert.rejects(db.prepare("DELETE FROM event_revisions WHERE event_id = 'event-live' AND number = 2").run(), /a saved revision is never deleted/);
+  await assert.rejects(db.prepare("DELETE FROM history WHERE event_id = 'event-a'").run(), /a history row is never deleted/);
+  await db.prepare("INSERT INTO membership_changes (organization_id, workos_user_id, action, role, actor_kind, actor_id, at) VALUES ('org-a', 'ana', 'added', 'lead', 'operator', 'operator', ?)").bind(AT).run();
+  await assert.rejects(db.prepare("DELETE FROM membership_changes").run(), /a membership-change row is never deleted/);
+});

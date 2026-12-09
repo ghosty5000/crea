@@ -38,7 +38,16 @@ const TEAMS: Team[] = [
 const SEED = { kind: "operator", id: "dev-seed" } as const;
 
 export type Seeded = {
-  teams: { slug: string; name: string; time_zone: string; members: { name: string; role: string }[]; events: { title: string; status: string; state: string; starts_at: string; time_zone: string }[] }[];
+  // The ids and filing times are made once, when a row is first saved. A later run that prints the same ones read the
+  // rows an earlier run saved. A run that had to save them again would print new ones.
+  teams: {
+    id: string;
+    slug: string;
+    name: string;
+    time_zone: string;
+    members: { name: string; role: string }[];
+    events: { id: string; created_at: string; title: string; status: string; state: string; starts_at: string; time_zone: string }[];
+  }[];
 };
 
 export async function seed(db: D1Database): Promise<Seeded> {
@@ -72,11 +81,12 @@ export async function seed(db: D1Database): Promise<Seeded> {
       members.push({ name: theirs.member.name, role: theirs.member.role });
     }
     teams.push({
+      id: access.organization.id,
       slug: access.organization.slug,
       name: access.organization.name,
       time_zone: access.organization.time_zone,
       members,
-      events: (await eventsFor(access)).map((e) => ({ title: e.latest.title, status: e.status, state: e.latest.state, starts_at: e.latest.starts_at, time_zone: e.latest.time_zone })),
+      events: (await eventsFor(access)).map((e) => ({ id: e.id, created_at: e.created_at, title: e.latest.title, status: e.status, state: e.latest.state, starts_at: e.latest.starts_at, time_zone: e.latest.time_zone })),
     });
   }
   return { teams };

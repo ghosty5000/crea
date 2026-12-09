@@ -1,7 +1,8 @@
 // node test/live/store.ts (npm run live does this). Prints one JSON object.
-// Seeds a fresh local database in one process, then opens the same database in a second process and reads the same
-// rows back through the store. Each process starts its own database engine, so the second read comes from disk.
-// A third run proves the seed is safe to run twice. It needs no page, so it does not use CREA_URL.
+// Seeds a fresh local database in one process, then opens the same database in a second and a third process and reads
+// the rows back through the store. Each process starts its own database engine, so the later reads come from disk.
+// The proof is in the ids and filing times, which are made once when a row is first saved: a later process that found
+// the folder empty would seed again and print new ones, and this fails. It needs no page, so it does not use CREA_URL.
 import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,7 +38,12 @@ async function main(): Promise<LiveResult> {
     const third = await seedIn(stateDir, "3-third-process.txt");
     const seeded: Seeded & { ok: boolean } = JSON.parse(first);
     const problems: string[] = [];
-    if (second !== first || third !== first) problems.push(`a later process read different rows: first ${first}, second ${second}, third ${third}`);
+    const identities = (line: string) =>
+      (JSON.parse(line) as Seeded).teams.flatMap((team) => [team.id, ...team.events.flatMap((e) => [e.id, e.created_at])]).join(" ");
+    const [saved, ...later] = [first, second, third].map(identities);
+    if (saved.split(" ").length !== 6 || saved.split(" ").some((part) => part.length === 0)) problems.push(`the first process printed no id or filing time for some row: ${first}`);
+    if (later.some((seen) => seen !== saved)) problems.push(`a later process did not find the rows the first one saved, and saved its own: first ${saved}, second ${later[0]}, third ${later[1]}`);
+    else if (second !== first || third !== first) problems.push(`a later process read different rows: first ${first}, second ${second}, third ${third}`);
     const summary = seeded.teams.map((team) => ({
       slug: team.slug,
       time_zone: team.time_zone,

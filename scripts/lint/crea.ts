@@ -4,6 +4,7 @@
 type Node = {
   type: string;
   name?: string;
+  // A Literal's value, or the pattern a Property of an ObjectPattern fills.
   value?: unknown;
   computed?: boolean;
   key?: Node;
@@ -84,29 +85,48 @@ const DB_MESSAGE =
   "Add a function to app/lib/store.ts that takes an OrgAccess, or use publicEvent for a guest page, and call that. " +
   "If this is not a database, as with a RegExp's exec, write it another way, such as text.match(pattern).";
 
+// What a pattern's key is filled into: `conn` in `{ DB: conn }` and in `{ DB: conn = fallback }`.
+const target = (property: Node): Node | undefined => {
+  const value = property.value as Node | undefined;
+  return value?.type === "AssignmentPattern" ? value.left : value;
+};
+const keepsDatabaseName = (node: Node | undefined) => node?.type === "Identifier" && DATABASE_NAMES.has(node.name ?? "");
+
+const ALIAS_MESSAGE =
+  "A database handle keeps its name (db, DB or database) outside app/lib/store.ts. Under another name, a query on it is not seen by the rule that keeps " +
+  "queries in the store (STACK.md hard limit 5). Pass env.DB straight to a store function instead of holding it in a variable.";
+
 const dbOnlyInStore = {
-  create: (context: Context) => ({
-    // Any use of the method, called or not, so `const run = db.prepare` and `db.prepare?.(sql)` are caught too.
-    MemberExpression(node: Node) {
-      const name = fixedName(node.property, node.computed);
-      if (typeof name === "string" ? D1_METHODS.has(name) : name === undefined && namesDatabase(node.object)) context.report({ node, message: DB_MESSAGE });
-    },
-    // `const { prepare } = db`, and `const { [name]: run } = env.DB`, whose name is unknown here.
-    ObjectPattern(node: Node) {
-      for (const property of node.properties ?? []) {
-        if (property.type !== "Property") continue;
-        const name = fixedName(property.key, property.computed);
-        if (typeof name === "string" && D1_METHODS.has(name)) context.report({ node: property, message: DB_MESSAGE });
-      }
-    },
-    // `const { [name]: run } = env.DB` and `({ [name]: run } = db)`: the name is unknown, and it is taken from a database.
-    VariableDeclarator(node: Node) {
-      if (takesUnknownName(node.id) && namesDatabase(unwrapped(node.init))) context.report({ node, message: DB_MESSAGE });
-    },
-    AssignmentExpression(node: Node) {
-      if (takesUnknownName(node.left) && namesDatabase(unwrapped(node.right))) context.report({ node, message: DB_MESSAGE });
-    },
-  }),
+  create: (context: Context) => {
+    // `const { [name]: run } = env.DB` takes a method whose name is unknown here. `const conn = env.DB` hides the handle.
+    const taken = (node: Node, to: Node | undefined, from: Node | undefined) => {
+      if (!namesDatabase(unwrapped(from))) return;
+      if (takesUnknownName(to)) context.report({ node, message: DB_MESSAGE });
+      else if (to?.type === "Identifier" && !keepsDatabaseName(to)) context.report({ node, message: ALIAS_MESSAGE });
+    };
+    return {
+      // Any use of the method, called or not, so `const run = db.prepare` and `db.prepare?.(sql)` are caught too.
+      MemberExpression(node: Node) {
+        const name = fixedName(node.property, node.computed);
+        if (typeof name === "string" ? D1_METHODS.has(name) : name === undefined && namesDatabase(unwrapped(node.object))) context.report({ node, message: DB_MESSAGE });
+      },
+      // `const { prepare } = db`, and what a key named like a database is filled into: `{ DB: conn }` hides the handle and
+      // `{ DB: { [name]: run } }` takes a method whose name is unknown here. This sees nested patterns and parameters too.
+      ObjectPattern(node: Node) {
+        for (const property of node.properties ?? []) {
+          if (property.type !== "Property") continue;
+          const name = fixedName(property.key, property.computed);
+          if (typeof name !== "string") continue;
+          if (D1_METHODS.has(name)) context.report({ node: property, message: DB_MESSAGE });
+          else if (!DATABASE_NAMES.has(name)) continue;
+          else if (takesUnknownName(target(property))) context.report({ node: property, message: DB_MESSAGE });
+          else if (target(property)?.type === "Identifier" && !keepsDatabaseName(target(property))) context.report({ node: property, message: ALIAS_MESSAGE });
+        }
+      },
+      VariableDeclarator: (node: Node) => taken(node, node.id, node.init),
+      AssignmentExpression: (node: Node) => taken(node, node.left, node.right),
+    };
+  },
 };
 
 export default { meta: { name: "crea" }, rules: { "fetch-needs-deadline": fetchNeedsDeadline, "db-only-in-store": dbOnlyInStore } };

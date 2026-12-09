@@ -45,6 +45,11 @@ run("db-only-in-store", {
     "const first = rows[index];",
     "const label = labels[key];",
     "const { [key]: label } = labels;",
+    // A handle may be passed on under a name the rule knows, and ordinary nested destructuring is left alone.
+    "const database = env.DB; const access = await accessFor(database, userId, slug);",
+    "function page({ context: { DB } }) { return accessFor(DB, userId, slug); }",
+    "const { settings: { [key]: label } } = labels;",
+    "const { theme: colour } = labels;",
   ],
   invalid: [
     { code: "await env.DB.prepare('SELECT * FROM events').all();", errors: 1 },
@@ -69,6 +74,16 @@ run("db-only-in-store", {
     { code: "const { [name]: run } = db;", errors: 1 },
     { code: "let run; ({ [name]: run } = context.database);", errors: 1 },
     { code: "const { [name]: run } = (env.DB);", errors: 1 },
+    // A wrapped receiver, a handle under another name, and a nested pattern (second review of #27).
+    { code: "const rows = (env.DB)[method](sql);", errors: 1 },
+    { code: "async function page() { return (await db)[method](sql); }", errors: 1 },
+    { code: "const connection = env.DB; await connection[method](sql);", errors: 1 },
+    { code: "let connection; connection = (context.database);", errors: 1 },
+    { code: "const { DB: connection } = env; await connection[method](sql);", errors: 1 },
+    { code: "function page({ DB: connection = fallback }) { return connection[method](sql); }", errors: 1 },
+    { code: "const { DB: { [method]: run } } = env;", errors: 1 },
+    { code: "let run; ({ DB: { [method]: run } } = env);", errors: 1 },
+    { code: "const { context: { database: { [method]: run } } } = args;", errors: 1 },
     { code: "await pattern.exec(text);", errors: 1 },
   ],
 });
