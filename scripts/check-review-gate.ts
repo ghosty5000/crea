@@ -71,15 +71,19 @@ const title = (body: string) =>
     .replace(/\*\*/g, "")
     .trim();
 
-// The verdict for one PR.
-export function decide(facts: Facts): Decision {
-  // The newest state Codex wrote. Codex edits one summary comment, but if it ever writes another the latest wins.
-  const states = facts.comments
+// The newest state Codex wrote. Codex edits one summary comment, but if it ever writes another the latest wins.
+export function latestState(comments: Comment[]): ReviewState | undefined {
+  return comments
     .filter(fromCodex)
     .map((comment) => ({ comment, state: reviewState(comment.body) }))
     .filter((entry): entry is { comment: Comment; state: ReviewState } => entry.state !== null)
-    .sort((a, b) => Date.parse(a.comment.updatedAt) - Date.parse(b.comment.updatedAt));
-  const latest = states.at(-1)?.state;
+    .sort((a, b) => Date.parse(a.comment.updatedAt) - Date.parse(b.comment.updatedAt))
+    .at(-1)?.state;
+}
+
+// The verdict for one PR.
+export function decide(facts: Facts): Decision {
+  const latest = latestState(facts.comments);
 
   if (!latest)
     return { state: "failure", message: `review-gate: Codex has not reviewed this PR. Comment "@codex review" on it to ask for a review.` };
@@ -202,12 +206,16 @@ type Pull = { number: number; head: { sha: string }; base: { ref: string } };
 
 // Reads everything the verdict needs for one PR, then reads the head again. A push during the reads would mix two
 // states of the PR, so the reads are thrown away and the newer push is judged instead (null).
-export async function gather(gh: GitHubClient, number: number): Promise<Facts | null> {
+export async function gather(gh: GitHubClient, number: number, seen: { head?: string } = {}): Promise<Facts | null> {
   const pulls = `repos/${gh.repository}/pulls/${number}`;
   const head = ((await (await call(gh, pulls)).json()) as Pull).head.sha;
-  const comments = (await all<{ user: { login: string }; performed_via_github_app: { slug: string } | null; body: string | null; updated_at: string }>(gh, `repos/${gh.repository}/issues/${number}/comments`)).map(
-    (c) => ({ login: c.user.login, app: c.performed_via_github_app?.slug ?? null, body: c.body ?? "", updatedAt: c.updated_at }),
-  );
+  // The head these reads judge, so a caller can withdraw a pass on it if a later read fails (review finding on #28).
+  seen.head = head;
+  const readComments = async () =>
+    (await all<{ user: { login: string }; performed_via_github_app: { slug: string } | null; body: string | null; updated_at: string }>(gh, `repos/${gh.repository}/issues/${number}/comments`)).map(
+      (c) => ({ login: c.user.login, app: c.performed_via_github_app?.slug ?? null, body: c.body ?? "", updatedAt: c.updated_at }),
+    );
+  const comments = await readComments();
   const reviews = (await all<{ user: { login: string } | null; commit_id: string; body: string | null }>(gh, `${pulls}/reviews`)).map((r) => ({
     login: r.user?.login ?? "",
     commitId: r.commit_id,
@@ -215,7 +223,13 @@ export async function gather(gh: GitHubClient, number: number): Promise<Facts | 
   }));
   const found = await threads(gh, number);
   const now = ((await (await call(gh, pulls)).json()) as Pull).head.sha;
-  return now === head ? { head, comments, threads: found, reviews } : null;
+  if (now !== head) return null;
+  // Codex may have started another review of the same commit while the reviews and threads were read. Its summary is
+  // read again last, and a change means these reads mix two reviews (review finding on #28). The run its edit queued
+  // decides instead.
+  const before = JSON.stringify(latestState(comments) ?? null);
+  if (JSON.stringify(latestState(await readComments()) ?? null) !== before) return null;
+  return { head, comments, threads: found, reviews };
 }
 
 // Whether the commit's latest status under STATUS_CONTEXT already says this. GitHub's combined status lists the latest
@@ -246,8 +260,8 @@ export async function withdrawPass(gh: GitHubClient, sha: string): Promise<boole
 // Checks one PR and posts its verdict on its latest commit. Returns null when the PR moved during the check; the run
 // that its push or Codex's next comment starts judges the new commit, and until then that commit has no status,
 // which branch protection treats as not passed.
-export async function checkPullRequest(gh: GitHubClient, number: number, write = true): Promise<Decision | null> {
-  const facts = await gather(gh, number);
+export async function checkPullRequest(gh: GitHubClient, number: number, write = true, seen: { head?: string } = {}): Promise<Decision | null> {
+  const facts = await gather(gh, number, seen);
   if (!facts) return null;
   const decision = decide(facts);
   const description = decision.message.split("\n")[0].slice(0, 140);
@@ -265,17 +279,18 @@ export async function checkAll(gh: GitHubClient, log: (line: string) => void = c
   if (open.length >= MAX_OPEN) throw new Error(`review-gate: ${MAX_OPEN} or more open PRs, more than one run checks`);
   let ok = true;
   for (const pull of open) {
+    const seen: { head?: string } = {};
     try {
-      const decision = await checkPullRequest(gh, pull.number);
+      const decision = await checkPullRequest(gh, pull.number, true, seen);
       log(`#${pull.number}: ${decision ? `${decision.state}. ${decision.message}` : "moved during the check; the run for its newer commit decides"}`);
     } catch (err) {
       ok = false;
       log(`#${pull.number}: could not be checked. ${err instanceof Error ? err.message : err}`);
       // A failed run does not withdraw an earlier pass: GitHub keeps the latest status of each name. So a pass on this
       // head is taken back, since Codex may have reopened its review or posted a finding since (review finding on #28).
-      // The PR may have moved since it was listed, so both the listed head and its head now are covered (review
-      // finding on #28).
-      const heads = new Set([pull.head.sha]);
+      // The PR may have moved since it was listed, so the listed head, the head the failed check read and its head now
+      // are all covered (review findings on #28).
+      const heads = new Set([pull.head.sha, ...(seen.head ? [seen.head] : [])]);
       try {
         heads.add(((await (await call(gh, `repos/${gh.repository}/pulls/${pull.number}`)).json()) as Pull).head.sha);
       } catch {

@@ -101,7 +101,19 @@ test("a P0 or P1 finding in the body of Codex's review of the latest commit bloc
 
 // A fixed picture of a repository, answered the way GitHub's API answers. `heads` gives the head each read of a PR
 // returns in turn, to imitate a push during a check.
-function fakeGitHub(picture: { open: number[]; heads: Record<number, string[]>; comments?: unknown[]; reviews?: unknown[]; threads?: unknown[]; graphqlErrors?: unknown[]; failStatusRead?: boolean }) {
+function fakeGitHub(picture: {
+  open: number[];
+  heads: Record<number, string[]>;
+  comments?: unknown[];
+  // Each read of the comments takes the next entry, and the last one repeats. Overrides `comments`.
+  commentsByRead?: unknown[][];
+  reviews?: unknown[];
+  threads?: unknown[];
+  graphqlErrors?: unknown[];
+  failStatusRead?: boolean;
+  // The read of a PR, counted from 1, that GitHub answers with an error.
+  failPullRead?: number;
+}) {
   const statuses: { sha: string; body: { state: string; context: string; description: string } }[] = [];
   const reads: Record<number, number> = {};
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
@@ -115,10 +127,14 @@ function fakeGitHub(picture: { open: number[]; heads: Record<number, string[]>; 
       if (pull) {
         const n = Number(pull[1]);
         const i = (reads[n] = (reads[n] ?? -1) + 1);
+        if (picture.failPullRead === i + 1) return new Response("boom", { status: 500 });
         const heads = picture.heads[n];
         return json({ number: n, head: { sha: heads[Math.min(i, heads.length - 1)] }, base: { ref: "main" } });
       }
-      if (/^repos\/o\/r\/issues\/\d+\/comments/.test(path)) return json(picture.comments ?? []);
+      if (/^repos\/o\/r\/issues\/\d+\/comments/.test(path)) {
+        if (picture.commentsByRead) return json(picture.commentsByRead.length > 1 ? picture.commentsByRead.shift() : picture.commentsByRead[0]);
+        return json(picture.comments ?? []);
+      }
       if (/^repos\/o\/r\/pulls\/\d+\/reviews/.test(path)) return json(picture.reviews ?? []);
       if (path === "graphql") {
         if (picture.graphqlErrors) return json({ errors: picture.graphqlErrors });
@@ -248,4 +264,24 @@ test("a P0 or P1 listed after a P2 in the same body still blocks", async () => {
   assert.equal(decide(facts({ reviews: [{ login: CODEX_LOGIN, commitId: HEAD, body }] })).state, "failure");
   assert.equal(decide(facts({ threads: [thread({ body })] })).state, "failure");
   assert.equal(decide(facts({ reviews: [{ login: CODEX_LOGIN, commitId: HEAD, body: `${finding("P2")}\n${finding("P3")}` }] })).state, "success");
+});
+
+test("a failed read withdraws a pass on the head the check read, even when the PR cannot be read again", async () => {
+  // Listed at OLD; the check reads HEAD, which an earlier run passed; the threads then fail, and so does the re-read.
+  const { gh, statuses } = fakeGitHub({ open: [26], heads: { 26: [HEAD] }, graphqlErrors: [{ message: "boom" }], failPullRead: 2 });
+  statuses.push({ sha: HEAD, body: { state: "success", context: STATUS_CONTEXT, description: "earlier pass" } });
+  const listed = { ...gh, fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+    const path = String(input);
+    if (path.includes("/pulls?")) return new Response(JSON.stringify([{ number: 26, head: { sha: OLD }, base: { ref: "main" } }]), { status: 200 });
+    return gh.fetch(input, init);
+  }) as typeof fetch };
+  assert.equal(await checkAll(listed, () => {}), false);
+  assert.deepEqual(statuses.slice(1).map((s) => [s.sha, s.body.state]), [[HEAD, "pending"]]);
+});
+
+test("a review Codex starts on the same commit during the check posts nothing, so the older review cannot pass it", async () => {
+  const running = { ...restSummary(HEAD), body: summary(HEAD, "running"), updated_at: "2026-12-09T07:30:00Z" };
+  const { gh, statuses } = fakeGitHub({ open: [26], heads: { 26: [HEAD] }, commentsByRead: [[restSummary(HEAD)], [running]] });
+  assert.equal(await checkPullRequest(gh, 26), null);
+  assert.deepEqual(statuses, []);
 });
