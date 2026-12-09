@@ -86,7 +86,7 @@ These rules are for the model that reviews a PR, which is never the model that w
 
 ### How to review
 
-- Read the PR's own section of `PLAN-m1.md` and its row of "Dependency graph" first. Judge the change against what that section promised, not only against the diff.
+- Read the PR's own section of `PLAN-m1.md` and its row of "Dependency graph" first. Judge the change against what that section promised, not only against the diff. The fold-in PR ("How this plan changes from now on" in `PLAN-m1.md`) has neither: read the `docs/plan-fixes.md` lines it removes instead, and judge each rewritten sentence of the plan against the line that named it.
 - Read each changed file whole, and the code that calls it. Most real findings in Crea's history sat outside the changed lines: a caller that drops an error, a check another file relies on, a plan row that a rule contradicts.
 - Before you post a finding, prove it. Trace the path or run the command. Then write it as a scenario: "If <input or state>, then <what goes wrong>, because <line>." Say what to change. Leave out findings you cannot turn into a scenario.
 - When the PR states how an outside service behaves (WorkOS, Cloudflare, D1, Doppler, GitHub), check the service's own documentation and link it.
