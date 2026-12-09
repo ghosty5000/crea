@@ -1,0 +1,47 @@
+name: Rule files
+
+# pull_request_target runs this workflow and scripts/check-rule-files.ts as they are on main, never the PR's copies, so a
+# PR cannot change the code that judges it. The PR's code is never checked out or run here: the script reads the PR's
+# files, labels and commit from GitHub's API as data. It runs again when a label changes, so the founder's approval
+# takes effect without a new push.
+#
+# A workflow that pull_request_target runs is read from main, so the PR that adds this file is not checked by it. The
+# founder approves that PR by merging it.
+on:
+  pull_request_target:
+    # edited covers a change of base branch, which changes what the PR compares.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    # Only PRs into main. pull_request_target runs the base branch's copy of this workflow and script, so a PR into
+    # another branch would be judged by that branch's code.
+    branches: [main]
+
+# A newer event for the same PR cancels a run still in progress, so a label removed mid-run cannot be outlived by an
+# older run that saw it.
+concurrency:
+  group: rule-files-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # To remove the founder-approved label after a push.
+  pull-requests: write
+  # To publish the verdict as a commit status on the PR's head commit. Branch protection requires that status
+  # ("rule-files / founder approval"), not this job, because this job runs on main's commit.
+  statuses: write
+
+jobs:
+  rule-files:
+    runs-on: ubuntu-latest
+    steps:
+      # main, named outright, never the PR.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.1
+      # Node's own modules only, so no npm ci.
+      - run: node scripts/check-rule-files.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
