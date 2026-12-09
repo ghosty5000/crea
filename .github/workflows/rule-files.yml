@@ -9,9 +9,8 @@ name: Rule files
 # founder approves that PR by merging it.
 on:
   pull_request_target:
-    # edited covers a change of base branch, which changes what the PR compares. closed rechecks the open PRs that
-    # shared the closed PR's head commit.
-    types: [opened, synchronize, reopened, edited, closed, labeled, unlabeled]
+    # edited covers a change of base branch, which changes what the PR compares.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
     # Only PRs into main. pull_request_target runs the base branch's copy of this workflow and script, so a PR into
     # another branch would be judged by that branch's code.
     branches: [main]

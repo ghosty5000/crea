@@ -141,22 +141,13 @@ async function all<T>(gh: GitHubClient, path: string): Promise<T[]> {
 // one PR's approval could pass the other (review finding on #25).
 export const STATUS_CONTEXT = "rule-files / founder approval";
 
-// The open PRs whose head is `sha`. Listed from the open PRs themselves: the commit's own PR list names only the PR
+// The open PRs into main whose head is `sha`. Listed from the open PRs themselves: the commit's own PR list names only the PR
 // that brought a commit into main once it is there, so it can miss two open PRs on a commit main already has (review
 // finding on #25).
 export async function openPullsAt(gh: GitHubClient, sha: string): Promise<number[]> {
-  const open = await all<{ number: number; head: { sha: string } }>(gh, `repos/${gh.repository}/pulls?state=open`);
+  // Only PRs into main need this status, since only main's protection requires it, so only they can collide.
+  const open = await all<{ number: number; head: { sha: string } }>(gh, `repos/${gh.repository}/pulls?state=open&base=main`);
   return open.filter((other) => other.head.sha === sha).map((other) => other.number);
-}
-
-// When a PR closes, every open PR that shared its head commit is checked again, since their shared-head failure no
-// longer holds and no event of their own would start a run.
-export async function recheckAfterClose(event: { pull_request: { number: number } }, mainAgents: string, gh: GitHubClient): Promise<Decision[]> {
-  const closed = (await (await call(gh, `repos/${gh.repository}/pulls/${event.pull_request.number}`)).json()) as { head: { sha: string } };
-  const decisions: Decision[] = [];
-  for (const number of await openPullsAt(gh, closed.head.sha))
-    if (number !== event.pull_request.number) decisions.push(await checkPullRequest({ action: "sibling-closed", pull_request: { number } }, mainAgents, gh));
-  return decisions;
 }
 
 // One run on GitHub. `event` is the pull_request_target event; only its action and PR number are used, since the
@@ -174,7 +165,7 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
   const shared = (others: number[]): Decision => ({
     ok: false,
     removeLabel: false,
-    message: `rule-files: this PR's head commit is also the head of open PR ${others.map((n) => `#${n}`).join(", ")}. A status belongs to the commit, so neither PR can be judged alone. Close all but one; closing one rechecks the rest.`,
+    message: `rule-files: this PR's head commit is also the head of open PR ${others.map((n) => `#${n}`).join(", ")}. A status belongs to the commit, so neither PR can be judged alone. Close all but one, then re-run this check on the PR that is left.`,
   });
   // A pass is checked for siblings just before it is written and again just after. A sibling opened before the
   // second read is seen by it; one opened after it starts its own run, whose failure is written later still.
@@ -258,14 +249,9 @@ if (import.meta.main) {
     if (!token || !repository) throw new Error("rule-files needs GITHUB_TOKEN and GITHUB_REPOSITORY on GitHub");
     const event = JSON.parse(readFileSync(eventPath, "utf8"));
     const client = { token, repository, fetch };
-    if (event.action === "closed") {
-      // The closed PR needs no verdict; the run only rechecks PRs that shared its head.
-      for (const decision of await recheckAfterClose(event, readFileSync("AGENTS.md", "utf8"), client)) console.log(decision.message);
-    } else {
-      const decision = await checkPullRequest(event, readFileSync("AGENTS.md", "utf8"), client);
-      (decision.ok ? console.log : console.error)(decision.message);
-      if (!decision.ok) process.exitCode = 1;
-    }
+    const decision = await checkPullRequest(event, readFileSync("AGENTS.md", "utf8"), client);
+    (decision.ok ? console.log : console.error)(decision.message);
+    if (!decision.ok) process.exitCode = 1;
   } else {
     const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     let base: string;

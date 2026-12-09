@@ -5,7 +5,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LABEL, MAX_PAGES, STATUS_CONTEXT, approves, checkPullRequest, recheckAfterClose, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
+import { LABEL, MAX_PAGES, STATUS_CONTEXT, approves, checkPullRequest, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
 import type { Approval, GitHubClient } from "../scripts/check-rule-files.ts";
 
 const agents = (list: string) => `# Instructions\n\n## Where things live\n\n- \`app/\`\n\n## Protected rule files\n\nIntro.\n\n${list}\n\n## Later section\n\n- \`not/protected.ts\`\n`;
@@ -189,7 +189,7 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; stat
     if (picture.fail && path.startsWith(picture.fail)) return new Response("boom", { status: 500 });
     // The commit's own PR list names only the merged PR that brought it into main, as GitHub's does once main has it.
     if (/^\/commits\/\w+\/pulls$/.test(path)) return paged([{ number: 3, state: "closed", merged_at: "2026-12-01T00:00:00Z", head: { sha: "bbbbbbb" } }], url, "page");
-    if (path === "/pulls" && url.searchParams.get("state") === "open") {
+    if (path === "/pulls" && url.searchParams.get("state") === "open" && url.searchParams.get("base") === "main") {
       openReads++;
       if (openReads === picture.failOpenRead) return new Response("boom", { status: 500 });
       const sharing = sharingByRead.length > 1 ? sharingByRead.shift()! : (sharingByRead[0] ?? []);
@@ -385,19 +385,18 @@ test("on GitHub: a sibling that opens during the run turns a pass into a failure
   }
 });
 
-test("on GitHub: closing one of two PRs on a head rechecks the other, which can then pass", async () => {
-  const statuses: Status[] = [{ sha: "bbbbbbb", state: "failure", context: STATUS_CONTEXT, description: "shared head" }];
-  // PR 8 closed; PR 7, now alone on the head, is approved.
-  const { gh } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], statuses });
-  const decisions = await recheckAfterClose({ pull_request: { number: 8 } }, mainAgents, gh);
-  assert.deepEqual(decisions.map((d) => d.ok), [true]);
-  assert.equal(latest(statuses), "success");
-});
-
 test("on GitHub: a pass whose second sibling read fails is taken back before the run fails", async () => {
   // Reads: 1 the first check, 2 before the write, 3 after it (review finding on #25).
   const statuses: Status[] = [];
   const { gh } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], failOpenRead: 3, statuses });
   await assert.rejects(checkPullRequest(labeled(), mainAgents, gh), /could not read/);
   assert.deepEqual(statuses.map((s) => s.state), ["pending", "success", "failure"]);
+});
+
+// Only PRs into main need the status, so only they are counted (review finding on #25). The fake answers only a
+// query for open PRs into main; a query without that filter would get a 404 and fail the run.
+test("on GitHub: siblings are counted among open PRs into main only", async () => {
+  const { gh, calls } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, true);
+  assert.ok(calls.some((c) => c.startsWith("GET /pulls?state=open&base=main")), calls.join("\n"));
 });
