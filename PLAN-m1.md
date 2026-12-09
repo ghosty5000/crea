@@ -536,7 +536,7 @@ Files
 - [ ] Only the files in the dependency table. `/whoami` is deleted, and the checks in `test/auth.test.ts` and `test/live/sign-in.ts` that used it move to the team page.
 
 Change
-- [ ] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first, except the guest routes that `test/isolation.test.ts` lists, such as the public page, which need no session and read through `publicEvent`. It reads the session cookie, then calls the store's `accessFor`, which reads the `memberships` row for that person and that organization. The `OrgAccess` it returns is the only way a page can read or write that team's data. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. A removed member has no row, so their next click gets that same 404, and nothing tells them the team exists. The callback copies the person's WorkOS memberships into `memberships`. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several.
+- [ ] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first, except the guest routes that `test/isolation.test.ts` lists, such as the public page, which need no session and read through `publicEvent`. It reads the session cookie, then calls the store's `accessFor`, which reads the `memberships` row for that person and that organization. The `OrgAccess` it returns is the only way a page can read or write that team's data. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. A removed member has no row, so their next click gets that same 404, and nothing tells them the team exists. The callback copies the person's WorkOS memberships into `memberships`, with one exception: it never adds a row for a person whose latest `membership_changes` row in that organization is `removed`. A removal stands until the operator invites the person again (`m1-09-operator-commands`), so a WorkOS membership left behind by a removal step that failed cannot let them back in. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several.
 
 Result
 - [ ] A Film Club lead who types Tokyo Makers' address sees "not found". After the operator removes them, their next click on their own team's page sees "not found" too.
@@ -549,6 +549,7 @@ Unit
 - [ ] The gate makes no call to WorkOS.
 - [ ] `test/isolation.test.ts` (moved here from `m1-13-approve`) reads the route list from `app/routes.ts`, so a route added later is covered without editing the test. Every signed-in route answers 404 to another team's lead and to a removed member (findings 2, 3). A route under `/o/` that does not call the gate fails the test, unless the test's own short list of guest routes names it. A guest route is checked the other way: it answers the same with and without a session cookie, and its module calls no store read but `publicEvent`. Adding a route to the guest list is a change to this test, so review sees it. This is the test to trust.
 - [ ] The callback writes a `membership_changes` row for each membership it adds.
+- [ ] A person removed in D1 whose WorkOS membership is still there, as after a failed WorkOS step, signs in again: the callback adds no `memberships` row and their team page answers 404. After a later `invited` row for them, signing in adds the row.
 
 Live
 - [ ] `test/live/gate.ts` runs the matrix over HTTP with self-sealed cookies.
@@ -564,7 +565,7 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] Four scripts under `scripts/ops/`, each run as `npm run ops -- <command>`: `create-team <name> <slug> <time zone>` creates the WorkOS organization and the D1 row; `invite <slug> <email> <role>` sends a WorkOS invitation, which WorkOS emails and which expires in 7 days; `remove-member <slug> <email>` deletes the D1 row first, then the WorkOS membership; `take-down <slug> <event id>` sets `taken_down` with a history row. Each prints what it did and is safe to run twice.
+- [ ] Four scripts under `scripts/ops/`, each run as `npm run ops -- <command>`: `create-team <name> <slug> <time zone>` creates the WorkOS organization and the D1 row; `invite <slug> <email> <role>` sends a WorkOS invitation, which WorkOS emails and which expires in 7 days, and for a person removed before it writes an `invited` row in `membership_changes`, which is what lets the callback add them again; `remove-member <slug> <email>` deletes the D1 row first, then the WorkOS membership; `take-down <slug> <event id>` sets `taken_down` with a history row. Each prints what it did and is safe to run twice.
 
 Result
 - [ ] The operator runs two commands and a new person receives an invite, sets a password on WorkOS's page, and lands on their team's empty Events page.
@@ -573,7 +574,7 @@ Verification
 
 Unit
 - [ ] Each command run twice ends in the same state as once.
-- [ ] `remove-member` leaves no `memberships` row even when the WorkOS call fails, and says the WorkOS step needs a retry.
+- [ ] `remove-member` leaves no `memberships` row even when the WorkOS call fails, and says the WorkOS step needs a retry. Until that retry the person can still sign in to WorkOS, and the callback does not add them back: their latest `membership_changes` row is `removed`.
 - [ ] `take-down` makes `isPublic` false and writes one history row.
 
 Live
