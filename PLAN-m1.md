@@ -14,7 +14,7 @@ The plan is frozen at revision 6. From here a PR changes `PLAN-m1.md` in two way
 - it ticks its own boxes and writes the result a box asks for;
 - it adds a folder or a named file to its own row of "Dependency graph", which the scope check reports on the PR for review to accept.
 
-One exception: the follow-up PR of a sitting also ticks the "Operator review" boxes of that sitting's page PRs ("Review-gated PRs").
+Two exceptions. The follow-up PR of a sitting also ticks the "Operator review" boxes of that sitting's page PRs ("Review-gated PRs"). And the fold-in PR described next rewrites the sentences its `docs/plan-fixes.md` lines name, and nothing else.
 
 No PR exists only to bring documents back in line with each other. A mistake in this plan that does not stop the PR being built is written in `docs/plan-fixes.md`, one line each, by the PR that found it, and the row of every PR still to merge allows that file. Those lines are folded into the plan in one PR, at most once a week, and only when there is something to fold. A mistake that does stop a PR goes to the founder, who decides whether the plan changes.
 
@@ -117,7 +117,7 @@ Since revision 6 a row is a fence, not a list. A PR that is not built yet names 
 | `m1-02-sign-in-proof` | 01b, 01c | `package.json`, `package-lock.json`, `app/lib/auth.ts`, `app/routes/sign-in.ts`, `app/routes/callback.ts`, `app/routes/whoami.tsx`, `app/routes/sign-out.ts`, `app/routes.ts`, `test/auth.test.ts`, `test/live/sign-in.ts`, `wrangler.jsonc` (the `secrets` block only), `scripts/ops/push-secrets.ts`, `.github/workflows/checks.yml` (placeholder values only) |
 | `m1-03-batch-proof` | 01b, 01c | `wrangler.jsonc`, `migrations/0000_proof.sql`, `app/lib/db.ts`, `test/batch.test.ts`, `test/live/batch.ts`, `scripts/live.ts` |
 | `m1-04-crea-blue-shell` | 01a | `package.json`, `package-lock.json`, `DESIGN.md`, `app/app.css`, `app/root.tsx`, `app/components/Shell.tsx`, `public/fonts/`, `test/shell.test.ts`, `test/live/shell.ts`, `test/live/lib/design-checks.ts`, `vite.config.ts` (the Tailwind plugin lines), `.cursor/skills/verify-crea/features/shell.md`, `.cursor/skills/verify-crea/features/health.md` (two lines), `.github/workflows/checks.yml` (the browser install step), `README.md` (the browser install in "Running the checks") |
-| `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `app/lib/db.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/store-isolation.test.ts`, `test/schema.test.ts`, `test/batch.test.ts`, `test/lib/database.ts`, `test/live/store.ts`, `scripts/lint/crea.ts`, `.oxlintrc.json`, `test/lint.test.ts`, `package.json`, `package-lock.json`, `STACK.md` (the property-test row only), `app/routes.ts` (the proof line only), `README.md` (the dev-seed command); deletes `app/routes/proof.batch.ts` and `test/live/batch.ts`, `docs/plan-fixes.md` |
+| `m1-05-schema` | 03 | `migrations/0001_base.sql`, `app/lib/store.ts`, `app/lib/db.ts`, `scripts/dev-seed.ts`, `test/store.test.ts`, `test/store-isolation.test.ts`, `test/schema.test.ts`, `test/batch.test.ts`, `test/lib/database.ts`, `test/live/store.ts`, `scripts/lint/crea.ts`, `.oxlintrc.json`, `test/lint.test.ts`, `package.json`, `package-lock.json`, `STACK.md` (the property-test row only), `app/routes.ts` (the proof line only), `README.md` (the dev-seed command), `docs/plan-fixes.md`; deletes `app/routes/proof.batch.ts` and `test/live/batch.ts` |
 | `m1-06-rules` | 01a | `app/lib/rules.ts`, `test/rules.test.ts` |
 | `m1-07-store-writes` | 05, 06 | `app/lib/`, `scripts/dev-seed.ts`, `test/`, `docs/` |
 | `m1-08-membership-gate` | 02, 05, 25 | `app/`, `test/`, `docs/` |
@@ -128,7 +128,7 @@ Since revision 6 a row is a fence, not a list. A PR that is not built yet names 
 | `m1-13-approve` | 11, 12 | `app/`, `test/`, `docs/` |
 | `m1-14-history` | 13 | `app/`, `test/`, `docs/` |
 | `m1-15-keyboard` (extra) | 14, 24 | `app/`, `test/`, `docs/` |
-| `m1-16-retire-old-server` | 13 | deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md`, `docs/plan-fixes.md` |
+| `m1-16-retire-old-server` | 13 | `docs/plan-fixes.md`; deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
 | `m1-19-closing-pages` | 11, 14 | `app/`, `test/`, `docs/` |
 | `m1-20-share-links` (extra) | 13, 24 | `app/`, `public/`, `test/`, `docs/` |
 | `m1-21-qr` (extra) | 14, 24 | `package.json`, `package-lock.json`, `app/`, `test/`, `docs/` |
@@ -178,7 +178,7 @@ D1 tables, final names. WorkOS holds people, passwords, sessions, invites and si
 ```
 
 - `memberships` is Crea's own copy of who is on which team. It is written when a person finishes a WorkOS invite and by the operator commands. Every signed-in request reads it. This is what makes "removed means out on the next click" true without depending on how long a WorkOS token lives, which their docs did not answer.
-- `membership_changes` records who added or removed a member or changed a role, and when. It is written in the same batch as the change to `memberships`.
+- `membership_changes` records who added or removed a member or changed a role, and when. A row that goes with a change to `memberships` (added, removed, role changed) is written in the same batch as that change. An `invited` row is the one kind with no change beside it: the operator's `invite` writes it when it invites a person who was removed, and the membership itself is added later, at sign-in.
 - `who_must_approve` is `"lead"` or null. Null means filing publishes. A missing value is still rejected (R12).
 - **Each revision has its own state:** `proposed`, `accepted`, `declined` or `replaced`. `based_on` is the revision it was written from, and is null for an event's first. `decided_by` and `decided_at` say who accepted or declined it. A revision's content never changes after it is saved. A change is a new revision.
 - **The event points at what guests see.** `events.published_revision` is the number of the accepted revision that is public, or null. `status` is `pending_approval`, `published` or `taken_down`. The public page shows an event only when the status is exactly `published`, and then shows only the revision that `published_revision` names, which must be `accepted`. A newer revision that is still `proposed` changes nothing a guest sees. Any other status, including one a newer release adds, is not public.
