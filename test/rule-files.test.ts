@@ -5,8 +5,8 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LABEL, approves, decide, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
-import type { Approval } from "../scripts/check-rule-files.ts";
+import { LABEL, approves, checkPullRequest, decide, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
+import type { Approval, GitHubClient } from "../scripts/check-rule-files.ts";
 
 const agents = (list: string) => `# Instructions\n\n## Where things live\n\n- \`app/\`\n\n## Protected rule files\n\nIntro.\n\n${list}\n\n## Later section\n\n- \`not/protected.ts\`\n`;
 const list = "- `AGENTS.md`\n- `**/AGENTS.md`\n- `.github/`\n- `scripts/check-*.ts`\n- `test/scope.test.ts`";
@@ -144,4 +144,87 @@ test("the repository's list protects itself, its check and its workflow, and nam
   // **/ entries may match nothing yet: they protect files a later PR adds.
   const stale = listed.filter((path) => !path.startsWith("**/") && protectedChanges([path], tracked).length === 0);
   assert.deepEqual(stale, [], `listed but not in the repository: ${stale.join(", ")}`);
+});
+
+// A fixed picture of one PR as GitHub's API would show it, so the run on GitHub is tested end to end without a network.
+// `heads` is the head commit each read of the PR returns, in order; the last repeats.
+type Picture = {
+  heads?: string[];
+  files?: { filename: string; status: string; previous_filename?: string }[];
+  labels?: string[];
+  labelled?: string[];
+  pushes?: { after: string; timestamp: string }[];
+  fail?: string;
+};
+
+function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[] } {
+  const calls: string[] = [];
+  const heads = [...(picture.heads ?? ["bbbbbbb"])];
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+  const fake = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const path = url.pathname.replace("/repos/o/r", "");
+    calls.push(`${init?.method ?? "GET"} ${path}`);
+    if (picture.fail && path.startsWith(picture.fail)) return new Response("boom", { status: 500 });
+    if (Number(url.searchParams.get("page") ?? "1") > 1) return json([]);
+    if (path === "/pulls/7") return json({ head: { sha: heads.length > 1 ? heads.shift() : heads[0], ref: "work" } });
+    if (path === "/pulls/7/files") return json(picture.files ?? [{ filename: "STACK.md", status: "modified" }]);
+    if (path === "/issues/7/labels") return json((picture.labels ?? []).map((name) => ({ name })));
+    if (path === "/issues/7/events") return json((picture.labelled ?? []).map((at) => ({ event: "labeled", label: { name: LABEL }, created_at: at })));
+    if (path === "/activity") return json(picture.pushes ?? [{ after: "bbbbbbb", timestamp: "2026-12-09T01:00:00Z" }]);
+    if (path === `/issues/7/labels/${LABEL}`) return new Response(null, { status: 204 });
+    return new Response("not found", { status: 404 });
+  };
+  return { gh: { token: "t", repository: "o/r", fetch: fake as typeof fetch }, calls };
+}
+
+const mainAgents = "# Instructions\n\n## Protected rule files\n\n- `STACK.md`\n- `AGENTS.md`\n";
+const labeled = (number = 7) => ({ action: "labeled", pull_request: { number } });
+
+test("on GitHub: a labelled event whose payload is out of date is judged by the live labels, which no longer hold the approval", async () => {
+  // The payload a late run carries still lists the label; GitHub's live answer does not (review finding on #25).
+  const event = { ...labeled(), pull_request: { number: 7, labels: [{ name: LABEL }] } };
+  const { gh } = fakeGitHub({ labels: [], labelled: ["2026-12-09T02:00:00Z"] });
+  assert.equal((await checkPullRequest(event, mainAgents, gh)).ok, false);
+});
+
+test("on GitHub: a live label added after the head was pushed passes, and one added before it fails", async () => {
+  assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] }).gh)).ok, true);
+  assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T00:30:00Z"] }).gh)).ok, false);
+});
+
+test("on GitHub: a PR that touches no protected file passes without a label", async () => {
+  const { gh } = fakeGitHub({ files: [{ filename: "app/routes/home.tsx", status: "added" }] });
+  assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, true);
+});
+
+test("on GitHub: a PR whose own AGENTS.md cannot be read fails the run", async () => {
+  // The fake answers 404 for the PR's AGENTS.md, so its list is unknown and the run must not pass.
+  const { gh } = fakeGitHub({ files: [{ filename: "AGENTS.md", status: "modified" }], labels: [] });
+  await assert.rejects(checkPullRequest(labeled(), mainAgents, gh), /could not read/);
+});
+
+test("on GitHub: a push removes the label and fails", async () => {
+  const { gh, calls } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  const decision = await checkPullRequest({ action: "synchronize", pull_request: { number: 7 } }, mainAgents, gh);
+  assert.equal(decision.ok, false);
+  assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`), calls.join("\n"));
+});
+
+test("on GitHub: a head that moves during the run gives no pass and removes nothing", async () => {
+  const { gh, calls } = fakeGitHub({ heads: ["bbbbbbb", "ccccccc"], labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  const decision = await checkPullRequest(labeled(), mainAgents, gh);
+  assert.equal(decision.ok, false);
+  assert.match(decision.message, /moved from bbbbbbb to ccccccc/);
+  assert.ok(!calls.some((c) => c.startsWith("DELETE")));
+});
+
+test("on GitHub: any failed read fails the run instead of passing it", async () => {
+  for (const fail of ["/pulls/7/files", "/issues/7/labels", "/issues/7/events", "/activity"])
+    await assert.rejects(checkPullRequest(labeled(), mainAgents, fakeGitHub({ fail, labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] }).gh), /could not read/, fail);
+});
+
+test("on GitHub: a head with no push record cannot be approved", async () => {
+  const { gh } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], pushes: [] });
+  assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, false);
 });

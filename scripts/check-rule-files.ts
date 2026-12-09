@@ -94,10 +94,13 @@ export function decide(touched: string[], approval: Approval, action: string): D
   };
 }
 
-async function github(path: string, token: string, init: { method?: string; accept?: string } = {}): Promise<Response> {
-  const response = await fetch(`https://api.github.com/${path}`, {
+// How the check reaches GitHub. Tests pass their own `fetch` that answers from a fixed picture of a PR.
+export type GitHubClient = { token: string; repository: string; fetch: typeof fetch };
+
+async function call(gh: GitHubClient, path: string, init: { method?: string; accept?: string } = {}): Promise<Response> {
+  const response = await gh.fetch(`https://api.github.com/${path}`, {
     method: init.method ?? "GET",
-    headers: { authorization: `Bearer ${token}`, accept: init.accept ?? "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
+    headers: { authorization: `Bearer ${gh.token}`, accept: init.accept ?? "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok && !(init.method === "DELETE" && response.status === 404))
@@ -106,42 +109,40 @@ async function github(path: string, token: string, init: { method?: string; acce
 }
 
 // Every page of a list. GitHub's own pagination links are not followed, since a page shorter than 100 ends the list.
-async function all<T>(path: string, token: string): Promise<T[]> {
+async function all<T>(gh: GitHubClient, path: string): Promise<T[]> {
   const items: T[] = [];
   for (let page = 1; ; page++) {
-    const batch = (await (await github(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`, token)).json()) as T[];
+    const batch = (await (await call(gh, `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`)).json()) as T[];
     items.push(...batch);
     if (batch.length < 100) return items;
   }
 }
 
-async function onGitHub(eventPath: string): Promise<Decision> {
-  const token = process.env.GITHUB_TOKEN;
-  const repository = process.env.GITHUB_REPOSITORY;
-  if (!token || !repository) throw new Error("rule-files needs GITHUB_TOKEN and GITHUB_REPOSITORY on GitHub");
-  const event = JSON.parse(readFileSync(eventPath, "utf8"));
-  const number: number = event.pull_request.number;
+// One run on GitHub. `event` is the pull_request_target event; only its action and PR number are used, since the
+// rest of it can be out of date by the time the run starts. `mainAgents` is main's AGENTS.md.
+export async function checkPullRequest(event: { action?: string; pull_request: { number: number } }, mainAgents: string, gh: GitHubClient): Promise<Decision> {
+  const pulls = `repos/${gh.repository}/pulls/${event.pull_request.number}`;
+  const issue = `repos/${gh.repository}/issues/${event.pull_request.number}`;
 
   // Live reads, so a run that starts late decides on the PR as it is now.
   type Pull = { head: { sha: string; ref: string } };
-  const pr = (await (await github(`repos/${repository}/pulls/${number}`, token)).json()) as Pull;
-  const files = await all<{ filename: string; previous_filename?: string; status: string }>(`repos/${repository}/pulls/${number}/files`, token);
+  const pr = (await (await call(gh, pulls)).json()) as Pull;
+  const files = await all<{ filename: string; previous_filename?: string; status: string }>(gh, `${pulls}/files`);
   if (files.length >= MAX_FILES) throw new Error(`rule-files: this PR changes ${MAX_FILES} or more files, more than GitHub lists, so it cannot be checked. Split it.`);
   const changed = files.flatMap(pathsOf);
-  // The PR's own AGENTS.md, as text, when the PR changes it. It may add paths; it cannot remove main's, which come from
-  // the checkout of main.
+  // The PR's own AGENTS.md, as text, when the PR changes it. It may add paths; it cannot remove main's.
   const agentsFile = files.find((file) => file.filename === "AGENTS.md");
   const prAgents =
     agentsFile && agentsFile.status !== "removed"
-      ? await (await github(`repos/${repository}/contents/AGENTS.md?ref=${pr.head.sha}`, token, { accept: "application/vnd.github.raw+json" })).text()
+      ? await (await call(gh, `repos/${gh.repository}/contents/AGENTS.md?ref=${pr.head.sha}`, { accept: "application/vnd.github.raw+json" })).text()
       : "";
-  const listed = [...new Set([...protectedPaths(readFileSync("AGENTS.md", "utf8")), ...protectedPaths(prAgents)])];
+  const listed = [...new Set([...protectedPaths(mainAgents), ...protectedPaths(prAgents)])];
   const touched = protectedChanges(listed, changed);
 
-  const labels = await all<{ name: string }>(`repos/${repository}/issues/${number}/labels`, token);
-  const events = await all<{ event: string; label?: { name: string }; created_at: string }>(`repos/${repository}/issues/${number}/events`, token);
+  const labels = await all<{ name: string }>(gh, `${issue}/labels`);
+  const events = await all<{ event: string; label?: { name: string }; created_at: string }>(gh, `${issue}/events`);
   const added = events.filter((e) => e.event === "labeled" && e.label?.name === LABEL).map((e) => e.created_at);
-  const activity = await all<{ after: string; timestamp: string }>(`repos/${repository}/activity?ref=${encodeURIComponent(`refs/heads/${pr.head.ref}`)}`, token);
+  const activity = await all<{ after: string; timestamp: string }>(gh, `repos/${gh.repository}/activity?ref=${encodeURIComponent(`refs/heads/${pr.head.ref}`)}`);
   const approval: Approval = {
     labelled: labels.some((label) => label.name === LABEL),
     labelledAt: added.length ? added.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b)) : null,
@@ -149,20 +150,24 @@ async function onGitHub(eventPath: string): Promise<Decision> {
   };
 
   // Every read above must describe one commit. A push during the run changes the head, and that push's own run decides.
-  const after = (await (await github(`repos/${repository}/pulls/${number}`, token)).json()) as Pull;
+  const after = (await (await call(gh, pulls)).json()) as Pull;
   if (after.head.sha !== pr.head.sha)
     return { ok: false, removeLabel: false, message: `rule-files: the PR moved from ${pr.head.sha} to ${after.head.sha} during the check, so its result covers neither. The run for the newer push decides.` };
 
   const decision = decide(touched, approval, event.action ?? "");
   // A removal that comes late can clear a newer approval. That fails safe: the founder adds the label again.
-  if (decision.removeLabel) await github(`repos/${repository}/issues/${number}/labels/${LABEL}`, token, { method: "DELETE" });
+  if (decision.removeLabel) await call(gh, `${issue}/labels/${LABEL}`, { method: "DELETE" });
   return decision;
 }
 
 if (import.meta.main) {
   const eventPath = process.env.GITHUB_EVENT_PATH;
   if (eventPath) {
-    const decision = await onGitHub(eventPath);
+    const token = process.env.GITHUB_TOKEN;
+    const repository = process.env.GITHUB_REPOSITORY;
+    if (!token || !repository) throw new Error("rule-files needs GITHUB_TOKEN and GITHUB_REPOSITORY on GitHub");
+    const event = JSON.parse(readFileSync(eventPath, "utf8"));
+    const decision = await checkPullRequest(event, readFileSync("AGENTS.md", "utf8"), { token, repository, fetch });
     (decision.ok ? console.log : console.error)(decision.message);
     if (!decision.ok) process.exitCode = 1;
   } else {
