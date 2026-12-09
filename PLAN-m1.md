@@ -121,14 +121,14 @@ Since revision 6 a row is a fence, not a list. A PR that is not built yet names 
 | `m1-06-rules` | 01a | `app/lib/rules.ts`, `test/rules.test.ts` |
 | `m1-07-store-writes` | 05, 06 | `app/lib/`, `scripts/dev-seed.ts`, `test/`, `docs/` |
 | `m1-08-membership-gate` | 02, 05, 25 | `app/`, `test/`, `docs/` |
-| `m1-09-operator-commands` | 07, 08 | `scripts/ops/`, `app/lib/`, `test/`, `docs/`, `package.json` (the `ops` command) |
+| `m1-09-operator-commands` | 07, 08 | `scripts/ops/`, `app/lib/`, `test/`, `docs/`, `package.json` (the `ops` command), `scripts/lint/crea.ts` and `.oxlintrc.json` (the rule that keeps `operatorAccess` out of `app/` and `workers/`) |
 | `m1-10-events-home` | 04, 07, 08, 12 | `app/`, `test/`, `docs/` |
 | `m1-11-propose` | 10 | `app/`, `workers/`, `test/`, `docs/` |
 | `m1-12-public-page` | 04, 07 | `app/`, `test/`, `docs/` |
 | `m1-13-approve` | 11, 12 | `app/`, `test/`, `docs/` |
 | `m1-14-history` | 13 | `app/`, `test/`, `docs/` |
 | `m1-15-keyboard` (extra) | 14, 24 | `app/`, `test/`, `docs/` |
-| `m1-16-retire-old-server` | 13 | `docs/plan-fixes.md`; deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `tsconfig.node.json`, `test/publish-rule.test.ts`, `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
+| `m1-16-retire-old-server` | 13 | `docs/plan-fixes.md`; deletes `src/`, `data/`, `test/*.js`, and only the old server's parts of the skill: `.cursor/skills/verify-crea/verify.mjs`, `.cursor/skills/verify-crea/features/old-server/`, `.cursor/skills/verify-crea/evidence/publish/`, `.cursor/skills/verify-crea/evidence/file/`, and the "Old server" section of `.cursor/skills/verify-crea/SKILL.md`; edits `package.json`, `tsconfig.node.json`, `test/publish-rule.test.ts`, `test/rules.test.ts` (its `winter-screening` id), `README.md`, `AGENTS.md`, `docs/plans/finished/PLAN.md`, `docs/plans/finished/PLAN-login.md` |
 | `m1-19-closing-pages` | 11, 14 | `app/`, `test/`, `docs/` |
 | `m1-20-share-links` (extra) | 13, 24 | `app/`, `public/`, `test/`, `docs/` |
 | `m1-21-qr` (extra) | 14, 24 | `package.json`, `package-lock.json`, `app/`, `test/`, `docs/` |
@@ -154,7 +154,7 @@ Two writers never hold the same file. The rows name folders, so they no longer s
 
 ### Review-gated PRs
 
-These change a page a person uses: 04, 10, 11, 12, 13, 14, 15, 19, 20, 21. Since 9 December 2026 the operator's hands-on review comes in two sittings, after step C (12, 10, 11, 13) and after step E (14, 19), and does not hold each merge. A page PR merges on its checked boxes, the answered independent review and the founder's yes from the screenshots and recording on the PR. Its "Operator review" box is ticked by the follow-up PR of its sitting, or by a one-line PR when the sitting asks for no change. Step D does not start with an unticked box in step C, and `m1-24-go-live` does not start with one in step E. The three extras built after launch (15, 20, 21) get no sitting: each keeps the older rule, and merges only after the operator has tried it by hand on the test copy and its "Operator review" box is ticked in that same PR. Every other PR merges on checked boxes and the founder's yes. `m1-24-go-live` needs the founder present.
+These change a page a person uses: 04, 10, 11, 12, 13, 14, 15, 19, 20, 21. Since 9 December 2026 the operator's hands-on review comes in two sittings, after step C (12, 10, 11, 13) and after step E (14, 19), and does not hold each merge. A page PR merges on its checked boxes, the answered independent review and the founder's yes from the screenshots and recording on the PR. Its "Operator review" box is ticked by the follow-up PR of its sitting, or by a one-line PR when the sitting asks for no change. Step D does not start with an unticked box in step C, and `m1-24-go-live` does not start with one in step E. The three extras built after launch (15, 20, 21) get no sitting: each keeps the older rule, and merges only after the operator has tried it by hand on the test copy and its "Operator review" box is ticked in that same PR. Every other PR merges on checked boxes and the founder's yes. `m1-24-go-live` needs the founder present. The "Operator" line in `AGENTS.md` still states the older rule for every page PR. It is a protected rule file, so until the founder-approved change to it lands, the older rule is the one to follow.
 
 ## Data the code keeps
 
