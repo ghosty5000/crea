@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CODEX_APP, CODEX_LOGIN, MAX_OPEN, STATUS_CONTEXT, checkAll, checkPullRequest, decide, reviewState, severity } from "../scripts/check-review-gate.ts";
+import { CODEX_APP, CODEX_LOGIN, MAX_OPEN, STATUS_CONTEXT, UNREAD, checkAll, checkPullRequest, decide, reviewState, severity } from "../scripts/check-review-gate.ts";
 import type { Comment, Facts, GitHubClient, Thread } from "../scripts/check-review-gate.ts";
 
 const HEAD = "7d6b773a7243f32997bff814864bccb9d190e33a";
@@ -101,7 +101,7 @@ test("a P0 or P1 finding in the body of Codex's review of the latest commit bloc
 
 // A fixed picture of a repository, answered the way GitHub's API answers. `heads` gives the head each read of a PR
 // returns in turn, to imitate a push during a check.
-function fakeGitHub(picture: { open: number[]; heads: Record<number, string[]>; comments?: unknown[]; reviews?: unknown[]; threads?: unknown[]; graphqlErrors?: unknown[] }) {
+function fakeGitHub(picture: { open: number[]; heads: Record<number, string[]>; comments?: unknown[]; reviews?: unknown[]; threads?: unknown[]; graphqlErrors?: unknown[]; failStatusRead?: boolean }) {
   const statuses: { sha: string; body: { state: string; context: string; description: string } }[] = [];
   const reads: Record<number, number> = {};
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
@@ -125,6 +125,7 @@ function fakeGitHub(picture: { open: number[]; heads: Record<number, string[]>; 
         return json({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: picture.threads ?? [] } } } } });
       }
       const combined = path.match(/^repos\/o\/r\/commits\/(\w+)\/status/);
+      if (combined && picture.failStatusRead) return new Response("boom", { status: 500 });
       if (combined)
         return json({ statuses: [...statuses].reverse().filter((s, i, all) => s.sha === combined[1] && all.findIndex((t) => t.sha === s.sha && t.body.context === s.body.context) === i).map((s) => s.body) });
       const status = path.match(/^repos\/o\/r\/statuses\/(\w+)$/);
@@ -198,4 +199,38 @@ test("an unchanged verdict is not written again, so a PR that sits for days neve
   await checkPullRequest(gh, 26);
   await checkPullRequest(gh, 26);
   assert.deepEqual(statuses.map((s) => s.body.state), ["failure", "success"]);
+});
+
+test("a failed read withdraws an earlier pass on the same commit, since Codex may have reopened its review", async () => {
+  const picture: Parameters<typeof fakeGitHub>[0] = { open: [26], heads: { 26: [HEAD] }, comments: [restSummary(HEAD)], threads: [] };
+  const { gh, statuses } = fakeGitHub(picture);
+  assert.equal(await checkAll(gh, () => {}), true);
+  assert.deepEqual(statuses.map((s) => s.body.state), ["success"]);
+  // Codex reviews the same commit again, and this run cannot read the threads.
+  picture.graphqlErrors = [{ message: "boom" }];
+  const lines: string[] = [];
+  assert.equal(await checkAll(gh, (line) => lines.push(line)), false);
+  assert.deepEqual(statuses.map((s) => [s.sha, s.body.state, s.body.description]), [[HEAD, "success", statuses[0].body.description], [HEAD, "pending", UNREAD]]);
+  assert.match(lines.join("\n"), /withdrawn/);
+  // A further failed run writes nothing more, and a later good read passes it again.
+  await checkAll(gh, () => {});
+  assert.equal(statuses.length, 2);
+  delete picture.graphqlErrors;
+  await checkAll(gh, () => {});
+  assert.deepEqual(statuses.map((s) => s.body.state), ["success", "pending", "success"]);
+});
+
+test("a failed read withdraws the pass even when the earlier status cannot be read", async () => {
+  const { gh, statuses } = fakeGitHub({ open: [26], heads: { 26: [HEAD] }, graphqlErrors: [{ message: "boom" }], failStatusRead: true });
+  assert.equal(await checkAll(gh, () => {}), false);
+  assert.deepEqual(statuses.map((s) => [s.sha, s.body.state]), [[HEAD, "pending"]]);
+});
+
+test("a failed read leaves a failing PR failing rather than writing pending", async () => {
+  const picture: Parameters<typeof fakeGitHub>[0] = { open: [26], heads: { 26: [HEAD] }, comments: [restSummary(HEAD)], threads: [gqlThread(false)] };
+  const { gh, statuses } = fakeGitHub(picture);
+  await checkAll(gh, () => {});
+  picture.graphqlErrors = [{ message: "boom" }];
+  await checkAll(gh, () => {});
+  assert.deepEqual(statuses.map((s) => s.body.state), ["failure"]);
 });

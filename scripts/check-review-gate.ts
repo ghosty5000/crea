@@ -215,10 +215,27 @@ export async function gather(gh: GitHubClient, number: number): Promise<Facts | 
 
 // Whether the commit's latest status under STATUS_CONTEXT already says this. GitHub's combined status lists the latest
 // status of each name.
-async function unchanged(gh: GitHubClient, sha: string, state: string, description: string): Promise<boolean> {
+// A null description matches any.
+async function unchanged(gh: GitHubClient, sha: string, state: string, description: string | null): Promise<boolean> {
   const combined = (await (await call(gh, `repos/${gh.repository}/commits/${sha}/status?per_page=100`)).json()) as { statuses: { context: string; state: string; description: string | null }[] };
   const latest = combined.statuses.find((status) => status.context === STATUS_CONTEXT);
-  return latest?.state === state && (latest.description ?? "") === description;
+  return latest?.state === state && (description === null || (latest.description ?? "") === description);
+}
+
+export const UNREAD = "review-gate: Codex's review could not be read. The next run tries again.";
+
+// Replaces a passing status on `sha` with pending. Returns whether it wrote one. When even the status cannot be read, it
+// writes pending anyway, since a pass it cannot see may still be there.
+export async function withdrawPass(gh: GitHubClient, sha: string): Promise<boolean> {
+  let passing = true;
+  try {
+    passing = await unchanged(gh, sha, "success", null);
+  } catch {
+    // Unknown, so assume the worst.
+  }
+  if (!passing) return false;
+  await call(gh, `repos/${gh.repository}/statuses/${sha}`, { method: "POST", body: { state: "pending", context: STATUS_CONTEXT, description: UNREAD } });
+  return true;
 }
 
 // Checks one PR and posts its verdict on its latest commit. Returns null when the PR moved during the check; the run
@@ -249,6 +266,13 @@ export async function checkAll(gh: GitHubClient, log: (line: string) => void = c
     } catch (err) {
       ok = false;
       log(`#${pull.number}: could not be checked. ${err instanceof Error ? err.message : err}`);
+      // A failed run does not withdraw an earlier pass: GitHub keeps the latest status of each name. So a pass on this
+      // head is taken back, since Codex may have reopened its review or posted a finding since (review finding on #28).
+      try {
+        if (await withdrawPass(gh, pull.head.sha)) log(`#${pull.number}: its earlier pass is withdrawn until a run can read it again`);
+      } catch (withdrawErr) {
+        log(`#${pull.number}: could not withdraw its earlier pass either. ${withdrawErr instanceof Error ? withdrawErr.message : withdrawErr}`);
+      }
     }
   }
   return ok;
