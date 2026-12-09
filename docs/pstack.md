@@ -166,7 +166,7 @@ The pstack author works in Cursor. These parts of the author's guide do not appl
 
 - Cloud agents. Crea runs parallel work in git worktrees instead, one folder per branch in `../crea-worktrees/`, beside this repository and never inside it.
 - Cursor Automations, Grok Bot routines, Dr Eggbot and Custom Modes. Claude Code has none of them.
-- Bugbot. Codex reviews every Crea PR instead, with CodeRabbit beside it until its trial ends on 17 December 2026 and the founder swaps the required check. Judge each of its comments on its merits.
+- Bugbot. Codex reviews every Crea PR instead, with CodeRabbit beside it. Its trial ends on 17 December 2026, and it stays required until the founder-approved change to `AGENTS.md` and `STACK.md` lands and the founder swaps the required check on `main`. Judge each of its comments on its merits.
 
 ## Rules for agents
 
