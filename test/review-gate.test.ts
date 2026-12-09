@@ -323,3 +323,15 @@ test("the command line ends every failure with ok: false and the next command, a
   assert.match(passed.text, /^success\..*\nok: true$/);
   assert.match(RERUN, /Run workflow/);
 });
+
+test("a review Codex starts and finishes during the check is caught, though both reads say completed", async () => {
+  const later = { ...restSummary(HEAD), updated_at: "2026-12-09T08:00:00Z", body: summary(HEAD, "completed").replace('"has_any_findings":true', '"has_any_findings":true ') };
+  const { gh, statuses } = fakeGitHub({ open: [26], heads: { 26: [HEAD] }, commentsByRead: [[restSummary(HEAD)], [later]] });
+  statuses.push({ sha: HEAD, body: { state: "pending", context: STATUS_CONTEXT, description: "older" } });
+  assert.equal(await checkAll(gh, () => {}), true);
+  assert.deepEqual(statuses.map((s) => s.body.state), ["pending"]);
+  // The same edit time alone, with the same text, is no change.
+  const same = fakeGitHub({ open: [26], heads: { 26: [HEAD] }, commentsByRead: [[restSummary(HEAD)], [restSummary(HEAD)]] });
+  await checkAll(same.gh, () => {});
+  assert.deepEqual(same.statuses.map((s) => s.body.state), ["success"]);
+});

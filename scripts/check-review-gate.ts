@@ -227,8 +227,10 @@ export async function gather(gh: GitHubClient, number: number, seen: { head?: st
   // Codex may have started another review of the same commit while the reviews and threads were read. Its summary is
   // read again last, and a change means these reads mix two reviews (review finding on #28). The run its edit queued
   // decides instead.
-  const before = JSON.stringify(latestState(comments) ?? null);
-  if (JSON.stringify(latestState(await readComments()) ?? null) !== before) return null;
+  // Every Codex summary is compared whole, with when it was last edited, so a review that started and finished
+  // between the two reads is caught too (review finding on #28).
+  const summaries = (list: Comment[]) => JSON.stringify(list.filter((c) => fromCodex(c) && reviewState(c.body) !== null).map((c) => [c.updatedAt, c.body]));
+  if (summaries(await readComments()) !== summaries(comments)) return null;
   return { head, comments, threads: found, reviews };
 }
 
