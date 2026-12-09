@@ -159,6 +159,8 @@ type Picture = {
   sharing?: number[];
   // The same, read by read: each read of the open PRs takes the next entry, and the last one repeats.
   sharingByRead?: number[][];
+  // The read of the open PRs, counted from 1, that GitHub answers with an error.
+  failOpenRead?: number;
   // Statuses already on the head commit, and the list new ones are added to (shared between runs).
   statuses?: Status[];
 };
@@ -170,6 +172,7 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; stat
   const calls: string[] = [];
   const statuses: Status[] = picture.statuses ?? [];
   const heads = [...(picture.heads ?? ["bbbbbbb"])];
+  let openReads = 0;
   const sharingByRead = [...(picture.sharingByRead ?? [picture.sharing ?? []])];
   const json = (body: unknown, link?: string) => new Response(JSON.stringify(body), { status: 200, headers: link ? { link } : {} });
   const paged = (items: unknown[], url: URL, by: "page" | "cursor") => {
@@ -187,6 +190,8 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; stat
     // The commit's own PR list names only the merged PR that brought it into main, as GitHub's does once main has it.
     if (/^\/commits\/\w+\/pulls$/.test(path)) return paged([{ number: 3, state: "closed", merged_at: "2026-12-01T00:00:00Z", head: { sha: "bbbbbbb" } }], url, "page");
     if (path === "/pulls" && url.searchParams.get("state") === "open") {
+      openReads++;
+      if (openReads === picture.failOpenRead) return new Response("boom", { status: 500 });
       const sharing = sharingByRead.length > 1 ? sharingByRead.shift()! : (sharingByRead[0] ?? []);
       const open = [7, ...sharing].map((number) => ({ number, head: { sha: "bbbbbbb" } }));
       return paged([...open, { number: 9, head: { sha: "fffffff" } }], url, "page");
@@ -387,4 +392,12 @@ test("on GitHub: closing one of two PRs on a head rechecks the other, which can 
   const decisions = await recheckAfterClose({ pull_request: { number: 8 } }, mainAgents, gh);
   assert.deepEqual(decisions.map((d) => d.ok), [true]);
   assert.equal(latest(statuses), "success");
+});
+
+test("on GitHub: a pass whose second sibling read fails is taken back before the run fails", async () => {
+  // Reads: 1 the first check, 2 before the write, 3 after it (review finding on #25).
+  const statuses: Status[] = [];
+  const { gh } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], failOpenRead: 3, statuses });
+  await assert.rejects(checkPullRequest(labeled(), mainAgents, gh), /could not read/);
+  assert.deepEqual(statuses.map((s) => s.state), ["pending", "success", "failure"]);
 });

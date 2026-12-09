@@ -185,7 +185,14 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
     }
     await status(decision.ok ? "success" : "failure", decision.message.split("\n")[0]);
     if (decision.ok) {
-      const after = await siblings();
+      let after: number[];
+      try {
+        after = await siblings();
+      } catch (err) {
+        // A pass whose second read failed cannot stand: take it back before failing the run.
+        await status("failure", "rule-files: could not confirm that no other open PR shares this commit");
+        throw err;
+      }
       if (after.length) return publish(shared(after));
     }
     return decision;
