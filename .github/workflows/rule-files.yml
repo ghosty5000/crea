@@ -9,8 +9,12 @@ name: Rule files
 # founder approves that PR by merging it.
 on:
   pull_request_target:
-    # edited covers a change of base branch, which changes what the PR compares.
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    # edited covers a change of base branch, which changes what the PR compares. closed rechecks the open PRs that
+    # shared the closed PR's head commit.
+    types: [opened, synchronize, reopened, edited, closed, labeled, unlabeled]
+    # Only PRs into main. pull_request_target runs the base branch's copy of this workflow and script, so a PR into
+    # another branch would be judged by that branch's code.
+    branches: [main]
 
 # A newer event for the same PR cancels a run still in progress, so a label removed mid-run cannot be outlived by an
 # older run that saw it.
@@ -30,9 +34,10 @@ jobs:
   rule-files:
     runs-on: ubuntu-latest
     steps:
-      # main, not the PR: pull_request_target checks out the base branch by default.
+      # main, named outright, never the PR.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

@@ -5,7 +5,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LABEL, MAX_PAGES, STATUS_CONTEXT, approves, checkPullRequest, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
+import { LABEL, MAX_PAGES, STATUS_CONTEXT, approves, checkPullRequest, recheckAfterClose, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
 import type { Approval, GitHubClient } from "../scripts/check-rule-files.ts";
 
 const agents = (list: string) => `# Instructions\n\n## Where things live\n\n- \`app/\`\n\n## Protected rule files\n\nIntro.\n\n${list}\n\n## Later section\n\n- \`not/protected.ts\`\n`;
@@ -157,6 +157,8 @@ type Picture = {
   fail?: string;
   // Other open PRs whose head is this PR's head commit.
   sharing?: number[];
+  // The same, read by read: each read of the open PRs takes the next entry, and the last one repeats.
+  sharingByRead?: number[][];
   // Statuses already on the head commit, and the list new ones are added to (shared between runs).
   statuses?: Status[];
 };
@@ -168,6 +170,7 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; stat
   const calls: string[] = [];
   const statuses: Status[] = picture.statuses ?? [];
   const heads = [...(picture.heads ?? ["bbbbbbb"])];
+  const sharingByRead = [...(picture.sharingByRead ?? [picture.sharing ?? []])];
   const json = (body: unknown, link?: string) => new Response(JSON.stringify(body), { status: 200, headers: link ? { link } : {} });
   const paged = (items: unknown[], url: URL, by: "page" | "cursor") => {
     const start = by === "page" ? (Number(url.searchParams.get("page") ?? "1") - 1) * 100 : Number(url.searchParams.get("after") ?? "0");
@@ -181,9 +184,14 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; stat
     const path = url.pathname.replace("/repos/o/r", "");
     calls.push(`${init?.method ?? "GET"} ${path}${url.search}`);
     if (picture.fail && path.startsWith(picture.fail)) return new Response("boom", { status: 500 });
-    const commitPulls = path.match(/^\/commits\/(\w+)\/pulls$/);
-    if (commitPulls)
-      return paged([7, ...(picture.sharing ?? [])].map((number) => ({ number, state: "open", head: { sha: commitPulls[1] } })), url, "page");
+    // The commit's own PR list names only the merged PR that brought it into main, as GitHub's does once main has it.
+    if (/^\/commits\/\w+\/pulls$/.test(path)) return paged([{ number: 3, state: "closed", merged_at: "2026-12-01T00:00:00Z", head: { sha: "bbbbbbb" } }], url, "page");
+    if (path === "/pulls" && url.searchParams.get("state") === "open") {
+      const sharing = sharingByRead.length > 1 ? sharingByRead.shift()! : (sharingByRead[0] ?? []);
+      const open = [7, ...sharing].map((number) => ({ number, head: { sha: "bbbbbbb" } }));
+      return paged([...open, { number: 9, head: { sha: "fffffff" } }], url, "page");
+    }
+    if (path === "/pulls/8") return json({ head: { sha: "bbbbbbb", ref: "work" } });
     if (path === "/pulls/7") return json({ head: { sha: heads.length > 1 ? heads.shift() : heads[0], ref: "work" } });
     if (path === "/pulls/7/files") return paged(picture.files ?? [{ filename: "STACK.md", status: "modified" }], url, "page");
     if (path === "/issues/7/labels") return paged((picture.labels ?? []).map((name) => ({ name })), url, "page");
@@ -351,4 +359,32 @@ test("on GitHub: a PR that touches no protected file still gives no pass when it
   const { gh, statuses } = fakeGitHub({ heads: ["bbbbbbb", "ccccccc"], files: [{ filename: "app/routes/home.tsx", status: "added" }] });
   assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, false);
   assert.equal(latest(statuses), "pending");
+});
+
+test("on GitHub: shared heads are found among the open PRs, not the commit's own PR list", async () => {
+  // The commit's list names only a merged PR (#3), as it does for a commit main already has (review finding on #25).
+  const shared = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], sharing: [8] });
+  assert.equal((await checkPullRequest(labeled(), mainAgents, shared.gh)).ok, false);
+  assert.ok(shared.calls.some((c) => c.startsWith("GET /pulls?state=open")), shared.calls.join("\n"));
+  // Control: an open PR on another head (#9) is not a sibling.
+  assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] }).gh)).ok, true);
+});
+
+// A sibling that opens after the first read must still end in failure (review finding on #25).
+test("on GitHub: a sibling that opens during the run turns a pass into a failure, before or after the pass is written", async () => {
+  for (const [label, sharingByRead] of [["before the write", [[], [8]]], ["after the write", [[], [], [8]]]] as const) {
+    const statuses: Status[] = [];
+    const { gh } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], sharingByRead: sharingByRead.map((r) => [...r]), statuses });
+    assert.equal((await checkPullRequest(labeled(), mainAgents, gh)).ok, false, label);
+    assert.equal(latest(statuses), "failure", label);
+  }
+});
+
+test("on GitHub: closing one of two PRs on a head rechecks the other, which can then pass", async () => {
+  const statuses: Status[] = [{ sha: "bbbbbbb", state: "failure", context: STATUS_CONTEXT, description: "shared head" }];
+  // PR 8 closed; PR 7, now alone on the head, is approved.
+  const { gh } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], statuses });
+  const decisions = await recheckAfterClose({ pull_request: { number: 8 } }, mainAgents, gh);
+  assert.deepEqual(decisions.map((d) => d.ok), [true]);
+  assert.equal(latest(statuses), "success");
 });
