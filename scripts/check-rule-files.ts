@@ -1,7 +1,8 @@
 // The founder's approval on protected rule files, checked by a machine. The files listed under "Protected rule files" in
 // AGENTS.md decide how every PR is checked, so a PR that changes one passes only while the founder-approved label is on
-// it and was added after the PR's latest commit was pushed. A push also removes the label, so the approval covers the
-// final state.
+// it. The label covers the commit it was added to and later pushes that leave every protected file the PR changes as
+// it was then; a push that changes one removes the label, so the founder approves every version of the rules that can
+// merge.
 //
 // `.github/workflows/rule-files.yml` runs this on GitHub through pull_request_target, so the workflow and this script
 // always come from main, never from the PR: a PR cannot change the code that judges it. The PR's files, its own copy
@@ -53,13 +54,25 @@ export type Approval = {
   labelledAt: string | null;
   // When the PR's latest commit reached its branch, from the repository's activity, or null when it cannot be found.
   pushedAt: string | null;
+  // Whether the label, though older than the latest push, still covers it: every protected file this PR changes is
+  // byte for byte the same at the latest commit as at the commit the founder labelled. So an update from main or a
+  // code-only push keeps the approval, and any change to a protected file needs a new one. Unknown counts as false.
+  carried?: boolean;
 };
 
 // The label counts only when it is on the PR now and was added after the latest commit was pushed. So a label left
 // behind by a failed removal does not cover a later push. The push time comes from GitHub, not from the commit, whose
 // date is whatever its author's clock said (review findings on #25).
 export const approves = (a: Approval) =>
-  a.labelled && a.labelledAt !== null && a.pushedAt !== null && Date.parse(a.labelledAt) > Date.parse(a.pushedAt);
+  a.labelled && a.labelledAt !== null && ((a.pushedAt !== null && Date.parse(a.labelledAt) > Date.parse(a.pushedAt)) || a.carried === true);
+
+// The commit the founder labelled: the branch's head just before the label was last added, from the repository's
+// activity. Null when no push is listed before it.
+export function labelledHead(activity: { after: string; timestamp: string }[], labelledAt: string | null): string | null {
+  if (labelledAt === null) return null;
+  const before = activity.filter((entry) => Date.parse(entry.timestamp) < Date.parse(labelledAt));
+  return before.length ? before.reduce((a, b) => (Date.parse(a.timestamp) >= Date.parse(b.timestamp) ? a : b)).after : null;
+}
 
 // When `sha` last reached the branch: the latest entry in the repository's activity for the branch whose `after` is
 // `sha`, a push, a force push or the branch's creation alike. Null when none is listed.
@@ -74,6 +87,9 @@ export type Decision = { ok: boolean; removeLabel: boolean; message: string };
 export function decide(touched: string[], approval: Approval, action: string): Decision {
   const files = touched.map((file) => `  ${file}\n`).join("");
   if (touched.length === 0) return { ok: true, removeLabel: false, message: "rule-files: this PR changes no protected rule file" };
+  // A push that leaves every protected file as the founder approved it keeps the label (founder's request, 10 Dec 2026).
+  if (action === "synchronize" && approval.carried === true && approval.labelled && approval.labelledAt !== null)
+    return { ok: true, removeLabel: false, message: `rule-files: the founder's approval still covers this PR. Its protected files are unchanged since the label:\n${files}` };
   if (action === "synchronize")
     return {
       ok: false,
@@ -97,14 +113,14 @@ export function decide(touched: string[], approval: Approval, action: string): D
 // How the check reaches GitHub. Tests pass their own `fetch` that answers from a fixed picture of a PR.
 export type GitHubClient = { token: string; repository: string; fetch: typeof fetch };
 
-async function call(gh: GitHubClient, path: string, init: { method?: string; accept?: string; body?: unknown } = {}): Promise<Response> {
+async function call(gh: GitHubClient, path: string, init: { method?: string; accept?: string; body?: unknown; missingOk?: boolean } = {}): Promise<Response> {
   const response = await gh.fetch(`https://api.github.com/${path}`, {
     method: init.method ?? "GET",
     headers: { authorization: `Bearer ${gh.token}`, accept: init.accept ?? "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok && !(init.method === "DELETE" && response.status === 404))
+  if (!response.ok && !((init.method === "DELETE" || init.missingOk) && response.status === 404))
     throw new Error(`rule-files could not read ${path}: GitHub answered ${response.status} ${await response.text()}`);
   return response;
 }
@@ -227,6 +243,21 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
     labelledAt: added.length ? added.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b)) : null,
     pushedAt: pushedAt(activity, pr.head.sha),
   };
+  // A label older than the latest push still covers it when no protected file changed since the labelled commit.
+  // Each file's Git blob id is compared; a file missing at both commits is the same, missing at one is a change.
+  const approvedHead = labelledHead(activity, approval.labelledAt);
+  if (approval.labelled && approvedHead !== null && approvedHead !== pr.head.sha) {
+    const blob = async (path: string, ref: string) => {
+      const response = await call(gh, `repos/${gh.repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`, { missingOk: true });
+      if (response.status === 404) return null;
+      const body = (await response.json()) as { type?: string; sha?: string };
+      if (body.type !== "file" || !body.sha) throw new Error(`rule-files: ${path} at ${ref} is not a file`);
+      return body.sha;
+    };
+    let same = true;
+    for (const path of touched) if ((await blob(path, approvedHead)) !== (await blob(path, pr.head.sha))) same = false;
+    approval.carried = same;
+  }
 
   // Every read above must describe one PR state. A push during the run changes the head, and that push's own run
   // decides. A label removed during the run withdraws the approval, so the labels are read again last. The workflow
