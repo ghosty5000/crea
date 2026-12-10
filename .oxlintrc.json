@@ -9,6 +9,14 @@
     {
       "files": ["app/**", "workers/**", "scripts/**"],
       "rules": { "crea/fetch-needs-deadline": "error" }
+    },
+    {
+      "files": ["app/**", "workers/**"],
+      "rules": { "crea/db-only-in-store": "error" }
+    },
+    {
+      "files": ["app/lib/store.ts", "app/lib/db.ts"],
+      "rules": { "crea/db-only-in-store": "off" }
     }
   ]
 }

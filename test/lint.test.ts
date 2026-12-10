@@ -1,4 +1,9 @@
-import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it, test } from "node:test";
 import { RuleTester } from "oxlint/plugins-dev";
 import crea from "../scripts/lint/crea.ts";
 
@@ -29,4 +34,108 @@ run("fetch-needs-deadline", {
     { code: "await fetch(url, { signal: deadline, ...init });", errors: 1 },
     { code: "const key = 'signal'; await fetch(url, { signal: deadline, [key]: null });", errors: 1 },
   ],
+});
+
+run("db-only-in-store", {
+  valid: [
+    "const access = await accessFor(env.DB, session.userId, params.slug); const events = access ? await eventsFor(access) : [];",
+    "const event = await publicEvent(env.DB, params.slug, params.id);",
+    "const found = text.match(pattern);",
+    "const { organization, member } = access;",
+    "const first = rows[index];",
+    "const label = labels[key];",
+    "const { [key]: label } = labels;",
+    // A handle may be passed on under a name the rule knows, and ordinary nested destructuring is left alone.
+    "const database = env.DB; const access = await accessFor(database, userId, slug);",
+    "function page({ context: { DB } }) { return accessFor(DB, userId, slug); }",
+    "const { settings: { [key]: label } } = labels;",
+    "const { theme: colour } = labels;",
+  ],
+  invalid: [
+    { code: "await env.DB.prepare('SELECT * FROM events').all();", errors: 1 },
+    { code: "await db.batch([a, b]);", errors: 1 },
+    { code: "await env.DB.exec('DELETE FROM events');", errors: 1 },
+    { code: "const session = env.DB.withSession();", errors: 1 },
+    { code: "await db.dump();", errors: 1 },
+    // Forms that have slipped past rules like this one in review.
+    { code: "await env.DB['prepare'](sql).all();", errors: 1 },
+    { code: "await env.DB[`prepare`](sql).all();", errors: 1 },
+    { code: "await env.DB?.prepare(sql).all();", errors: 1 },
+    { code: "await db.prepare?.(sql);", errors: 1 },
+    { code: "const run = db.prepare; await run.call(db, sql);", errors: 1 },
+    { code: "const { prepare } = env.DB;", errors: 1 },
+    { code: "const { 'batch': send } = db;", errors: 1 },
+    { code: "function page({ exec }) { return exec(sql); }", errors: 1 },
+    { code: "const method = 'prepare'; await env.DB[method](sql);", errors: 1 },
+    { code: "await db[name](sql);", errors: 1 },
+    { code: "await context.database[name](sql);", errors: 1 },
+    // A computed name taken out of the database by destructuring (review of #27).
+    { code: "const method = 'prepare'; const { [method]: run } = env.DB; await run.call(env.DB, sql).all();", errors: 1 },
+    { code: "const { [name]: run } = db;", errors: 1 },
+    { code: "let run; ({ [name]: run } = context.database);", errors: 1 },
+    { code: "const { [name]: run } = (env.DB);", errors: 1 },
+    // A wrapped receiver, a handle under another name, and a nested pattern (second review of #27).
+    { code: "const rows = (env.DB)[method](sql);", errors: 1 },
+    { code: "async function page() { return (await db)[method](sql); }", errors: 1 },
+    { code: "const connection = env.DB; await connection[method](sql);", errors: 1 },
+    { code: "let connection; connection = (context.database);", errors: 1 },
+    { code: "const { DB: connection } = env; await connection[method](sql);", errors: 1 },
+    { code: "function page({ DB: connection = fallback }) { return connection[method](sql); }", errors: 1 },
+    { code: "const { DB: { [method]: run } } = env;", errors: 1 },
+    { code: "let run; ({ DB: { [method]: run } } = env);", errors: 1 },
+    { code: "const { context: { database: { [method]: run } } } = args;", errors: 1 },
+    { code: "await pattern.exec(text);", errors: 1 },
+  ],
+});
+
+// The rule is only as good as the list of files .oxlintrc.json applies it to. This runs the real oxlint with the real
+// config on a copy of the layout: a query in a route, in a nested route folder and in workers/ is an error, and the
+// same query in the store and in db.ts is not.
+test("oxlint applies db-only-in-store to app/ and workers/, and not to the store or db.ts", () => {
+  const repo = join(import.meta.dirname, "..");
+  const dir = mkdtempSync(join(tmpdir(), "crea-lint-"));
+  try {
+    cpSync(join(repo, ".oxlintrc.json"), join(dir, ".oxlintrc.json"));
+    cpSync(join(repo, "scripts/lint"), join(dir, "scripts/lint"), { recursive: true });
+    const query = "export const rows = (db: { prepare(sql: string): unknown }) => db.prepare('SELECT 1');\n";
+    const files = ["app/routes/page.tsx", "app/routes/o/nested/page.ts", "app/lib/gate.ts", "workers/app.ts", "app/lib/store.ts", "app/lib/db.ts"];
+    for (const file of files) {
+      mkdirSync(join(dir, file, ".."), { recursive: true });
+      writeFileSync(join(dir, file), query);
+    }
+    const lint = spawnSync(join(repo, "node_modules/.bin/oxlint"), ["-c", ".oxlintrc.json", "--format", "json", "app", "workers"], { cwd: dir, encoding: "utf8" });
+    const report: { diagnostics: { code: string; filename: string }[] } = JSON.parse(lint.stdout);
+    const flagged = report.diagnostics.filter((d) => d.code.includes("db-only-in-store")).map((d) => d.filename).sort();
+    assert.deepEqual(flagged, ["app/lib/gate.ts", "app/routes/o/nested/page.ts", "app/routes/page.tsx", "workers/app.ts"], lint.stdout + lint.stderr);
+    assert.equal(lint.status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// RuleTester reads plain JavaScript, so it cannot hold the two TypeScript ways to wrap a database: a type assertion and
+// a non-null mark. The real oxlint reads TypeScript, so this gives it one route file per form. The last file is the
+// control: a wrapped value that is not a database stays clean.
+test("oxlint sees a database through a TypeScript assertion and a non-null mark", () => {
+  const repo = join(import.meta.dirname, "..");
+  const dir = mkdtempSync(join(tmpdir(), "crea-lint-"));
+  try {
+    cpSync(join(repo, ".oxlintrc.json"), join(dir, ".oxlintrc.json"));
+    cpSync(join(repo, "scripts/lint"), join(dir, "scripts/lint"), { recursive: true });
+    const env = "type Db = { prepare(sql: string): unknown };\ntype Env = { DB?: Db; cache?: { read(key: string): unknown } };\n";
+    const files: Record<string, string> = {
+      "app/routes/assertion.ts": env + "export const rows = (env: Env) => (env.DB as Db).prepare('SELECT 1');\n",
+      "app/routes/non-null.ts": env + "export const rows = (env: Env) => env.DB!.prepare('SELECT 1');\n",
+      "app/routes/both.ts": env + "export const rows = (env: Env, method: 'prepare') => (env.DB! as Db)[method]('SELECT 1');\n",
+      "app/routes/clean.ts": env + "export const rows = (env: Env) => (env.cache as { read(key: string): unknown })!.read('k');\n",
+    };
+    mkdirSync(join(dir, "app/routes"), { recursive: true });
+    for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
+    const lint = spawnSync(join(repo, "node_modules/.bin/oxlint"), ["-c", ".oxlintrc.json", "--format", "json", "app"], { cwd: dir, encoding: "utf8" });
+    const report: { diagnostics: { code: string; filename: string }[] } = JSON.parse(lint.stdout);
+    const flagged = report.diagnostics.filter((d) => d.code.includes("db-only-in-store")).map((d) => d.filename).sort();
+    assert.deepEqual(flagged, ["app/routes/assertion.ts", "app/routes/both.ts", "app/routes/non-null.ts"], lint.stdout + lint.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
