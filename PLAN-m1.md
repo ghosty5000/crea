@@ -441,36 +441,36 @@ Operator review
 ### m1-05-schema
 
 Depends on
-- [ ] `m1-03-batch-proof` merged.
+- [x] `m1-03-batch-proof` merged.
 
 Files
-- [ ] Only the files in the dependency table. The proof tables are dropped, and the proof-only route and its live script are deleted. `0000_proof.sql` stays in the folder, because the test database has already applied it and a migration that has run is never edited.
+- [x] Only the files in the dependency table. The proof tables are dropped, and the proof-only route and its live script are deleted. `0000_proof.sql` stays in the folder, because the test database has already applied it and a migration that has run is never edited.
 
 Change
-- [ ] `migrations/0001_base.sql` adds the tables in "Data the code keeps", with the rules the database enforces by itself and an index for each lookup the store makes.
-- [ ] `store.ts` holds every query. `accessFor(db, userId, slug)` returns an `OrgAccess` only for a current member. The reads `eventsFor(access)`, `eventFor(access, id)` and `historyFor(access, id)` take that value and no organization id. `publicEvent(db, slug, id)` returns only a published event's published revision. `createOrganization` and `addMember` are for the operator and the seed. `databaseAnswers(db)` runs the one query `m1-22-health-and-logs` needs, so the health route can report the database without a query of its own. Event ids come from `crypto.getRandomValues`.
-- [ ] A lint rule refuses a database call in `app/` or `workers/` outside `app/lib/store.ts` and `app/lib/db.ts`.
-- [ ] `scripts/dev-seed.ts` fills a local database with two teams (Film Club in New York, Tokyo Makers in Tokyo), one lead and one member each, and one pending event per team.
+- [x] `migrations/0001_base.sql` adds the tables in "Data the code keeps", with the rules the database enforces by itself and an index for each lookup the store makes.
+- [x] `store.ts` holds every query. `accessFor(db, userId, slug)` returns an `OrgAccess` only for a current member. The reads `eventsFor(access)`, `eventFor(access, id)` and `historyFor(access, id)` take that value and no organization id. `publicEvent(db, slug, id)` returns only a published event's published revision. `createOrganization` and `addMember` are for the operator and the seed. `databaseAnswers(db)` runs the one query `m1-22-health-and-logs` needs, so the health route can report the database without a query of its own. Event ids come from `crypto.getRandomValues`.
+- [x] A lint rule refuses a database call in `app/` or `workers/` outside `app/lib/store.ts` and `app/lib/db.ts`.
+- [x] `scripts/dev-seed.ts` fills a local database with two teams (Film Club in New York, Tokyo Makers in Tokyo), one lead and one member each, and one pending event per team.
 
 Result
-- [ ] `npm run dev-seed` prints two teams, four memberships and one pending event per team. Run twice, it prints the same.
+- [x] `npm run dev-seed` prints two teams, four memberships and one pending event per team. Run twice, it prints the same.
 
 Verification
 
 Unit
-- [ ] `eventFor(accessToA, idOfEventInOrgB)` returns nothing, and so does every other read (H1).
-- [ ] `accessFor` returns nothing for a person with no membership, for a member of another team, for an unknown slug and for a role outside `lead` and `member`. Code that hands a read a plain organization id, or an object built by hand, does not pass the type check.
-- [ ] Property test: for generated sets of organizations, members and events, no read ever returns a row of an organization other than the one its access was made for, and `publicEvent` never returns a revision that is not the accepted, published one.
-- [ ] Two events created with the same title get different ids (finding 4).
-- [ ] 1,000 generated ids are unique and match `[a-z0-9]{16}`.
-- [ ] An organization with `who_must_approve` missing is rejected; null is accepted (R12). A time zone the platform does not know is rejected (from `m1-17`).
-- [ ] The database itself refuses each of: a revision or history row whose organization is not its event's, a `published` event with no published revision, a published revision that is not `accepted`, a change to a saved revision's title, a change to a history row, and a second membership for one person in one organization.
-- [ ] `databaseAnswers` is true on a working database and false, without throwing, on one that fails.
-- [ ] A batch whose second write breaks a rule still leaves nothing behind, now on the real tables (`m1-03`'s proof, kept).
-- [ ] The lint rule reports a query written in a route, in each form review has seen slip past such rules (a computed name, a destructured method, an optional call), and passes the store.
+- [x] `eventFor(accessToA, idOfEventInOrgB)` returns nothing, and so does every other read (H1).
+- [x] `accessFor` returns nothing for a person with no membership, for a member of another team, for an unknown slug and for a role outside `lead` and `member`. Code that hands a read a plain organization id, or an object built by hand, does not pass the type check.
+- [x] Property test: for generated sets of organizations, members and events, no read ever returns a row of an organization other than the one its access was made for, and `publicEvent` never returns a revision that is not the accepted, published one.
+- [x] Two events created with the same title get different ids (finding 4).
+- [x] 1,000 generated ids are unique and match `[a-z0-9]{16}`.
+- [x] An organization with `who_must_approve` missing is rejected; null is accepted (R12). A time zone the platform does not know is rejected (from `m1-17`).
+- [x] The database itself refuses each of: a revision or history row whose organization is not its event's, a `published` event with no published revision, a published revision that is not `accepted`, a change to a saved revision's title, a change to a history row, and a second membership for one person in one organization.
+- [x] `databaseAnswers` is true on a working database and false, without throwing, on one that fails.
+- [x] A batch whose second write breaks a rule still leaves nothing behind, now on the real tables (`m1-03`'s proof, kept).
+- [x] The lint rule reports a query written in a route, in each form review has seen slip past such rules (a computed name, a destructured method, an optional call), and passes the store.
 
 Live
-- [ ] `test/live/store.ts` seeds a fresh database in one process, opens the same database in a second process, and reads the same rows back through the store.
+- [x] `test/live/store.ts` seeds a fresh database in one process, opens the same database in a second process, and reads the same rows back through the store.
 
 ### m1-06-rules
 
@@ -824,7 +824,7 @@ Live
 Not a PR since 9 December 2026. The number in brackets on each box is the PR that ticks it.
 
 Change
-- [ ] (05) Every start time is saved as an exact moment in UTC with the event's zone beside it, and the store refuses a zone the platform does not know.
+- [x] (05) Every start time is saved as an exact moment in UTC with the event's zone beside it, and the store refuses a zone the platform does not know.
 - [ ] (12) `time.ts` shows a moment in the event's zone with the zone named, for example "7:00 PM Eastern Time" (R17), using the platform's `Intl` and no package.
 - [ ] (11) `time.ts` turns a typed local date and time plus the team's zone into an instant. A local time that does not exist (clocks go forward) or happens twice (clocks go back) returns the form with a message. The New event form names the zone beside the field.
 - [ ] (10) The Events page shows times the same way.
@@ -837,7 +837,7 @@ Verification
 Unit
 - [ ] (11) 19:00 on 20 December 2026 in `America/New_York` is `2026-12-21T00:00:00Z`. The same wall time in `Asia/Tokyo` is `2026-12-20T10:00:00Z` (finding 6).
 - [ ] (11) 02:30 on 14 March 2027 in New York is rejected as not existing. 01:30 on 7 November 2027 is rejected as happening twice.
-- [ ] (05) `createOrganization`, which `create-team` calls, refuses a zone the platform does not know.
+- [x] (05) `createOrganization`, which `create-team` calls, refuses a zone the platform does not know.
 - [ ] (11) No source file contains a zone name outside tests and the dev seed.
 
 Live
