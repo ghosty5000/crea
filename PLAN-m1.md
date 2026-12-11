@@ -566,7 +566,7 @@ Depends on
 - [ ] `m1-07-store-writes` and `m1-08-membership-gate` merged.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table. `SCOPE_BASE=origin/m1-08-membership-gate npm run check-scope` passed on 11 December 2026. Five are protected rule files and need the founder's label: `app/lib/store.ts`, `scripts/lint/crea.ts`, `.oxlintrc.json`, `test/lint.test.ts` and `package.json`.
 
 Change
 - [x] Four scripts under `scripts/ops/`, each run as `npm run ops -- <command>`: `create-team <name> <slug> <time zone>` creates the WorkOS organization and the D1 row; `invite <slug> <email> <role>` sends a WorkOS invitation, which WorkOS emails and which expires in 7 days, and for a person removed before it writes an `invited` row in `membership_changes`, which is what lets the callback add them again; `remove-member <slug> <email>` deletes the D1 row first, then the WorkOS membership; `take-down <slug> <event id>` sets `taken_down` with a history row. Each prints what it did and is safe to run twice. Built on 11 December 2026 and proven against a stand-in for WorkOS's API (`test/lib/workos-stand-in.ts`), never against WorkOS itself; `docs/plan-fixes.md` holds what the plan left open (the new team's policy, removal by email, the left-behind WorkOS membership, `--local` and `--remote`). `--remote` has not been run.
