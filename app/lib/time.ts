@@ -48,3 +48,11 @@ export function showTime(instant: string, timeZone: string): ShownTime {
   const zone = ambiguous(at, timeZone) ? zonePart(at, timeZone, "long") : zoneName(at, timeZone);
   return { instant, date, time: `${clock} ${zone}` };
 }
+
+// The short form for a row in a list, such as "Sun, Dec 20, 2026 · 7:00 PM Eastern Time": the day in the event's zone
+// with the weekday and month cut short, then the same time and zone name as showTime.
+export function showShortTime(instant: string, timeZone: string): { instant: string; text: string } {
+  const { time } = showTime(instant, timeZone);
+  const day = new Intl.DateTimeFormat(LOCALE, { timeZone, weekday: "short", year: "numeric", month: "short", day: "numeric" }).format(new Date(instant));
+  return { instant, text: `${day} · ${time}` };
+}

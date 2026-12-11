@@ -60,9 +60,11 @@ const team = (slug: string, cookie?: string) => load("routes/team.tsx", `/o/${sl
 const teams = (cookie?: string) => load("routes/teams.tsx", "/teams", {}, cookie);
 
 test("a team's page shows the real team and person names in the top bar, to its lead and to its member", async () => {
-  for (const [userId, name] of [["user_ana", "Ana Ruiz"], ["user_sam", "Sam"]]) {
+  // Film Club has no events here, so the Events page `m1-10-events-home` adds is in its empty state: the lead's
+  // approval list is empty and the member has none.
+  for (const [userId, name, needsApproval] of [["user_ana", "Ana Ruiz", []], ["user_sam", "Sam", null]] as const) {
     const given = await team("film-club", await cookieFor(userId, PASSWORD));
-    assert.deepEqual(given.data, { organization: { name: "Film Club", slug: "film-club" }, member: { name } });
+    assert.deepEqual(given.data, { organization: { name: "Film Club", slug: "film-club" }, member: { name }, needsApproval, yours: [], published: [], teamHasNone: true });
     assert.deepEqual(given.headers.getSetCookie(), [], "a session the current key opened is handed no new cookie");
     const html = await page("routes/team.tsx", given.data);
     const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));

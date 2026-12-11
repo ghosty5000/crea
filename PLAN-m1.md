@@ -617,25 +617,25 @@ Depends on
 - [ ] `m1-04-crea-blue-shell`, `m1-07-store-writes`, `m1-08-membership-gate` and `m1-12-public-page` merged.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table. (`SCOPE_BASE=<the merge of m1-08 and m1-12> npm run check-scope` passes.)
 
 Change
-- [ ] `/o/<slug>` shows the Events page inside the shell, built in Crea Blue from `DESIGN.md`: rows and hairlines, no cards, sentence case. Sections in order: "Needs your approval" (leads only, hidden when empty), "Your proposals" with each status, "Published". Each row is the title, when, and status. Empty team: "No events yet. Propose the first one." with the New event button. Sign-in lands here (R17).
+- [x] `/o/<slug>` shows the Events page inside the shell, built in Crea Blue from `DESIGN.md`: rows and hairlines, no cards, sentence case. Sections in order: "Needs your approval" (leads only, hidden when empty), "Your proposals" with each status, "Published". Each row is the title, when, and status. Empty team: "No events yet. Propose the first one." with the New event button. Sign-in lands here (R17). (Sections are sorted by `sectionsFor` in `app/lib/events-home.ts`; how an event is placed is in `docs/plan-fixes.md`. Landing here is m1-08's `homeOf`, unchanged.)
 
 Result
-- [ ] A lead signs in and the first thing on the page is the proposal waiting for them.
+- [x] A lead signs in and the first thing on the page is the proposal waiting for them. ("Signs in" is a session the live script seals. At 375 x 667 px the first section is "Needs your approval" and its row, the 90-character title, ends 310 px down: `test/live/events-home.ts`, `first`.)
 
 Verification
 
 Unit
-- [ ] A lead with one pending proposal sees it under "Needs your approval". A member sees no such section.
-- [ ] A team with no events renders the empty sentence and one primary button.
-- [ ] The page for team A contains no title from team B.
+- [x] A lead with one pending proposal sees it under "Needs your approval". A member sees no such section.
+- [x] A team with no events renders the empty sentence and one primary button.
+- [x] The page for team A contains no title from team B.
 
 Live
-- [ ] `test/live/events-home.ts` seeds two teams and loads the page as each of four people. Pass predicate: each sees only their team's rows, in the section order above.
-- [ ] Design: the Events page, with rows and with the empty sentence, passes the design checks at 375 px and 1280 px.
-- [ ] Skill: `features/events-home.md` is added, and `verify.ts drive events-home` passes with its evidence kept after cleanup.
+- [x] `test/live/events-home.ts` seeds two teams and loads the page as each of four people. Pass predicate: each sees only their team's rows, in the section order above.
+- [x] Design: the Events page, with rows and with the empty sentence, passes the design checks at 375 px and 1280 px.
+- [x] Skill: `features/events-home.md` is added, and `verify.ts drive events-home` passes with its evidence kept after cleanup. (Passed on 11 December 2026 with the placeholder cookie password; 17 evidence files kept after `cleanup`.)
 
 Operator review
 - [ ] The operator has opened the page as a lead and as a member, in the sitting for its step.
