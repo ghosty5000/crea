@@ -473,7 +473,8 @@ test("on GitHub: a push that changes a protected file removes the label and fail
 });
 
 test("on GitHub: a protected file added or deleted since the label is a change", async () => {
-  for (const blobs of [{ "bbbbbbb:STACK.md": "s1" }, { "aaaaaaa:STACK.md": "s1" }]) {
+  const cases: Record<string, string>[] = [{ "bbbbbbb:STACK.md": "s1" }, { "aaaaaaa:STACK.md": "s1" }];
+  for (const blobs of cases) {
     const { gh, calls } = fakeGitHub({ ...later, blobs });
     assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
     assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`));
