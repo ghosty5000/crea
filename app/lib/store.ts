@@ -123,6 +123,25 @@ export async function accessFor(db: D1Database, userId: string, slug: string): P
   );
 }
 
+// The teams a person is on right now, by name, for the page a person lands on after sign-in. It reads memberships by
+// person, the one read that is not inside a single organization, and gives back only the slug and name of each team
+// accessFor would let this person into: a role or an approval policy this release does not know is left out here too.
+export async function teamsFor(db: D1Database, userId: string): Promise<{ slug: string; name: string }[]> {
+  if (!isId(userId)) return [];
+  const { results } = await db
+    .prepare(
+      `SELECT o.slug, o.name, m.role, o.who_must_approve
+       FROM memberships m JOIN organizations o ON o.id = m.organization_id
+       WHERE m.workos_user_id = ?
+       ORDER BY o.name, o.slug`,
+    )
+    .bind(userId)
+    .all<{ slug: string; name: string; role: string; who_must_approve: string | null }>();
+  return results
+    .filter((row) => ROLES.includes(row.role) && (row.who_must_approve === null || row.who_must_approve === "lead"))
+    .map((row) => ({ slug: row.slug, name: row.name }));
+}
+
 const REVISION_COLUMNS = "r.number, r.state, r.based_on, r.title, r.starts_at, r.time_zone, r.place, r.summary, r.created_by, r.decided_by, r.decided_at, r.created_at";
 
 // Copies the revision columns by name, so a row that also carries its event's columns gives up only these.
@@ -351,6 +370,51 @@ export async function addMember(db: D1Database, organizationId: string, input: N
     throw err;
   }
   return { member: { workos_user_id, organization_id: organizationId, role: role as Role, name }, created: true };
+}
+
+// What the sign-in callback did with one membership WorkOS holds. "removed" means the person's latest
+// membership_changes row in that team is a removal, which stands until the operator invites them again.
+export type Joined = "added" | "already_a_member" | "removed" | "no_such_team";
+
+// For the sign-in callback only: gives the person WorkOS says signed in a membership in the team WorkOS says they
+// are on, named by WorkOS's organization id. It never adds a person whose latest membership_changes row in that team
+// is `removed`, so a WorkOS membership left behind by a removal step that failed cannot let them back in. An `invited`
+// row after the removal, which the operator's invite command writes, is what lets them in again.
+//
+// The membership and its membership_changes row are saved in one batch. The first statement saves only when the
+// person has no row and their latest change is not a removal, and the second only when the first saved its one row.
+// D1 runs the batch as one transaction, so a removal that lands between this function's team lookup and its write still
+// wins: the first statement then sees the `removed` row and saves nothing. The person is the actor, because it is
+// their own sign-in that took up the membership.
+export async function addMemberFromWorkos(db: D1Database, workosOrgId: string, input: NewMember, now = new Date()): Promise<Joined> {
+  const given: Record<string, unknown> = typeof input === "object" && input !== null ? { ...input } : {};
+  const { workos_user_id, role, name } = given;
+  if (!isId(workosOrgId) || workosOrgId.length > 200) throw new Refusal("WorkOS organization id must be 1 to 200 characters");
+  if (!isId(workos_user_id) || workos_user_id.length > 200) throw new Refusal("workos_user_id must be 1 to 200 characters");
+  if (typeof role !== "string" || !ROLES.includes(role)) throw new Refusal('role must be "lead" or "member"');
+  if (typeof name !== "string" || [...name].length > 200) throw new Refusal("name must be at most 200 characters");
+  const organizationId = await db.prepare("SELECT id FROM organizations WHERE workos_org_id = ?").bind(workosOrgId).first<string>("id");
+  if (organizationId === null) return "no_such_team";
+  const at = now.toISOString();
+  const [saved] = await batch(db, [
+    db
+      .prepare(
+        `INSERT INTO memberships (organization_id, workos_user_id, role, name, created_at)
+         SELECT ?1, ?2, ?3, ?4, ?5
+         WHERE NOT EXISTS (SELECT 1 FROM memberships WHERE organization_id = ?1 AND workos_user_id = ?2)
+           AND coalesce((SELECT action FROM membership_changes WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1), '') <> 'removed'`,
+      )
+      .bind(organizationId, workos_user_id, role, name, at),
+    db
+      .prepare(
+        `INSERT INTO membership_changes (organization_id, workos_user_id, action, role, actor_kind, actor_id, at)
+         SELECT ?1, ?2, 'added', ?3, 'person', ?2, ?4 WHERE changes() = 1`,
+      )
+      .bind(organizationId, workos_user_id, role, at),
+  ]);
+  if (saved.meta.changes === 1) return "added";
+  const there = await db.prepare("SELECT 1 AS there FROM memberships WHERE organization_id = ? AND workos_user_id = ?").bind(organizationId, workos_user_id).first<number>("there");
+  return there === 1 ? "already_a_member" : "removed";
 }
 
 // How long a form shown to a person stays good for one submit.

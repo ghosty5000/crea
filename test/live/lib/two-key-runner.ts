@@ -17,7 +17,8 @@ const CURRENT = '"WORKOS_COOKIE_PASSWORD"]';
 // configuration react-router dev reads. scripts/live.ts is copied because it starts a runner in the folder it sits in.
 const COPIED = ["app", "workers", "public", "migrations", "scripts/live.ts", "package.json", "vite.config.ts", "react-router.config.ts", "tsconfig.json", "tsconfig.cloudflare.json", "tsconfig.node.json"];
 
-export type TwoKeyRunner = { url: string; stop: () => Promise<void> };
+// `stateDir` is the folder that holds this runner's database, for a script that must put rows in it.
+export type TwoKeyRunner = { url: string; stateDir: string; stop: () => Promise<void> };
 
 // Starts the copy's runner with `previousPassword` as its previous key. Every other key comes from this process's
 // environment, as it does for the runner npm run live started. `stop` ends the runner and deletes the copy.
@@ -57,6 +58,7 @@ export async function startTwoKeyRunner(previousPassword: string): Promise<TwoKe
     process.prependListener("exit", kill);
     return {
       url: runner.url,
+      stateDir: runner.stateDir,
       stop: async () => {
         await stopRunner(runner);
         for (const signal of ["SIGINT", "SIGTERM"] as const) process.removeListener(signal, kill);

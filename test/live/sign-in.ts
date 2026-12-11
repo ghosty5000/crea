@@ -2,16 +2,18 @@
 // Prints one JSON object. If CREA_EVIDENCE_DIR is set, saves each page it fetched there, without any
 // cookie value, code or password.
 //
-// It always checks Crea's own half of sign-in: signed-out and garbled requests go to /sign-in, /sign-in
-// sends the browser to WorkOS with this runner's own callback address, /callback refuses a state it did
-// not hand out, and a session sealed here with WORKOS_COOKIE_PASSWORD makes /whoami show its email
-// and pass the design check (DESIGN.md). Then it presses Sign out with that session: POST /sign-out clears
-// the cookie and sends the browser to WorkOS's logout address, which this script does not follow, and the
-// same POST with no cookie lands on /sign-in.
+// It always checks Crea's own half of sign-in: signed-out and garbled requests for a team's page go to /sign-in,
+// /sign-in sends the browser to WorkOS with this runner's own callback address, /callback refuses a state it did
+// not hand out, and a session sealed here with WORKOS_COOKIE_PASSWORD makes the person's team page, /o/film-club,
+// show the team's and the person's name in its top bar and pass the design check (DESIGN.md). Then it presses
+// Sign out with that session: POST /sign-out clears the cookie and sends the browser to WorkOS's logout address,
+// which this script does not follow, and the same POST with no cookie lands on /sign-in.
 // Then a planned key change (docs/runbook.md, "Changing the cookie key"), on a second runner that holds two cookie
-// keys: a session sealed here with the previous key still shows its email, and comes back sealed with the current
-// key, which signs the next request in. A session sealed with a made-up key goes to /sign-in. The first runner
-// holds no previous key, as after the leak procedure, and there the same old session goes to /sign-in.
+// keys: a session sealed here with the previous key still opens the team page, and comes back sealed with the
+// current key, which signs the next request in. A session sealed with a made-up key goes to /sign-in. The first
+// runner holds no previous key, as after the leak procedure, and there the same old session goes to /sign-in.
+// The team page is behind the team gate, which reads the memberships table, so the script first puts its person on
+// Film Club in the database of each runner it asks (test/live/lib/gate-runner.ts says which runner that is).
 // With WORKOS_TEST_EMAIL and WORKOS_TEST_PASSWORD set (Doppler config dev) it also asks WorkOS staging
 // two things: does it accept this runner's callback address, and does it know the test person's password.
 // Typing that password into WorkOS's hosted page needs a real browser, which this script does not drive.
@@ -22,9 +24,14 @@ import { join } from "node:path";
 import { readSession, sessionCookie } from "../../app/lib/auth.ts";
 import type { LiveResult } from "../../scripts/live.ts";
 import { designChecks } from "./lib/design-checks.ts";
+import type { Served } from "./lib/gate-runner.ts";
+import { served, store } from "./lib/gate-runner.ts";
+import { FILM_CLUB } from "./lib/gate-store.ts";
 import { startTwoKeyRunner } from "./lib/two-key-runner.ts";
 
-const base = process.env.CREA_URL;
+// The runner asked: the one npm run live or verify.ts drive gave, or this script's own when the given one came
+// without its state folder. Set once, before the first request.
+let base = process.env.CREA_URL;
 const evidence = process.env.CREA_EVIDENCE_DIR;
 const cookiePassword = process.env.WORKOS_COOKIE_PASSWORD;
 const testEmail = process.env.WORKOS_TEST_EMAIL;
@@ -36,10 +43,20 @@ const LOGOUT = "https://api.workos.com/user_management/sessions/logout";
 const PUBLIC = "192.0.2.1";
 // sessionCookie's devBuild: this script only ever runs against the local runner, where the placeholder password of checks.yml is allowed.
 const LOCAL_RUNNER = true;
-// A session sealed here never came from WorkOS, so its session id is a stand-in. /whoami does not use it, and
+// A session sealed here never came from WorkOS, so its session id is a stand-in. The team page does not use it, and
 // /sign-out puts it in the logout address, which is never followed.
 const SESSION_ID = "session_live_script";
 const NOT_DRIVEN = "not driven: typing the password into WorkOS's hosted page needs a real browser";
+// The page that shows who is signed in: the person's own team's page. It took over from /whoami.
+const TEAM_PAGE = `/o/${FILM_CLUB.slug}`;
+// The name the script's person has on the team, which the top bar shows.
+const NAME = "Live Script";
+
+// Puts the script's person on Film Club in the database kept in `stateDir`, so the team gate lets them through.
+async function onTheTeam(stateDir: string, person: Person): Promise<void> {
+  await store(stateDir, "seed");
+  await store(stateDir, "add", FILM_CLUB.slug, person.userId, "member", NAME);
+}
 
 type Got = { status: number; body: string; location: string | null; cookies: string[]; cacheControl: string | null };
 
@@ -161,7 +178,9 @@ async function testPerson(): Promise<{ status: number; code?: string; person?: P
   return { status: res.status, code, person };
 }
 
-const shows = (got: Got, email: string) => got.status === 200 && got.body.includes(`Signed in as ${email}`);
+// The team page as its member sees it: the team's name and their own in the top bar.
+const shows = (got: Got) => got.status === 200 && got.body.includes(`>${FILM_CLUB.name}<`) && got.body.includes(`>${NAME}<`);
+const SHOWN = `${FILM_CLUB.name} and ${NAME} in the top bar`;
 const sessionCookies = (got: Got) => got.cookies.filter((c) => name(c) === "crea-session");
 
 // A planned key change and the leak procedure, as a signed-in person meets them. The made-up previous key lives
@@ -174,20 +193,21 @@ async function keyChange(person: Person, currentPassword: string): Promise<KeyCh
   const previousPassword = randomBytes(32).toString("base64url");
   const twoKeys = await startTwoKeyRunner(previousPassword);
   const drive = async (): Promise<KeyChange> => {
+    await onTheTeam(twoKeys.stateDir, person);
     const address = new URL(twoKeys.url);
     const old = pair(await sessionCookie(session, previousPassword, address, LOCAL_RUNNER));
 
     // The person's next click after the change: the previous key opens their session.
-    const first = await get("/whoami", "11-key-change-previous-key.txt", old, "GET", twoKeys.url);
-    if (!shows(first, person.email)) problems.push(`GET /whoami with a session sealed with the previous key returned ${first.status} without "Signed in as ${person.email}", on a runner that holds that key as WORKOS_COOKIE_PASSWORD_PREVIOUS`);
-    problems.push(...cacheProblems(first, "GET /whoami with a session sealed with the previous key", "private, no-store"));
+    const first = await get(TEAM_PAGE, "11-key-change-previous-key.txt", old, "GET", twoKeys.url);
+    if (!shows(first)) problems.push(`GET ${TEAM_PAGE} with a session sealed with the previous key returned ${first.status} without ${SHOWN}, on a runner that holds that key as WORKOS_COOKIE_PASSWORD_PREVIOUS`);
+    problems.push(...cacheProblems(first, `GET ${TEAM_PAGE} with a session sealed with the previous key`, "private, no-store"));
     const [fresh, ...more] = sessionCookies(first);
     const age = fresh ? Number(/^Max-Age=(\d+)$/.exec(flags(fresh).find((flag) => flag.startsWith("Max-Age=")) ?? "")?.[1]) : NaN;
     let sealedWithCurrent = false;
     let next: Got | undefined;
     if (!fresh || more.length > 0 || pair(fresh) === old || !["Path=/", "HttpOnly", "SameSite=Lax"].every((flag) => flags(fresh).includes(flag)) || !(age >= 1 && age <= 7 * 24 * 60 * 60)) {
       problems.push(
-        `GET /whoami with a session sealed with the previous key set ${sessionCookies(first).map((c) => `crea-session (${flags(c).join("; ")})`).join(", ") || "no session cookie"}, not one new crea-session that is HttpOnly, SameSite=Lax and lasts at most 7 days`,
+        `GET ${TEAM_PAGE} with a session sealed with the previous key set ${sessionCookies(first).map((c) => `crea-session (${flags(c).join("; ")})`).join(", ") || "no session cookie"}, not one new crea-session that is HttpOnly, SameSite=Lax and lasts at most 7 days`,
       );
     } else {
       // The new cookie is sealed with the current key: that key alone opens it here, and the previous key alone does not.
@@ -195,26 +215,26 @@ async function keyChange(person: Person, currentPassword: string): Promise<KeyCh
       const byCurrent = await readSession(asking, currentPassword, LOCAL_RUNNER);
       const byPrevious = await readSession(asking, previousPassword, LOCAL_RUNNER);
       sealedWithCurrent = byCurrent?.email === person.email && byCurrent.userId === person.userId && byCurrent.sessionId === SESSION_ID && byPrevious === null;
-      if (!sealedWithCurrent) problems.push(`the cookie /whoami handed back ${byCurrent ? "opens" : "does not open"} with WORKOS_COOKIE_PASSWORD and ${byPrevious ? "opens" : "does not open"} with the previous key, so it was not sealed again with the current key`);
+      if (!sealedWithCurrent) problems.push(`the cookie ${TEAM_PAGE} handed back ${byCurrent ? "opens" : "does not open"} with WORKOS_COOKIE_PASSWORD and ${byPrevious ? "opens" : "does not open"} with the previous key, so it was not sealed again with the current key`);
 
       // The next request carries the new cookie, and is still signed in. It is given no further cookie.
-      next = await get("/whoami", "12-key-change-next-request.txt", pair(fresh), "GET", twoKeys.url);
-      if (!shows(next, person.email)) problems.push(`the next GET /whoami, with the cookie sealed with the current key, returned ${next.status} without "Signed in as ${person.email}"`);
-      if (sessionCookies(next).length > 0) problems.push("the next GET /whoami, with the cookie sealed with the current key, was handed another session cookie");
-      problems.push(...cacheProblems(next, "the next GET /whoami after a key change", "private, no-store"));
+      next = await get(TEAM_PAGE, "12-key-change-next-request.txt", pair(fresh), "GET", twoKeys.url);
+      if (!shows(next)) problems.push(`the next GET ${TEAM_PAGE}, with the cookie sealed with the current key, returned ${next.status} without ${SHOWN}`);
+      if (sessionCookies(next).length > 0) problems.push(`the next GET ${TEAM_PAGE}, with the cookie sealed with the current key, was handed another session cookie`);
+      problems.push(...cacheProblems(next, `the next GET ${TEAM_PAGE} after a key change`, "private, no-store"));
     }
 
     const madeUp = pair(await sessionCookie(session, randomBytes(32).toString("base64url"), address, LOCAL_RUNNER));
-    const stranger = await get("/whoami", "13-key-change-made-up-key.txt", madeUp, "GET", twoKeys.url);
+    const stranger = await get(TEAM_PAGE, "13-key-change-made-up-key.txt", madeUp, "GET", twoKeys.url);
     if (stranger.status !== 302 || stranger.location !== "/sign-in" || sessionCookies(stranger).length > 0) {
-      problems.push(`GET /whoami with a session sealed with a made-up key returned ${stranger.status} to ${stranger.location} and set ${stranger.cookies.map(name).join(", ") || "no cookie"}, not a 302 to /sign-in without a session`);
+      problems.push(`GET ${TEAM_PAGE} with a session sealed with a made-up key returned ${stranger.status} to ${stranger.location} and set ${stranger.cookies.map(name).join(", ") || "no cookie"}, not a 302 to /sign-in without a session`);
     }
 
     // The leak procedure leaves a Worker with a new current key and no previous key. The first runner is one:
     // it never held the key this session was sealed with.
-    const afterLeak = await get("/whoami", "14-no-previous-key.txt", old);
+    const afterLeak = await get(TEAM_PAGE, "14-no-previous-key.txt", old);
     if (afterLeak.status !== 302 || afterLeak.location !== "/sign-in" || sessionCookies(afterLeak).length > 0) {
-      problems.push(`GET /whoami with a session sealed with a key the runner does not hold returned ${afterLeak.status} to ${afterLeak.location} and set ${afterLeak.cookies.map(name).join(", ") || "no cookie"}, not a 302 to /sign-in without a session`);
+      problems.push(`GET ${TEAM_PAGE} with a session sealed with a key the runner does not hold returned ${afterLeak.status} to ${afterLeak.location} and set ${afterLeak.cookies.map(name).join(", ") || "no cookie"}, not a 302 to /sign-in without a session`);
     }
     return {
       problems,
@@ -233,19 +253,19 @@ async function keyChange(person: Person, currentPassword: string): Promise<KeyCh
   return driven;
 }
 
-async function check(): Promise<LiveResult> {
+async function check(stateDir: string): Promise<LiveResult> {
   const problems: string[] = [];
 
-  const signedOut = await get("/whoami", "1-whoami-signed-out.txt");
+  const signedOut = await get(TEAM_PAGE, "1-team-page-signed-out.txt");
   if (signedOut.status !== 302 || signedOut.location !== "/sign-in") {
-    problems.push(`GET /whoami with no cookie returned ${signedOut.status} to ${signedOut.location}, not a 302 to /sign-in`);
+    problems.push(`GET ${TEAM_PAGE} with no cookie returned ${signedOut.status} to ${signedOut.location}, not a 302 to /sign-in`);
   }
-  problems.push(...cacheProblems(signedOut, "GET /whoami with no cookie", "private, no-store"));
-  const garbled = await get("/whoami", "2-whoami-garbled-cookie.txt", "crea-session=not-a-sealed-session");
+  problems.push(...cacheProblems(signedOut, `GET ${TEAM_PAGE} with no cookie`, "private, no-store"));
+  const garbled = await get(TEAM_PAGE, "2-team-page-garbled-cookie.txt", "crea-session=not-a-sealed-session");
   if (garbled.status !== 302 || garbled.location !== "/sign-in") {
-    problems.push(`GET /whoami with a garbled cookie returned ${garbled.status} to ${garbled.location}, not a 302 to /sign-in`);
+    problems.push(`GET ${TEAM_PAGE} with a garbled cookie returned ${garbled.status} to ${garbled.location}, not a 302 to /sign-in`);
   }
-  problems.push(...cacheProblems(garbled, "GET /whoami with a garbled cookie", "private, no-store"));
+  problems.push(...cacheProblems(garbled, `GET ${TEAM_PAGE} with a garbled cookie`, "private, no-store"));
 
   const signIn = await get("/sign-in", "3-sign-in.txt");
   problems.push(...signInProblems(signIn, base as string));
@@ -294,20 +314,22 @@ async function check(): Promise<LiveResult> {
     };
   }
 
-  let whoami: Got | undefined;
+  let teamPage: Got | undefined;
   let signOut: Got | undefined;
   let keyChangeFacts: Record<string, unknown> = {};
   if (!cookiePassword) {
     problems.push("WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed and the Worker has no password to open one with");
   } else {
+    await onTheTeam(stateDir, person);
     const cookie = pair(await sessionCookie({ ...person, sessionId: SESSION_ID }, cookiePassword, new URL(base as string), LOCAL_RUNNER));
-    whoami = await get("/whoami", "7-whoami-signed-in.txt", cookie);
-    if (!shows(whoami, person.email)) {
-      problems.push(`GET /whoami with a session sealed here returned ${whoami.status} without "Signed in as ${person.email}"; the Worker did not open it with the same WORKOS_COOKIE_PASSWORD`);
+    teamPage = await get(TEAM_PAGE, "7-team-page-signed-in.txt", cookie);
+    if (!shows(teamPage)) {
+      problems.push(`GET ${TEAM_PAGE} with a session sealed here returned ${teamPage.status} without ${SHOWN}; the Worker did not open it with the same WORKOS_COOKIE_PASSWORD, or the person is not on the team`);
     }
-    problems.push(...cacheProblems(whoami, "GET /whoami with a session sealed here", "private, no-store"));
-    const design = await designChecks(`${base}/whoami`, [{ name: name(cookie), value: cookie.slice(cookie.indexOf("=") + 1), url: base as string }]);
-    if (design.length > 0) problems.push(`the design checks failed on /whoami signed in: ${design.join("; ")}`);
+    problems.push(...cacheProblems(teamPage, `GET ${TEAM_PAGE} with a session sealed here`, "private, no-store"));
+    const slug = FILM_CLUB.slug;
+    const design = await designChecks(`${base}/o/${slug}`, [{ name: name(cookie), value: cookie.slice(cookie.indexOf("=") + 1), url: base as string }]);
+    if (design.length > 0) problems.push(`the design checks failed on ${TEAM_PAGE} signed in: ${design.join("; ")}`);
 
     const byLink = await get("/sign-out", "8-sign-out-get.txt", cookie);
     if (byLink.status !== 405 || byLink.cookies.length > 0) {
@@ -330,8 +352,9 @@ async function check(): Promise<LiveResult> {
     signIn: signIn.status,
     callbackAddress: signIn.location ? new URL(signIn.location).searchParams.get("redirect_uri") : null,
     wrongState: refused.status,
-    whoami: whoami?.status,
-    email: whoami && shows(whoami, person.email) ? person.email : null,
+    teamPage: teamPage?.status,
+    // The person the session was sealed for, once their team page opened for them.
+    email: teamPage && shows(teamPage) ? person.email : null,
     signOut: signOut?.status,
     signOutAddress: signOut?.location ? signOut.location.split("?")[0] : null,
     signOutReturnTo: signOut?.location ? new URL(signOut.location, base).searchParams.get("return_to") : null,
@@ -343,13 +366,14 @@ async function check(): Promise<LiveResult> {
   return { ok: false, error: `${problems.join("; ")}, run ${NEXT}`, ...result };
 }
 
-// 1 warmup and 10 timed GET /whoami with a valid session cookie.
-async function bench(): Promise<LiveResult> {
+// 1 warmup and 10 timed GET of the team page with a valid session cookie.
+async function bench(stateDir: string): Promise<LiveResult> {
   const person = { userId: "user_live_script", email: "live-script@example.com" };
+  await onTheTeam(stateDir, person);
   const cookie = pair(await sessionCookie({ ...person, sessionId: SESSION_ID }, cookiePassword as string, new URL(base as string), LOCAL_RUNNER));
   const once = async () => {
-    const res = await fetch(`${base}/whoami`, { redirect: "manual", headers: { Cookie: cookie } });
-    return res.status === 200 && (await res.text()).includes(`Signed in as ${person.email}`);
+    const res = await fetch(`${base}${TEAM_PAGE}`, { redirect: "manual", headers: { Cookie: cookie } });
+    return shows({ status: res.status, body: await res.text(), location: null, cookies: [], cacheControl: null });
   };
   await once();
   const times: number[] = [];
@@ -364,22 +388,27 @@ async function bench(): Promise<LiveResult> {
   const round = (n: number) => Number(n.toFixed(3));
   const numbers = { median: round((times[4] + times[5]) / 2), range: round(times[9] - times[0]), min: round(times[0]), max: round(times[9]), errors, n: 10 };
   if (errors === 0) return { ok: true, ...numbers };
-  return { ok: false, error: `${errors} of 10 GET /whoami with a session cookie did not show the email, run ${NEXT}`, ...numbers };
+  return { ok: false, error: `${errors} of 10 GET ${TEAM_PAGE} with a session cookie did not show ${SHOWN}, run ${NEXT}`, ...numbers };
 }
 
 let result: LiveResult;
 if (!base) {
   result = { ok: false, error: `CREA_URL is not set, run ${NEXT}` };
 } else {
+  let runner: Served | undefined;
   try {
-    if (process.argv.includes("--bench")) {
-      result = cookiePassword ? await bench() : { ok: false, error: `WORKOS_COOKIE_PASSWORD is not set, run ${NEXT} --bench` };
+    if (process.argv.includes("--bench") && !cookiePassword) {
+      result = { ok: false, error: `WORKOS_COOKIE_PASSWORD is not set, run ${NEXT} --bench` };
     } else {
-      result = await check();
+      runner = await served(base);
+      base = runner.base;
+      result = { ...(process.argv.includes("--bench") ? await bench(runner.stateDir) : await check(runner.stateDir)), runner: runner.own ? "own" : "given" };
     }
   } catch (err) {
     result = { ok: false, error: `${(err as Error).message} for ${base}, run ${NEXT}` };
   }
+  // The first error is the one to report; a runner that did not stop is printed beside it.
+  await runner?.stop().catch((err) => console.error(`sign-in: the script's own runner did not stop (${(err as Error).message})`));
 }
 console.log(JSON.stringify(result));
 if (!result.ok) process.exitCode = 1;

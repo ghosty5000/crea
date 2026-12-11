@@ -17,7 +17,7 @@ fc.configureGlobal({ includeErrorInReport: true });
 
 // The build argument of auth.ts: false is a deployed build, which is the one strangers reach.
 const DEPLOYED = false;
-const ADDRESS = new URL("https://crea.amuir8274.workers.dev/whoami");
+const ADDRESS = new URL("https://crea.amuir8274.workers.dev/o/film-club");
 const SECOND = 1000;
 const SEVEN_DAYS = 7 * 24 * 60 * 60 * SECOND;
 const MARK = "v1.";

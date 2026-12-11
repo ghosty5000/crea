@@ -188,11 +188,15 @@ function refused(address: URL): Response {
   });
 }
 
-// WorkOS's answer comes from outside, so it is read as unknown and only an id, an email and the session id
-// are taken from it. WorkOS gives the session id in one place, the sid claim of the access token. That token
-// is not kept, and neither is the refresh token. Its signature is not checked: it arrived over TLS from
-// WorkOS itself, in answer to Crea's own key, as the user beside it did.
-async function personFrom(answer: Response): Promise<Session | null> {
+// The person WorkOS says signed in: the session to seal, and the name WorkOS holds for them, which is empty when
+// WorkOS holds none. The name is not sealed into the cookie. The callback hands it to `arrive`.
+export type SignedIn = { session: Session; name: string };
+
+// WorkOS's answer comes from outside, so it is read as unknown and only an id, an email, the session id and
+// the person's first and last name are taken from it. WorkOS gives the session id in one place, the sid claim
+// of the access token. That token is not kept, and neither is the refresh token. Its signature is not checked:
+// it arrived over TLS from WorkOS itself, in answer to Crea's own key, as the user beside it did.
+async function personFrom(answer: Response): Promise<SignedIn | null> {
   if (!answer.ok) return null;
   try {
     const { user, access_token } = (await answer.json()) as { user?: Record<string, unknown>; access_token?: unknown };
@@ -200,7 +204,8 @@ async function personFrom(answer: Response): Promise<Session | null> {
     if (typeof access_token !== "string") return null;
     const { sid } = JSON.parse(new TextDecoder().decode(fromBase64Url(access_token.split(".")[1]))) as { sid?: unknown };
     if (typeof sid !== "string" || !sid) return null;
-    return { userId: user.id, email: user.email, sessionId: sid };
+    const name = [user.first_name, user.last_name].flatMap((part) => (typeof part === "string" && part.trim() ? [part.trim()] : [])).join(" ");
+    return { session: { userId: user.id, email: user.email, sessionId: sid }, name };
   } catch {
     return null;
   }
@@ -208,7 +213,10 @@ async function personFrom(answer: Response): Promise<Session | null> {
 
 // GET /callback. WorkOS sends the browser here with a one-time code. The code is accepted only with the
 // state this browser was given at /sign-in, then swapped at WorkOS for the person, once.
-export async function finishSignIn(request: Request, keys: Keys, devBuild: boolean): Promise<Response> {
+// `arrive` is the caller's part, run once WorkOS has said who signed in: it copies the person's WorkOS memberships
+// and answers with the address on this site to land on (app/lib/landing.ts). It is never run for a refused
+// sign-in. If it throws, the sign-in is an error and no session is set.
+export async function finishSignIn(request: Request, keys: Keys, devBuild: boolean, arrive: (person: SignedIn) => Promise<string>): Promise<Response> {
   // Checked before WorkOS is asked anything, so a bad key never uses up the person's one-time code.
   await checkKeys(keys, devBuild);
   const address = new URL(request.url);
@@ -243,8 +251,8 @@ export async function finishSignIn(request: Request, keys: Keys, devBuild: boole
     console.error(`sign-in: WorkOS answered the code with ${answer.status} and no person with a session id`);
     return refused(address);
   }
-  const headers = new Headers({ Location: "/whoami", "Cache-Control": "no-store" });
-  headers.append("Set-Cookie", await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, address, devBuild));
+  const headers = new Headers({ Location: await arrive(person), "Cache-Control": "no-store" });
+  headers.append("Set-Cookie", await sessionCookie(person.session, keys.WORKOS_COOKIE_PASSWORD, address, devBuild));
   headers.append("Set-Cookie", `${SIGN_IN_COOKIE}=; ${cookieFlags(address, 0)}`);
   return new Response(null, { status: 302, headers });
 }

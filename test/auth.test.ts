@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { finishSignIn, openSession, readSession, sessionCookie, signOut, startSignIn } from "../app/lib/auth.ts";
+import type { SignedIn } from "../app/lib/auth.ts";
 
 const keys = {
   WORKOS_API_KEY: "placeholder-not-a-key",
@@ -20,10 +21,20 @@ const DEPLOYED = false;
 const HTTPS = new URL("https://crea.amuir8274.workers.dev/callback");
 const LOCAL = new URL("http://127.0.0.1:5173/callback");
 
+// Where a signed-in request is read since `m1-08-membership-gate` deleted /whoami: a team's page.
+const TEAM_PAGE = "/o/film-club";
+// The callback's `arrive`, which the route gives it (app/lib/landing.ts): it is told who signed in and names the
+// address to land on. This one keeps what it was told, so a test can see that it ran, and for whom.
+const arrivals: SignedIn[] = [];
+const arrive = async (who: SignedIn) => {
+  arrivals.push(who);
+  return TEAM_PAGE;
+};
+
 // What a browser sends back for one Set-Cookie value: its name and value, without the flags.
 const pair = (setCookie: string) => setCookie.split(";")[0];
 const flags = (setCookie: string) => setCookie.split("; ").slice(1);
-const asking = (cookie?: string) => new Request("https://crea.amuir8274.workers.dev/whoami", { headers: cookie ? { Cookie: cookie } : {} });
+const asking = (cookie?: string) => new Request(`https://crea.amuir8274.workers.dev${TEAM_PAGE}`, { headers: cookie ? { Cookie: cookie } : {} });
 
 // auth.ts's key and cipher, rebuilt here so a test can hold cookies auth.ts would never make: one from before
 // the mark, one sealed under another mark, or one whose record is missing a field.
@@ -222,12 +233,13 @@ const accessToken = (claims: unknown) => `${btoa(JSON.stringify({ alg: "RS256" }
 const signedIn = () =>
   Response.json({ user: workosUser, access_token: accessToken({ sub: "user_01TEST", sid: "session_01TEST", exp: inAnHour() }), refresh_token: "a-refresh-token" });
 
-test("the callback swaps the code for the person at WorkOS, sets the session cookie and lands on /whoami", async (t) => {
+test("the callback swaps the code for the person at WorkOS, sets the session cookie and lands where `arrive` says, which is told who signed in", async (t) => {
   for (const origin of ["https://crea.amuir8274.workers.dev", "http://127.0.0.1:61234"]) {
     const { to, cookie } = await begin(`${origin}/sign-in`);
     const state = to.searchParams.get("state");
     const calls = workos(t, signedIn);
-    const res = await finishSignIn(new Request(`${origin}/callback?code=the-code&state=${state}`, { headers: { Cookie: pair(cookie) } }), keys, DEPLOYED);
+    arrivals.length = 0;
+    const res = await finishSignIn(new Request(`${origin}/callback?code=the-code&state=${state}`, { headers: { Cookie: pair(cookie) } }), keys, DEPLOYED, arrive);
 
     const verifier = pair(cookie).split(".")[1];
     assert.deepEqual(calls, [
@@ -238,9 +250,11 @@ test("the callback swaps the code for the person at WorkOS, sets the session coo
       },
     ]);
     assert.equal(res.status, 302);
-    assert.equal(res.headers.get("Location"), "/whoami");
+    assert.equal(res.headers.get("Location"), TEAM_PAGE);
+    // `arrive` ran once, for the person WorkOS named, with the first name WorkOS holds for them.
+    assert.deepEqual(arrivals, [{ session: person, name: "Lee" }]);
     const [session, used] = res.headers.getSetCookie();
-    assert.deepEqual(await readSession(new Request(`${origin}/whoami`, { headers: { Cookie: pair(session) } }), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person);
+    assert.deepEqual(await readSession(new Request(`${origin}${TEAM_PAGE}`, { headers: { Cookie: pair(session) } }), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED), person);
     for (const flag of ["HttpOnly", "SameSite=Lax"]) assert.ok(flags(session).includes(flag));
     assert.equal(flags(session).includes("Secure"), origin.startsWith("https:"));
     // Sealing hides what is inside, so its size is the proof: the same as a cookie made from the person alone, with no token.
@@ -266,11 +280,13 @@ test("the callback refuses, without asking WorkOS and without a session, when th
     new Request(`${address}?error=access_denied&state=${state}`, { headers: { Cookie: pair(mine.cookie) } }),
     new Request(`${address}?code=the-code&state=`, { headers: { Cookie: `${pair(mine.cookie).split("=")[0]}=.` } }),
   ];
+  arrivals.length = 0;
   for (const request of refused) {
     const calls = workos(t, signedIn);
-    const res = await finishSignIn(request, keys, DEPLOYED);
+    const res = await finishSignIn(request, keys, DEPLOYED, arrive);
     assert.equal(res.status, 400, request.url);
     assert.deepEqual(calls, []);
+    assert.deepEqual(arrivals, [], "`arrive` ran for a sign-in that was refused");
     assert.ok(res.headers.getSetCookie().every((c) => flags(c).includes("Max-Age=0")), "no session cookie is set");
     t.mock.restoreAll();
   }
@@ -295,19 +311,19 @@ test("the callback sets no session when WorkOS refuses the code or answers witho
     () => new Response("<html>bad gateway</html>", { status: 502 }),
     () => new Response("not json"),
   ];
+  arrivals.length = 0;
   for (const answer of answers) {
     const { to, cookie } = await begin("https://crea.amuir8274.workers.dev/sign-in");
     const calls = workos(t, answer);
     const res = await finishSignIn(
-      new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }),
-      keys,
-      DEPLOYED,
+      new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), keys, DEPLOYED, arrive,
     );
     assert.equal(calls.length, 1);
     assert.equal(res.status, 400);
     assert.ok(res.headers.getSetCookie().every((c) => flags(c).includes("Max-Age=0")), "no session cookie is set");
     t.mock.restoreAll();
   }
+  assert.deepEqual(arrivals, [], "`arrive` ran for a sign-in that WorkOS refused");
 });
 
 test("the callback gives the retry answer, clears the sign-in cookie and asks once when WorkOS cannot be reached (CodeRabbit 4808237693)", async (t) => {
@@ -317,9 +333,7 @@ test("the callback gives the retry answer, clears the sign-in cookie and asks on
   });
   const logged = t.mock.method(console, "error", () => {});
   const res = await finishSignIn(
-    new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }),
-    keys,
-    DEPLOYED,
+    new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), keys, DEPLOYED, arrive,
   );
   assert.equal(res.status, 400);
   assert.match(await res.text(), /Open \/sign-in to try again/);
@@ -351,9 +365,7 @@ test("the callback asks WorkOS with a deadline, and gives the retry answer and a
   });
   const logged = t.mock.method(console, "error", () => {});
   const answer = finishSignIn(
-    new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }),
-    keys,
-    DEPLOYED,
+    new Request(`https://crea.amuir8274.workers.dev/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), keys, DEPLOYED, arrive,
   );
   await asking;
   assert.deepEqual(
@@ -382,7 +394,7 @@ test("no cache may keep an answer of /sign-in or /callback, which carry one brow
   const callback = async (answer: () => Response, state?: string) => {
     const { res, to, cookie } = await begin(`${origin}/sign-in`);
     workos(t, answer);
-    const back = await finishSignIn(new Request(`${origin}/callback?code=the-code&state=${state ?? to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), keys, DEPLOYED);
+    const back = await finishSignIn(new Request(`${origin}/callback?code=the-code&state=${state ?? to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), keys, DEPLOYED, arrive);
     t.mock.restoreAll();
     return { signIn: res, back };
   };
@@ -403,13 +415,13 @@ test("the callback on a deployed build with the placeholder cookie password is a
   const placeholderKeys = { ...keys, WORKOS_COOKIE_PASSWORD: PLACEHOLDER };
   const callback = async (origin: string, build: boolean) => {
     const { to, cookie } = await begin(`${origin}/sign-in`);
-    return finishSignIn(new Request(`${origin}/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), placeholderKeys, build);
+    return finishSignIn(new Request(`${origin}/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), placeholderKeys, build, arrive);
   };
   workos(t, signedIn);
   await assert.rejects(callback("https://crea.amuir8274.workers.dev", DEPLOYED), /WORKOS_COOKIE_PASSWORD is a placeholder/);
   const res = await callback("http://127.0.0.1:61234", DEV);
   assert.equal(res.status, 302);
-  assert.deepEqual(await readSession(new Request("http://127.0.0.1:61234/whoami", { headers: { Cookie: pair(res.headers.getSetCookie()[0]) } }), PLACEHOLDER, DEV), person);
+  assert.deepEqual(await readSession(new Request(`http://127.0.0.1:61234${TEAM_PAGE}`, { headers: { Cookie: pair(res.headers.getSetCookie()[0]) } }), PLACEHOLDER, DEV), person);
 });
 
 const LOGOUT = "https://api.workos.com/user_management/sessions/logout";
@@ -519,7 +531,7 @@ const DAY = 24 * 60 * 60 * 1000;
 test("a session sealed with the previous key opens, and comes back sealed with the current key", async () => {
   for (const origin of [ORIGINS[0], ORIGINS[2]]) {
     const old = await sealedFor(person, origin, DEPLOYED, PREVIOUS);
-    const opened = await openSession(new Request(`${origin}/whoami`, { headers: { Cookie: `theme=dark; ${old}` } }), keys.WORKOS_COOKIE_PASSWORD, PREVIOUS, DEPLOYED);
+    const opened = await openSession(new Request(`${origin}${TEAM_PAGE}`, { headers: { Cookie: `theme=dark; ${old}` } }), keys.WORKOS_COOKIE_PASSWORD, PREVIOUS, DEPLOYED);
     assert.deepEqual(opened?.session, person);
     const resealed = opened?.resealed ?? "";
     assert.match(pair(resealed), /^crea-session=v1\.[\w-]+$/);
@@ -634,7 +646,7 @@ test("during a key change the callback seals with the current key, and a bad pre
   const origin = ORIGINS[0];
   const callback = async (previous: string, build: boolean) => {
     const { to, cookie } = await begin(`${origin}/sign-in`);
-    return finishSignIn(new Request(`${origin}/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), { ...keys, WORKOS_COOKIE_PASSWORD_PREVIOUS: previous }, build);
+    return finishSignIn(new Request(`${origin}/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), { ...keys, WORKOS_COOKIE_PASSWORD_PREVIOUS: previous }, build, arrive);
   };
   workos(t, signedIn);
   const res = await callback(PREVIOUS, DEPLOYED);
@@ -656,7 +668,7 @@ test("a bad cookie key stops sign-in before WorkOS is asked anything, so no one-
     const badKeys = { ...keys, ...bad };
     await assert.rejects(startSignIn(new Request(`${origin}/sign-in`), badKeys, DEPLOYED), /WORKOS_COOKIE_PASSWORD/);
     await assert.rejects(
-      finishSignIn(new Request(`${origin}/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), badKeys, DEPLOYED),
+      finishSignIn(new Request(`${origin}/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), badKeys, DEPLOYED, arrive),
       /WORKOS_COOKIE_PASSWORD/,
     );
   }

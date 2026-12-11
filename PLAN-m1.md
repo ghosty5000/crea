@@ -534,31 +534,31 @@ Live
 ### m1-08-membership-gate
 
 Depends on
-- [ ] `m1-02-sign-in-proof`, `m1-05-schema` and `m1-25-session-hardening` merged.
+- [ ] `m1-02-sign-in-proof`, `m1-05-schema` and `m1-25-session-hardening` merged. Not ticked: `m1-25-session-hardening` is PR 33 and not merged on 11 December 2026; this branch is built on it.
 
 Files
-- [ ] Only the files in the dependency table. `/whoami` is deleted, and the checks in `test/auth.test.ts` and `test/live/sign-in.ts` that used it move to the team page.
+- [x] Only the files in the dependency table. `/whoami` is deleted, and the checks in `test/auth.test.ts` and `test/live/sign-in.ts` that used it move to the team page. Also `.cursor/skills/verify-crea/` (the feature files and one line of `verify.ts`), which every PR may edit. Two protected files changed and need the founder's label: `app/lib/store.ts` (two functions added) and `app/lib/auth.ts` (`finishSignIn` takes where to land).
 
 Change
-- [ ] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first, except the guest routes that `test/isolation.test.ts` lists, such as the public page, which need no session and read through `publicEvent`. It reads the session cookie, then calls the store's `accessFor`, which reads the `memberships` row for that person and that organization. The `OrgAccess` it returns is the only way a page can read or write that team's data. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. A removed member has no row, so their next click gets that same 404, and nothing tells them the team exists. The callback copies the person's WorkOS memberships into `memberships`, with one exception: it never adds a row for a person whose latest `membership_changes` row in that organization is `removed`. A removal stands until the operator invites the person again (`m1-09-operator-commands`), so a WorkOS membership left behind by a removal step that failed cannot let them back in. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several.
+- [x] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first, except the guest routes that `test/isolation.test.ts` lists, such as the public page, which need no session and read through `publicEvent`. It reads the session cookie, then calls the store's `accessFor`, which reads the `memberships` row for that person and that organization. The `OrgAccess` it returns is the only way a page can read or write that team's data. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. A removed member has no row, so their next click gets that same 404, and nothing tells them the team exists. The callback copies the person's WorkOS memberships into `memberships`, with one exception: it never adds a row for a person whose latest `membership_changes` row in that organization is `removed`. A removal stands until the operator invites the person again (`m1-09-operator-commands`), so a WorkOS membership left behind by a removal step that failed cannot let them back in. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several. Built on 11 December 2026; `docs/plan-fixes.md` holds what the plan left open (the list is `/teams`, role and name rules, the gate's arguments).
 
 Result
-- [ ] A Film Club lead who types Tokyo Makers' address sees "not found". After the operator removes them, their next click on their own team's page sees "not found" too.
+- [x] A Film Club lead who types Tokyo Makers' address sees "not found". After the operator removes them, their next click on their own team's page sees "not found" too. Seen in a real browser by `test/live/gate.ts` and `test/live/session.ts`. The words are React Router's plain "404 Not Found" until `m1-19-closing-pages`.
 
 Verification
 
 Unit
-- [ ] Gate matrix: lead, member, member of another team, removed member, signed out, each against a team page. Only the first two pass (findings 2, 3).
-- [ ] The 404 for "not your team" and for "no such team" are byte-identical.
-- [ ] The gate makes no call to WorkOS.
-- [ ] `test/isolation.test.ts` (moved here from `m1-13-approve`) reads the route list from `app/routes.ts`, so a route added later is covered without editing the test. Every signed-in route answers 404 to another team's lead and to a removed member (findings 2, 3). A route under `/o/` that does not call the gate fails the test, unless the test's own short list of guest routes names it. A guest route is checked the other way: it answers the same with and without a session cookie, and its module calls no store read but `publicEvent`. Adding a route to the guest list is a change to this test, so review sees it. This is the test to trust.
-- [ ] The callback writes a `membership_changes` row for each membership it adds.
-- [ ] A person removed in D1 whose WorkOS membership is still there, as after a failed WorkOS step, signs in again: the callback adds no `memberships` row and their team page answers 404. After a later `invited` row for them, signing in adds the row.
+- [x] Gate matrix: lead, member, member of another team, removed member, signed out, each against a team page. Only the first two pass (findings 2, 3).
+- [x] The 404 for "not your team" and for "no such team" are byte-identical.
+- [x] The gate makes no call to WorkOS.
+- [x] `test/isolation.test.ts` (moved here from `m1-13-approve`) reads the route list from `app/routes.ts`, so a route added later is covered without editing the test. Every signed-in route answers 404 to another team's lead and to a removed member (findings 2, 3). A route under `/o/` that does not call the gate fails the test, unless the test's own short list of guest routes names it. A guest route is checked the other way: it answers the same with and without a session cookie, and its module calls no store read but `publicEvent`. Adding a route to the guest list is a change to this test, so review sees it. This is the test to trust. The guest list names `/o/:slug/e/:id`. That route is not on this branch, so the guest rules are proven on fixtures here and on `m1-12-public-page`'s page once both are merged.
+- [x] The callback writes a `membership_changes` row for each membership it adds.
+- [x] A person removed in D1 whose WorkOS membership is still there, as after a failed WorkOS step, signs in again: the callback adds no `memberships` row and their team page answers 404. After a later `invited` row for them, signing in adds the row.
 
 Live
-- [ ] `test/live/gate.ts` runs the matrix over HTTP with self-sealed cookies.
-- [ ] `test/live/session.ts` signs in, deletes the membership row, and gets the 404 on the next request without restarting anything (finding 3). It also restarts the runner and shows a valid session still works (H2).
-- [ ] Skill: `features/sign-in.md` is added and covers sign-in, sign-out and the team gate by driving `gate.ts` and `session.ts`. Its Gotchas say the real WorkOS page is driven only when staging keys are present, and `verify.ts drive sign-in` passes with its evidence kept after cleanup.
+- [x] `test/live/gate.ts` runs the matrix over HTTP with self-sealed cookies.
+- [x] `test/live/session.ts` signs in, deletes the membership row, and gets the 404 on the next request without restarting anything (finding 3). It also restarts the runner and shows a valid session still works (H2). "Signs in" is a session the script seals. The restart is of a runner the script starts itself, on the same database (`docs/plan-fixes.md`).
+- [x] Skill: `features/sign-in.md` is added and covers sign-in, sign-out and the team gate by driving `gate.ts` and `session.ts`. Its Gotchas say the real WorkOS page is driven only when staging keys are present, and `verify.ts drive sign-in` passes with its evidence kept after cleanup. `verify.ts drive sign-in` passed on 11 December 2026 with the placeholder keys, so nothing was asked of WorkOS; 71 evidence files were still there after `cleanup`. Not yet run under `doppler run -p crea -c dev`.
 
 ### m1-09-operator-commands
 
