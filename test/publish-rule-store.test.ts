@@ -85,7 +85,10 @@ for (const policy of ["lead", null] as const) {
                 ids.push(filed.id);
                 // Approval at filing is what the plan allows, not what the store answered: a lead's own filing, or anyone's under
                 // a null policy. A filing the store published for anyone else is not recorded, so check 1 catches it.
-                if (filed.status === "published" && (r.actor === "lead" || policy === null)) approved.set(filed.id, (await shown(filed.id, 1))!);
+                if (filed.status === "published" && (r.actor === "lead" || policy === null)) {
+                  // Built from what was submitted, not read back, so a filing that saved other words is caught by check 2.
+                  approved.set(filed.id, { id: filed.id, title: r.title, starts_at: "2026-12-21T00:00:00.000Z", time_zone: "America/New_York", place: "Room A", summary: "A film.", organization: { slug: run, name: run } });
+                }
               }
               // The other team's lead files in their own team: this run's team must not change, which check 3 covers
               // by comparing only this run's rows below.
