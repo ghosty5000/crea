@@ -465,6 +465,23 @@ test("the labelled commit is the branch's head just before the label", () => {
   assert.equal(labelledHead(later.pushes, null), null);
 });
 
+test("a push in the label's own second, or two heads in one second, leaves the labelled commit unknown", () => {
+  const tied = [{ after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }, { after: "ccccccc", timestamp: "2026-12-09T02:00:00Z" }];
+  assert.equal(labelledHead(tied, "2026-12-09T02:00:00Z"), null);
+  const twin = [{ after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }, { after: "ccccccc", timestamp: "2026-12-09T01:00:00Z" }];
+  assert.equal(labelledHead(twin, "2026-12-09T02:00:00Z"), null);
+  const same = [{ after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }, { after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }];
+  assert.equal(labelledHead(same, "2026-12-09T02:00:00Z"), "aaaaaaa");
+});
+
+test("on GitHub: a push in the label's own second is not skipped for an older commit", async () => {
+  // aaaaaaa at 01:00, ccccccc at 02:00 and the label at 02:00, then bbbbbbb at 03:00 restores aaaaaaa's files.
+  const pushes = [{ after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }, { after: "ccccccc", timestamp: "2026-12-09T02:00:00Z" }, { after: "bbbbbbb", timestamp: "2026-12-09T03:00:00Z" }];
+  const { gh, calls } = fakeGitHub({ ...later, pushes, blobs: { "aaaaaaa:STACK.md": "s1", "ccccccc:STACK.md": "s2", "bbbbbbb:STACK.md": "s1" } });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
+  assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`), calls.join("\n"));
+});
+
 test("on GitHub: a push that leaves every protected file as labelled keeps the label and passes", async () => {
   const { gh, calls } = fakeGitHub({ ...later, blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } });
   const decision = await checkPullRequest(pushEvent, mainAgents, gh);

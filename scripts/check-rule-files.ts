@@ -70,8 +70,16 @@ export const approves = (a: Approval) =>
 // activity. Null when no push is listed before it.
 export function labelledHead(activity: { after: string; timestamp: string }[], labelledAt: string | null): string | null {
   if (labelledAt === null) return null;
-  const before = activity.filter((entry) => Date.parse(entry.timestamp) < Date.parse(labelledAt));
-  return before.length ? before.reduce((a, b) => (Date.parse(a.timestamp) >= Date.parse(b.timestamp) ? a : b)).after : null;
+  const label = Date.parse(labelledAt);
+  // GitHub gives times to the second, so a push in the label's own second may be the commit labelled, or may not.
+  // Either way no head is known for sure, and none is returned (review finding on #30). The same goes for two
+  // different commits sharing the latest second before the label.
+  if (activity.some((entry) => Date.parse(entry.timestamp) === label)) return null;
+  const before = activity.filter((entry) => Date.parse(entry.timestamp) < label);
+  if (!before.length) return null;
+  const last = Math.max(...before.map((entry) => Date.parse(entry.timestamp)));
+  const heads = new Set(before.filter((entry) => Date.parse(entry.timestamp) === last).map((entry) => entry.after));
+  return heads.size === 1 ? [...heads][0] : null;
 }
 
 // When `sha` last reached the branch: the latest entry in the repository's activity for the branch whose `after` is
