@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import type { LiveResult } from "../../scripts/live.ts";
 import { repo } from "../../scripts/live.ts";
+import { withCleanup } from "./lib/cleanup.ts";
 import { designChecks } from "./lib/design-checks.ts";
 import { EVENTS, PEOPLE, slugOf } from "./lib/events-home-store.ts";
 import type { EventKey, PersonKey, TeamKey } from "./lib/events-home-store.ts";
@@ -268,13 +269,18 @@ async function main(): Promise<LiveResult> {
   if (!cookiePassword) return { ok: false, error: `WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed, run doppler run -p crea -c dev -- ${NEXT}` };
   const runner = await served(given);
   let browser: Browser | undefined;
-  try {
-    browser = await chromium.launch();
-    return { ...(await flow(runner.base, runner.stateDir, cookiePassword, browser)), runner: runner.own ? "own" : "given" };
-  } finally {
-    await browser?.close();
-    await runner.stop();
-  }
+  // The first error is the one to report; the browser is closed and the runner stopped even when the other fails.
+  return withCleanup(
+    async () => {
+      browser = await chromium.launch();
+      return { ...(await flow(runner.base, runner.stateDir, cookiePassword, browser)), runner: runner.own ? "own" : "given" };
+    },
+    [
+      { name: "closing the browser", run: async () => browser?.close() },
+      { name: "stopping the script's own runner", run: () => runner.stop() },
+    ],
+    (line) => console.error(`events-home: ${line}`),
+  );
 }
 
 let result: LiveResult;
