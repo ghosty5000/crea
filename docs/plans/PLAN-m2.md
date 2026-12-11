@@ -39,7 +39,7 @@ Threads can build M2 side by side where their files do not overlap. Three shared
 - **`app/lib/rules.ts` and `wrangler.jsonc`**: PRs that edit the same one go one after the other.
 - **Migrations** are numbered, and two PRs both writing `0002_…` collide. Each PR's number is fixed in its section below. A dropped PR leaves a gap, which is harmless.
 
-Lanes: in M2a, A (01 → 02), B (03 → 04) and C (05). In M2b, the change loop (07 → 08 → 09 → 11) and keys (10). In M2c, RSVP (12 → 13) beside M2b's 09 to 11. So two or three threads at a time. `main` no longer requires branches to be up to date, but two PRs adding store functions still merge one after the other, the second rerunning its checks on the first.
+Lanes: in M2a, A (01 → 02), B (03 → 04) and C (05). In M2b, the change loop (07 → 08 → 09 → 11) and keys (10). In M2c, RSVP (12 → 13) beside M2b's 09 to 11. So two or three threads at a time, merging one after another.
 
 ## Dependency graph
 
@@ -75,7 +75,7 @@ Same columns as `PLAN-m1.md`'s, so the scope check can read it.
   - `scripts/check-scope.ts` reads the rows of both plans.
   - `AGENTS.md`: the root documents, the prompts and review rules that name `PLAN-m1.md`, and "Words we use" for M2's words: event statuses `declined`, `withdrawn`, `cancelled`; revision state `withdrawn`; change; assistant key; RSVP. The founder approves the words on screen.
   - `README.md` and `verify-publish-rule`, which name `PLAN-m1.md`.
-  - `STACK.md` hard limit 6, for the cancelled notice (see 04).
+  - `STACK.md`: hard limit 6, for the cancelled notice (see 04), and the Code review section, which still requires up-to-date branches though the founder turned that off on 11 December 2026.
 - **Tests:** the layout test passes with the new root file; the scope test passes an `m2-` branch inside its row and fails one outside it.
 
 ### m2-01-new-team
