@@ -29,7 +29,7 @@ Two departures from the product plan need the founder's yes: payment moves to th
 
 ## The founder's label is the real limit
 
-`m1-25-session-hardening` adds `app/lib/auth.ts`, `rules.ts`, `store.ts` and `migrations/` to the protected rule files. After it, almost every M2 PR needs the founder's `founder-approved` label after its last push: all but 05 and 06. To keep this to one label per PR: finish Codex's review, update the branch, then ask for the label, and merge at once or with auto-merge on.
+`m1-25-session-hardening` adds `app/lib/auth.ts`, `rules.ts`, `store.ts` and `migrations/` to the protected rule files. After it, almost every M2 PR needs the founder's `founder-approved` label after its last push: all but 05 and 06. To keep this to one label per PR: finish Codex's review, then ask for the label, and merge at once or with auto-merge on.
 
 ## Parallel lanes
 
@@ -39,7 +39,7 @@ Threads can build M2 side by side where their files do not overlap. Three shared
 - **`app/lib/rules.ts` and `wrangler.jsonc`**: PRs that edit the same one go one after the other.
 - **Migrations** are numbered, and two PRs both writing `0002_…` collide. Each PR's number is fixed in its section below. A dropped PR leaves a gap, which is harmless.
 
-Lanes: in M2a, A (01 → 02), B (03 → 04) and C (05). In M2b, the change loop (07 → 08 → 09 → 11) and keys (10). In M2c, RSVP (12 → 13) beside M2b's 09 to 11. So two or three threads at a time, and merges one at a time, because `main` requires each branch to be up to date.
+Lanes: in M2a, A (01 → 02), B (03 → 04) and C (05). In M2b, the change loop (07 → 08 → 09 → 11) and keys (10). In M2c, RSVP (12 → 13) beside M2b's 09 to 11. So two or three threads at a time. `main` no longer requires branches to be up to date, but two PRs adding store functions still merge one after the other, the second rerunning its checks on the first.
 
 ## Dependency graph
 
