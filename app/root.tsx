@@ -2,13 +2,15 @@ import { Links, Meta, Scripts, ScrollRestoration, useOutlet } from "react-router
 import { Shell } from "./components/Shell.tsx";
 import "./app.css";
 
+// The tab title of every page that names none of its own. A page that does, such as the public event page, replaces it.
+export const meta = () => [{ title: "Crea" }];
+
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Crea</title>
         <Meta />
         <Links />
       </head>
@@ -31,4 +33,12 @@ export default function App() {
       </Shell>
     )
   );
+}
+
+// A page a loader refused, such as the gate's 404, is drawn by this route. React Router passes a refusal's cookies on
+// by itself and nothing else, so its Cache-Control is passed on here: the gate's answers depend on one browser's
+// cookie, and no cache may keep them.
+export function headers({ errorHeaders }: { errorHeaders?: Headers }) {
+  const cacheControl = errorHeaders?.get("Cache-Control");
+  return cacheControl ? { "Cache-Control": cacheControl } : {};
 }
