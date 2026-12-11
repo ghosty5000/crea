@@ -131,7 +131,6 @@ Agents never add the `founder-approved` label. They say in the PR which protecte
 - `tsconfig.json`
 - `tsconfig.cloudflare.json`
 - `tsconfig.node.json`
-- `.coderabbit.yaml`
 - `.oxlintrc.json`
 - `.github/`
 - `.githooks/`
