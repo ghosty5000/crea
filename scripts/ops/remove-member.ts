@@ -35,7 +35,14 @@ export async function removeMember(ops: Ops, args: string[]): Promise<Done> {
     userId = found;
   }
 
-  if (userId === null) return removeInvited(ops, slug, who, workosOrg, again, facts);
+  if (userId === null) {
+    const invited = await removeInvited(ops, slug, who, workosOrg, again, facts);
+    if (!("accepted" in invited)) return invited;
+    // The invitation was accepted after the lookup above, so the person now has a WorkOS user and membership: remove
+    // them as any member, D1 first.
+    userId = invited.accepted;
+    ops.say(`${who} accepted their invitation while this ran; removing them as a member`);
+  }
   const { deleted, recorded } = await removeFromTeam(access, userId, ops.actor, ops.now());
   facts.database = deleted ? "removed" : recorded ? "recorded" : "already_removed";
   if (deleted) ops.say(`removed ${who} from team ${slug} in the database; their next request is refused`);
@@ -80,8 +87,10 @@ export async function removeMember(ops: Ops, args: string[]): Promise<Done> {
 }
 
 // remove-member for an email WorkOS has no user for: only an invitation can let them in, so it is revoked. Nothing is
-// written to D1, which keys its rows by WorkOS user id.
-async function removeInvited(ops: Ops, slug: string, email: string, workosOrg: string | null, again: string, facts: Record<string, unknown>): Promise<Done> {
+// written to D1, which keys its rows by WorkOS user id. If an invitation is found accepted, the person may have
+// accepted it after the user lookup (Codex on #37), so WorkOS is asked again; a user found now is answered as
+// { accepted: id }, for the caller to remove as a member.
+async function removeInvited(ops: Ops, slug: string, email: string, workosOrg: string | null, again: string, facts: Record<string, unknown>): Promise<Done | { accepted: string }> {
   const nobody: Done = {
     ok: false,
     error: `nobody by that email in this team: WorkOS has no account for ${email} and no invitation of it to team ${slug}, so nothing was changed. Check the spelling`,
@@ -92,6 +101,11 @@ async function removeInvited(ops: Ops, slug: string, email: string, workosOrg: s
   const all = await ops.workos().invitations(email, workosOrg).catch((err: Error) => err);
   if (all instanceof Error) return { ok: false, error: `${all.message}, so nothing was changed`, next: again, retry: true, facts };
   if (all.length === 0) return nobody;
+  if (all.some((i) => i.state === "accepted")) {
+    const now = await ops.workos().userByEmail(email).catch((err: Error) => err);
+    if (now instanceof Error) return { ok: false, error: `${now.message}, so nothing was changed`, next: again, retry: true, facts };
+    if (now !== null) return { accepted: now };
+  }
   ops.say(`WorkOS has no account for ${email} yet, so the database holds nothing for them; only their invitation can let them in`);
   facts.database = "no_account";
   let revoked = 0;

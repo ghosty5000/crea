@@ -90,7 +90,7 @@ test("a failure prints ok: false, what went wrong and the next command, and exit
 // `next` without --remote would run on the local database (independent evaluator of m1-09).
 test("the next command repeats the database flags exactly as they were given", async () => {
   assert.equal(withFlags("npm run ops -- take-down a <event id>", ["take-down", "a", "b", "--remote"]), "npm run ops -- take-down a <event id> --remote");
-  assert.equal(withFlags("npm run ops -- take-down a b", ["--local", "/tmp/my state", "take-down", "a", "b"]), 'npm run ops -- take-down a b --local "/tmp/my state"');
+  assert.equal(withFlags("npm run ops -- take-down a b", ["--local", "/tmp/my state", "take-down", "a", "b"]), "npm run ops -- take-down a b --local '/tmp/my state'");
   assert.equal(withFlags("npm run ops -- take-down a b", ["take-down", "a", "b", "--local"]), "npm run ops -- take-down a b --local");
   assert.equal(withFlags("npm run ops -- take-down a b", ["take-down", "a", "b"]), "npm run ops -- take-down a b");
   const failed = await ops(["take-down", "no-such-team", "ev1"]);

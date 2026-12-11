@@ -18,9 +18,10 @@ export type Done = { ok: true; facts: Record<string, unknown> } | { ok: false; e
 
 export class Usage extends Error {}
 
-// The command line to run next. An argument with a space or a shell character is quoted; a placeholder such as
-// <slug> is left for the operator to fill in.
-export const quote = (arg: string) => (/^[\w@.:/+-]+$|^<[^<>]+>$/.test(arg) ? arg : JSON.stringify(arg));
+// The command line to run next. An argument with a space or a shell character is put in single quotes, inside which
+// the shell expands nothing ($, backticks, \ and ! stay as they are); a ' in it is written '\''. A placeholder such as
+// <slug> is left for the operator to fill in. (Double quotes, as JSON gives, leave $ and backticks live: Codex on #37.)
+export const quote = (arg: string) => (/^[\w@.:/+-]+$|^<[^<>]+>$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`);
 export const run = (args: string[]) => `npm run ops -- ${args.map(quote).join(" ")}`;
 
 // A plain email address: one @, something on each side, no spaces, at most 254 characters.

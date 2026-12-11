@@ -6,10 +6,11 @@
 // writes the `invited` row and sets the role at WorkOS too (docs/plan-fixes.md, m1-08's last line).
 import assert from "node:assert/strict";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import fc from "fast-check";
 import { isPublic } from "../app/lib/rules.ts";
 import { accessFor, addMember, addMemberFromWorkos, eventFor, fileEvent, newFormToken, publicEvent } from "../app/lib/store.ts";
-import type { Done, Ops } from "../scripts/ops/command.ts";
+import { type Done, type Ops, run } from "../scripts/ops/command.ts";
 import { COMMANDS } from "../scripts/ops/ops.ts";
 import { workos } from "../scripts/ops/workos.ts";
 import { count, freshDatabase } from "./lib/database.ts";
@@ -91,7 +92,7 @@ test("create-team after a WorkOS failure keeps the D1 row, says to run again, an
   const failed = await ops_("create-team", "Chess Club", "chess-club", "Europe/London");
   standIn.failing.clear();
   assert.equal(failed.ok, false);
-  assert.ok(!failed.ok && failed.retry && failed.next === "npm run ops -- create-team \"Chess Club\" chess-club Europe/London", JSON.stringify(failed));
+  assert.ok(!failed.ok && failed.retry && failed.next === "npm run ops -- create-team 'Chess Club' chess-club Europe/London", JSON.stringify(failed));
   assert.equal(await db.prepare("SELECT workos_org_id FROM organizations WHERE slug = 'chess-club'").first("workos_org_id"), null);
   assert.equal(standIn.organizations.filter((o) => o.name === "Chess Club").length, 0);
   const again = await ops_("create-team", "Chess Club", "chess-club", "Europe/London");
@@ -333,6 +334,52 @@ test("invite after a removal whose WorkOS step failed sets the left-behind WorkO
   assert.deepEqual((await changes(club.id, userId)).at(-1), { action: "invited", role: "member", actor_kind: "operator", actor_id: "operator" });
   assert.deepEqual(await signIn(club, userId, "Bo"), ["added"]);
   assert.equal((await accessFor(db, userId, club.slug))?.member.role, "member");
+});
+
+// Codex review on #37: the invitee accepts between the user lookup (no one yet) and the invitation list. The list then
+// holds only an accepted invitation, and the pending-only loop used to answer ok: true while the person kept their new
+// WorkOS membership and no `removed` row stopped the callback from adding them.
+test("remove-member when the invitation is accepted just after the user lookup still removes the new member, D1 first", async () => {
+  const club = await team();
+  await ops_("invite", club.slug, "rae@example.com", "member");
+  let userId = "";
+  const real = workos(standIn.key, standIn.url);
+  const racing: Ops = {
+    ...ops,
+    workos: () => ({
+      ...real,
+      userByEmail: async (email: string) => {
+        const found = await real.userByEmail(email);
+        if (!userId) userId = standIn.accept(standIn.invitations.find((i) => i.email === "rae@example.com" && i.state === "pending")?.id ?? "");
+        return found;
+      },
+    }),
+  };
+  said = [];
+  const done = await COMMANDS["remove-member"](racing, [club.slug, "rae@example.com"]);
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.ok(userId);
+  assert.deepEqual((await changes(club.id, userId)).map((c) => c.action), ["removed"]);
+  assert.equal(standIn.memberships.filter((m) => m.user_id === userId && m.organization_id === club.workos).length, 0);
+  assert.deepEqual(await signIn(club, userId, "Rae"), []);
+  assert.equal(await accessFor(db, userId, club.slug), null);
+});
+
+// Codex review on #37: the printed retry command is pasted into a shell. JSON quoting left `$` and backticks live inside
+// double quotes, so `sam$tag@example.com` became `sam@example.com`. Bash must read back exactly the arguments given.
+test("property: the printed next command, run by bash, gives back exactly the arguments, whatever characters they hold", () => {
+  const check = (args: string[]) => {
+    const line = run(args);
+    assert.ok(line.startsWith("npm run ops -- "));
+    const echoed = spawnSync("bash", ["-c", `printf '%s\\0' ${line.slice("npm run ops -- ".length)}`], { encoding: "utf8", env: { PATH: process.env.PATH } as unknown as NodeJS.ProcessEnv });
+    assert.equal(echoed.status, 0, echoed.stderr);
+    assert.deepEqual(echoed.stdout.split("\0").slice(0, -1), args);
+  };
+  check(["invite", "club", "sam$tag@example.com", "member"]);
+  check(["remove-member", "club", "a`id`b@example.com"]);
+  check(["x", "it's", "\"q\"", "back\\slash", "!bang", "*glob?", "~home", "a b", "#hash", ""]);
+  // A placeholder such as <slug> is left bare on purpose, for the operator to replace, so it is not drawn here.
+  fc.assert(fc.property(fc.array(fc.string({ unit: "binary" }).map((a) => a.replaceAll("\0", "")).filter((a) => !/^<[^<>]+>$/.test(a)), { minLength: 1, maxLength: 5 }), check));
 });
 
 test("take-down makes isPublic false, the public page gone, and writes one history row; run again it changes nothing", async () => {
