@@ -149,3 +149,7 @@ Agents never add the `founder-approved` label. They say in the PR which protecte
 - `test/review-gate.test.ts`
 - `test/rule-files.test.ts`
 - `test/scope.test.ts`
+- `app/lib/auth.ts`
+- `app/lib/rules.ts`
+- `app/lib/store.ts`
+- `migrations/`

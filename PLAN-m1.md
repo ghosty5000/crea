@@ -534,31 +534,31 @@ Live
 ### m1-08-membership-gate
 
 Depends on
-- [ ] `m1-02-sign-in-proof`, `m1-05-schema` and `m1-25-session-hardening` merged.
+- [ ] `m1-02-sign-in-proof`, `m1-05-schema` and `m1-25-session-hardening` merged. Not ticked: `m1-25-session-hardening` is PR 33 and not merged on 11 December 2026; this branch is built on it.
 
 Files
-- [ ] Only the files in the dependency table. `/whoami` is deleted, and the checks in `test/auth.test.ts` and `test/live/sign-in.ts` that used it move to the team page.
+- [x] Only the files in the dependency table. `/whoami` is deleted, and the checks in `test/auth.test.ts` and `test/live/sign-in.ts` that used it move to the team page. Also `.cursor/skills/verify-crea/` (the feature files and one line of `verify.ts`), which every PR may edit. Two protected files changed and need the founder's label: `app/lib/store.ts` (two functions added) and `app/lib/auth.ts` (`finishSignIn` takes where to land).
 
 Change
-- [ ] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first, except the guest routes that `test/isolation.test.ts` lists, such as the public page, which need no session and read through `publicEvent`. It reads the session cookie, then calls the store's `accessFor`, which reads the `memberships` row for that person and that organization. The `OrgAccess` it returns is the only way a page can read or write that team's data. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. A removed member has no row, so their next click gets that same 404, and nothing tells them the team exists. The callback copies the person's WorkOS memberships into `memberships`, with one exception: it never adds a row for a person whose latest `membership_changes` row in that organization is `removed`. A removal stands until the operator invites the person again (`m1-09-operator-commands`), so a WorkOS membership left behind by a removal step that failed cannot let them back in. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several.
+- [x] `gate.ts` exports one function every `/o/<slug>/…` loader and action calls first, except the guest routes that `test/isolation.test.ts` lists, such as the public page, which need no session and read through `publicEvent`. It reads the session cookie, then calls the store's `accessFor`, which reads the `memberships` row for that person and that organization. The `OrgAccess` it returns is the only way a page can read or write that team's data. No cookie: redirect to sign-in. No row: 404, the same page an unknown team gets. A removed member has no row, so their next click gets that same 404, and nothing tells them the team exists. The callback copies the person's WorkOS memberships into `memberships`, with one exception: it never adds a row for a person whose latest `membership_changes` row in that organization is `removed`. A removal stands until the operator invites the person again (`m1-09-operator-commands`), so a WorkOS membership left behind by a removal step that failed cannot let them back in. `POST /sign-out` is already there: `m1-02-sign-in-proof` added it with the founder's yes on 5 December 2026. The top bar shows the real team and person names in place of `Your team` and `Your name`. After sign-in a person lands on their team's page, or a short list when they belong to several. Built on 11 December 2026; `docs/plan-fixes.md` holds what the plan left open (the list is `/teams`, role and name rules, the gate's arguments).
 
 Result
-- [ ] A Film Club lead who types Tokyo Makers' address sees "not found". After the operator removes them, their next click on their own team's page sees "not found" too.
+- [x] A Film Club lead who types Tokyo Makers' address sees "not found". After the operator removes them, their next click on their own team's page sees "not found" too. Seen in a real browser by `test/live/gate.ts` and `test/live/session.ts`. The words are React Router's plain "404 Not Found" until `m1-19-closing-pages`.
 
 Verification
 
 Unit
-- [ ] Gate matrix: lead, member, member of another team, removed member, signed out, each against a team page. Only the first two pass (findings 2, 3).
-- [ ] The 404 for "not your team" and for "no such team" are byte-identical.
-- [ ] The gate makes no call to WorkOS.
-- [ ] `test/isolation.test.ts` (moved here from `m1-13-approve`) reads the route list from `app/routes.ts`, so a route added later is covered without editing the test. Every signed-in route answers 404 to another team's lead and to a removed member (findings 2, 3). A route under `/o/` that does not call the gate fails the test, unless the test's own short list of guest routes names it. A guest route is checked the other way: it answers the same with and without a session cookie, and its module calls no store read but `publicEvent`. Adding a route to the guest list is a change to this test, so review sees it. This is the test to trust.
-- [ ] The callback writes a `membership_changes` row for each membership it adds.
-- [ ] A person removed in D1 whose WorkOS membership is still there, as after a failed WorkOS step, signs in again: the callback adds no `memberships` row and their team page answers 404. After a later `invited` row for them, signing in adds the row.
+- [x] Gate matrix: lead, member, member of another team, removed member, signed out, each against a team page. Only the first two pass (findings 2, 3).
+- [x] The 404 for "not your team" and for "no such team" are byte-identical.
+- [x] The gate makes no call to WorkOS.
+- [x] `test/isolation.test.ts` (moved here from `m1-13-approve`) reads the route list from `app/routes.ts`, so a route added later is covered without editing the test. Every signed-in route answers 404 to another team's lead and to a removed member (findings 2, 3). A route under `/o/` that does not call the gate fails the test, unless the test's own short list of guest routes names it. A guest route is checked the other way: it answers the same with and without a session cookie, and its module calls no store read but `publicEvent`. Adding a route to the guest list is a change to this test, so review sees it. This is the test to trust. The guest list names `/o/:slug/e/:id`. That route is not on this branch, so the guest rules are proven on fixtures here and on `m1-12-public-page`'s page once both are merged.
+- [x] The callback writes a `membership_changes` row for each membership it adds.
+- [x] A person removed in D1 whose WorkOS membership is still there, as after a failed WorkOS step, signs in again: the callback adds no `memberships` row and their team page answers 404. After a later `invited` row for them, signing in adds the row.
 
 Live
-- [ ] `test/live/gate.ts` runs the matrix over HTTP with self-sealed cookies.
-- [ ] `test/live/session.ts` signs in, deletes the membership row, and gets the 404 on the next request without restarting anything (finding 3). It also restarts the runner and shows a valid session still works (H2).
-- [ ] Skill: `features/sign-in.md` is added and covers sign-in, sign-out and the team gate by driving `gate.ts` and `session.ts`. Its Gotchas say the real WorkOS page is driven only when staging keys are present, and `verify.ts drive sign-in` passes with its evidence kept after cleanup.
+- [x] `test/live/gate.ts` runs the matrix over HTTP with self-sealed cookies.
+- [x] `test/live/session.ts` signs in, deletes the membership row, and gets the 404 on the next request without restarting anything (finding 3). It also restarts the runner and shows a valid session still works (H2). "Signs in" is a session the script seals. The restart is of a runner the script starts itself, on the same database (`docs/plan-fixes.md`).
+- [x] Skill: `features/sign-in.md` is added and covers sign-in, sign-out and the team gate by driving `gate.ts` and `session.ts`. Its Gotchas say the real WorkOS page is driven only when staging keys are present, and `verify.ts drive sign-in` passes with its evidence kept after cleanup. `verify.ts drive sign-in` passed on 11 December 2026 with the placeholder keys, so nothing was asked of WorkOS; 71 evidence files were still there after `cleanup`. Not yet run under `doppler run -p crea -c dev`.
 
 ### m1-09-operator-commands
 
@@ -566,10 +566,10 @@ Depends on
 - [ ] `m1-07-store-writes` and `m1-08-membership-gate` merged.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table. `SCOPE_BASE=origin/m1-08-membership-gate npm run check-scope` passed on 11 December 2026. Five are protected rule files and need the founder's label: `app/lib/store.ts`, `scripts/lint/crea.ts`, `.oxlintrc.json`, `test/lint.test.ts` and `package.json`.
 
 Change
-- [ ] Four scripts under `scripts/ops/`, each run as `npm run ops -- <command>`: `create-team <name> <slug> <time zone>` creates the WorkOS organization and the D1 row; `invite <slug> <email> <role>` sends a WorkOS invitation, which WorkOS emails and which expires in 7 days, and for a person removed before it writes an `invited` row in `membership_changes`, which is what lets the callback add them again; `remove-member <slug> <email>` deletes the D1 row first, then the WorkOS membership; `take-down <slug> <event id>` sets `taken_down` with a history row. Each prints what it did and is safe to run twice.
+- [x] Four scripts under `scripts/ops/`, each run as `npm run ops -- <command>`: `create-team <name> <slug> <time zone>` creates the WorkOS organization and the D1 row; `invite <slug> <email> <role>` sends a WorkOS invitation, which WorkOS emails and which expires in 7 days, and for a person removed before it writes an `invited` row in `membership_changes`, which is what lets the callback add them again; `remove-member <slug> <email>` deletes the D1 row first, then the WorkOS membership; `take-down <slug> <event id>` sets `taken_down` with a history row. Each prints what it did and is safe to run twice. Built on 11 December 2026 and proven against a stand-in for WorkOS's API (`test/lib/workos-stand-in.ts`), never against WorkOS itself; `docs/plan-fixes.md` holds what the plan left open (the new team's policy, removal by email, the left-behind WorkOS membership, `--local` and `--remote`). `--remote` has not been run.
 
 Result
 - [ ] The operator runs two commands and a new person receives an invite, sets a password on WorkOS's page, and lands on their team's empty Events page.
@@ -577,14 +577,14 @@ Result
 Verification
 
 Unit
-- [ ] Each command run twice ends in the same state as once.
-- [ ] `remove-member` leaves no `memberships` row even when the WorkOS call fails, and says the WorkOS step needs a retry. Until that retry the person can still sign in to WorkOS, and the callback does not add them back: their latest `membership_changes` row is `removed`.
-- [ ] `take-down` makes `isPublic` false and writes one history row.
+- [x] Each command run twice ends in the same state as once. `test/operator-commands.test.ts` compares every D1 row and the stand-in's state after one run and after two, for each command and as a fast-check property over random sequences of all four.
+- [x] `remove-member` leaves no `memberships` row even when the WorkOS call fails, and says the WorkOS step needs a retry. Until that retry the person can still sign in to WorkOS, and the callback does not add them back: their latest `membership_changes` row is `removed`.
+- [x] `take-down` makes `isPublic` false and writes one history row.
 
 Live
-- [ ] `test/live/operator-commands.ts` runs all four against a fresh local database with WorkOS calls pointed at staging, then checks the gate refuses the removed member.
-- [ ] By hand on staging: a real invite email arrives and the link works once.
-- [ ] Skill: `features/operator-commands.md` is added, and `verify.ts drive operator-commands` passes with its evidence kept after cleanup.
+- [ ] `test/live/operator-commands.ts` runs all four against a fresh local database with WorkOS calls pointed at staging, then checks the gate refuses the removed member. Not ticked: no check here holds the staging key, so the script points the WorkOS calls at the stand-in. Against the stand-in it runs all four, twice each, and the gate refuses the removed member (passed on 11 December 2026). Pointing it at staging needs `CREA_WORKOS_URL` unset and the `stg` key, and a staging person who can accept the invitation.
+- [ ] By hand on staging: a real invite email arrives and the link works once. Not done: it needs the founder, the staging key and a mailbox.
+- [x] Skill: `features/operator-commands.md` is added, and `verify.ts drive operator-commands` passes with its evidence kept after cleanup. Passed on 11 December 2026 with the placeholder cookie password and the WorkOS stand-in; 18 evidence files were still there after `cleanup`.
 
 ## Chunk 4: the host loop
 
@@ -1081,32 +1081,35 @@ Added on 9 December 2026. `app/lib/auth.ts` locks Crea's own session cookie, bec
 ### m1-25-session-hardening
 
 Depends on
-- [ ] `m1-02-sign-in-proof` merged. It lands before `m1-08-membership-gate`, which edits the same file.
+- [x] `m1-02-sign-in-proof` merged. It lands before `m1-08-membership-gate`, which edits the same file.
 
 Files
-- [ ] Only the files in the dependency table. It changes `app/lib/auth.ts` and `AGENTS.md`, so it needs the founder's `founder-approved` label.
+- [x] Only the files in the dependency table. It changes `app/lib/auth.ts` and `AGENTS.md`, so it needs the founder's `founder-approved` label. `SCOPE_BASE=origin/main npm run check-scope` passes. Two files are new where the plan names none: `app/env.d.ts`, which tells the type check that a Worker may hold the previous key, and `test/live/lib/two-key-runner.ts`, which the first Live box explains. `docs/runbook.md` is created here, because it does not exist until `m1-23-restore-drill`. `.cursor/skills/verify-crea/features/sign-in.md` gains the key change, and `docs/plan-fixes.md` gains four lines. The label is the founder's to add.
 
 Change
-- [ ] Two cookie keys at once, for a planned key change only. `WORKOS_COOKIE_PASSWORD` seals every new session. `WORKOS_COOKIE_PASSWORD_PREVIOUS`, when it is set, still opens sessions sealed before the change, and a session opened with it is sealed again with the current key. With no previous key set, nothing changes. A previous key is held to the same rules as the current one: at least 32 characters, and no placeholder outside the local runner.
-- [ ] A leaked key is never kept as the previous key. Whoever holds a cookie key can seal a session for any member, because the cookie alone says who a request is from. So after a leak the operator sets a new `WORKOS_COOKIE_PASSWORD` and no previous key. Every session ends at once and everyone signs in again.
-- [ ] `scripts/ops/push-secrets.ts` pushes the previous key when Doppler holds one and removes it from the Worker when Doppler does not. `docs/runbook.md` gains "Changing the cookie key" with the two procedures side by side: a planned change (set the old key as previous, delete it 7 days later, when every session sealed with it has expired) and a leak (new key, no previous key, everyone signs in again), and how to tell which one applies.
-- [ ] `AGENTS.md`'s protected list gains `app/lib/auth.ts`, `app/lib/rules.ts`, `app/lib/store.ts` and `migrations/`, so a change to any of them waits for the founder's approval.
+- [ ] Two cookie keys at once, for a planned key change only. `WORKOS_COOKIE_PASSWORD` seals every new session. `WORKOS_COOKIE_PASSWORD_PREVIOUS`, when it is set, still opens sessions sealed before the change, and a session opened with it is sealed again with the current key. With no previous key set, nothing changes. A previous key is held to the same rules as the current one: at least 32 characters, and no placeholder outside the local runner. Recorded on 11 December 2026:
+  - **How it is built.** `openSession` in `app/lib/auth.ts` is now the one place a request becomes signed in. It tries the current key, then the previous one. For a session the previous key opened it also returns the cookie to set, sealed with the current key, and `/whoami` puts that on its answer. `readSession` and `signOut` take the previous key as a last, optional argument, so every test from `m1-02` runs unchanged with one key. Both keys are checked on every request, with or without a cookie, so a bad previous key is an error on the first request after it is pushed.
+  - **A session sealed again keeps the end it had.** A key change gives nobody a longer session, and the cookie's `Max-Age` is the time that is left. An end further off than seven days from now is one `auth.ts` never sealed. It is cut to seven days, so nothing sealed with the previous key outlasts that key by more than seven days.
+  - **A finding, fixed here.** The property test for a changed cookie failed on the parent commit: a cookie value with white space inside it, with padding, in the other base64 alphabet or with spare bits in its last character opened as the same session, because the decoder forgives all four. It was the same sealed bytes spelled another way, so nobody gained a session they did not hold. `auth.ts` now opens only the exact text it wrote. On the parent, the example test in `test/auth.test.ts` fails with `a tab in front: … + { email: 'lead@example.com', … } - null`.
+- [x] A leaked key is never kept as the previous key. Whoever holds a cookie key can seal a session for any member, because the cookie alone says who a request is from. So after a leak the operator sets a new `WORKOS_COOKIE_PASSWORD` and no previous key. Every session ends at once and everyone signs in again. This is a procedure, in `docs/runbook.md`. The code's part is that a Worker with no previous key opens nothing the old key sealed, which the unit and live tests hold.
+- [x] `scripts/ops/push-secrets.ts` pushes the previous key when Doppler holds one and removes it from the Worker when Doppler does not. `docs/runbook.md` gains "Changing the cookie key" with the two procedures side by side: a planned change (set the old key as previous, delete it 7 days later, when every session sealed with it has expired) and a leak (new key, no previous key, everyone signs in again), and how to tell which one applies. The removal travels in the same request as the other keys: wrangler's three bulk commands delete a key that is sent as `null`. That is from wrangler's own help text and code, not from a run. The script has run only against stand-ins for `doppler` and `wrangler`, and the runbook's Doppler commands are written from Doppler's description of its CLI and have not been run against Crea's project.
+- [x] `AGENTS.md`'s protected list gains `app/lib/auth.ts`, `app/lib/rules.ts`, `app/lib/store.ts` and `migrations/`, so a change to any of them waits for the founder's approval.
 
 Result
-- [ ] The operator makes a planned key change on the test copy while a person is signed in. That person's next click still works, and a cookie sealed with a made-up key does not. The operator then follows the leak procedure, and that person's next click goes to sign-in.
+- [ ] The operator makes a planned key change on the test copy while a person is signed in. That person's next click still works, and a cookie sealed with a made-up key does not. The operator then follows the leak procedure, and that person's next click goes to sign-in. Not done. It waits for the founder, who holds the Doppler and Cloudflare logins: follow "Changing the cookie key" in `docs/runbook.md` on config `stg`.
 
 Verification
 
 Unit
-- [ ] Property tests in `test/auth-properties.test.ts`, over generated sessions, keys and times: a sealed session always opens to the same person; a cookie with any one byte changed, cut short or extended never opens; a cookie never opens after its seven days, whatever the clock says before then; a cookie sealed with any other key never opens; the version mark cannot be swapped.
-- [ ] A session sealed with the previous key opens and comes back sealed with the current key. A session sealed with a key that is neither does not open. With no previous key set, a session sealed with the old key does not open, which is what the leak procedure relies on.
-- [ ] `push-secrets` run with no previous key in Doppler leaves none on the Worker, even when one was there before.
-- [ ] A previous key that is too short or a placeholder is refused the way the current one is.
-- [ ] Each property is first shown to fail against a deliberately broken copy of the check it guards, so the test is known to bite.
+- [x] Property tests in `test/auth-properties.test.ts`, over generated sessions, keys and times: a sealed session always opens to the same person; a cookie with any one byte changed, cut short or extended never opens; a cookie never opens after its seven days, whatever the clock says before then; a cookie sealed with any other key never opens; the version mark cannot be swapped. A sixth property holds the same rules for the two keys of a planned change.
+- [x] A session sealed with the previous key opens and comes back sealed with the current key. A session sealed with a key that is neither does not open. With no previous key set, a session sealed with the old key does not open, which is what the leak procedure relies on.
+- [x] `push-secrets` run with no previous key in Doppler leaves none on the Worker, even when one was there before. The test reads what the stand-in for wrangler was sent: the previous key as `null`, on every run where Doppler holds none, for the deployed Worker, the previews' base config and a named preview. One expected value of an `m1-02` test changed to match: the request for a config with no previous key now carries that `null`.
+- [x] A previous key that is too short or a placeholder is refused the way the current one is. `auth.ts` throws on every request, the callback and sign-out included, and `push-secrets` pushes nothing.
+- [x] Each property is first shown to fail against a deliberately broken copy of the check it guards, so the test is known to bite. Nine one-line breaks of `auth.ts` each turned its property red, and `auth.ts` was restored byte for byte after each: the opened session's email swapped for its id; the exact-text check removed; the end-time check removed, and again with `<=` weakened to `<`; the key cut to its first 32 characters; the mark check removed, and the mark left out of what is opened; the session sealed again with the previous key, and again with a fresh seven days. The off-by-one break passed at first, so the test now draws the exact last millisecond. Nine more breaks did the same for the example tests of `auth.ts` and `push-secrets.ts`. The PR lists each break with the failure it gave.
 
 Live
-- [ ] `test/live/sign-in.ts` signs in with a self-sealed cookie under the previous key and is still signed in on the next request, which now carries a cookie sealed with the current key.
-- [ ] `npm run live` still passes on GitHub with one placeholder key.
+- [x] `test/live/sign-in.ts` signs in with a self-sealed cookie under the previous key and is still signed in on the next request, which now carries a cookie sealed with the current key. The local runner cannot hold a previous key: it gives the Worker only the keys `wrangler.jsonc` requires, and a required key must be on every deployed Worker. So the script starts a second runner from a copy of the app whose `wrangler.jsonc` also names the previous key (`test/live/lib/two-key-runner.ts`). On it, `/whoami` answers 200 to a session sealed with the previous key and sets one new cookie, which the current key alone opens. The next request, with that cookie, answers 200 and is given no further cookie. A session sealed with a made-up key gets a 302 to `/sign-in`. On the first runner, which holds no previous key, the old session gets a 302 to `/sign-in` too. Run on 11 December 2026 with GitHub's three placeholder values: `ok: true`, `keyChangeOldSession: 200`, `keyChangeSealedAgainWithCurrentKey: true`, `keyChangeNextRequest: 200`, `keyChangeMadeUpKey: 302`, `noPreviousKeyOldSession: 302`. The machine it ran on could not download the Chromium build Playwright is pinned to, so the script's design check of `/whoami`, which this PR does not change, ran in an older Chromium build. The key change is checked over HTTP and needs no browser.
+- [ ] `npm run live` still passes on GitHub with one placeholder key. Not run yet, because the PR is not open. With GitHub's three placeholder values and no previous key in the environment, `npm run live` passed all four scripts on the machine described above.
 
 ### m1-26-security-review
 

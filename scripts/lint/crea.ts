@@ -1,3 +1,7 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 // Crea's own lint rules, loaded by .oxlintrc.json. Each rule turns a review comment that kept coming back into an
 // error, and its message says the fix, so an agent can act on it without the review.
 
@@ -21,6 +25,8 @@ type Node = {
   right?: Node;
   expression?: Node;
   argument?: Node;
+  source?: Node;
+  specifiers?: Node[];
 };
 type Context = { report(problem: { node: Node; message: string }): void };
 
@@ -129,4 +135,127 @@ const dbOnlyInStore = {
   },
 };
 
-export default { meta: { name: "crea" }, rules: { "fetch-needs-deadline": fetchNeedsDeadline, "db-only-in-store": dbOnlyInStore } };
+// The operator's writes (take a page down, remove a member) take an OperatorAccess, which only operatorAccess in
+// app/lib/store.ts makes. They are for the commands in scripts/ops/, which the operator runs by hand, so no page or
+// request may reach them. A store export is reached by naming it in an import, by importing the whole module, or by
+// re-exporting it; each is refused here, and so is the name written as text, as in store["operatorAccess"].
+const OPERATOR = "operatorAccess";
+const OPERATOR_MESSAGE =
+  "operatorAccess is for the operator's commands in scripts/ops/ only. A page or request that holds one can take down " +
+  "any team's events and remove any team's members, without a membership check (STACK.md hard limit 5). Use accessFor " +
+  "for a signed-in page, or add the action to scripts/ops/.";
+const STORE_MESSAGE =
+  "Import what you use from the store by name. A whole-module import or re-export of app/lib/store.ts lets code reach " +
+  "operatorAccess by a name worked out when it runs, which the rule that keeps it out of app/ and workers/ cannot see.";
+// The store, by any relative path or extension, and with any query or hash the bundler strips: ./store.ts,
+// ../lib/store, ~/lib/store.js, ./store.ts?x.
+const isStore = (source: Node | undefined) => typeof source?.value === "string" && /(^|\/)store(\.[cm]?[jt]sx?)?$/i.test(source.value.replace(/[?#].*$/s, ""));
+const mentionsOperator = (text: unknown) => typeof text === "string" && text.includes(OPERATOR);
+// The operator's own modules hold operatorAccess and use it. Code in app/ or workers/ that imports one of them reaches
+// the operator's writes without naming operatorAccess.
+const SCRIPTS_MESSAGE =
+  "Nothing in app/ or workers/ imports from scripts/. The operator's commands in scripts/ops/ hold operatorAccess, so a page " +
+  "that imports one can take down any team's events or remove any team's members (STACK.md hard limit 5). Move what you need into app/lib/.";
+const fromScripts = (source: Node | undefined) => typeof source?.value === "string" && /(^|\/)scripts(\/|$)/.test(source.value);
+// import.meta.glob and a CommonJS require load modules by a pattern or a path the import rules above do not see.
+const LOADER_MESSAGE =
+  "Load modules with a plain import of a named export. import.meta.glob, require and createRequire reach modules, the store " +
+  "among them, by a pattern or path that the rule keeping operatorAccess out of app/ and workers/ cannot see (STACK.md hard limit 5).";
+const isImportMeta = (node: Node | undefined) => node?.type === "MetaProperty";
+const sourceOf = (node: Node) => {
+  const source = node.source;
+  if (isStore(source)) return STORE_MESSAGE;
+  if (fromScripts(source)) return SCRIPTS_MESSAGE;
+  if (source?.value === "module" || source?.value === "node:module") return LOADER_MESSAGE;
+  return null;
+};
+
+const noOperatorAccess = {
+  create: (context: Context) => ({
+    Identifier(node: Node) {
+      if (node.name === OPERATOR) context.report({ node, message: OPERATOR_MESSAGE });
+    },
+    Literal(node: Node) {
+      if (mentionsOperator(node.value)) context.report({ node, message: OPERATOR_MESSAGE });
+    },
+    TemplateLiteral(node: Node) {
+      if ((node.quasis ?? []).some((q) => mentionsOperator(q.value?.cooked))) context.report({ node, message: OPERATOR_MESSAGE });
+    },
+    ImportDeclaration(node: Node) {
+      if (isStore(node.source)) {
+        if ((node.specifiers ?? []).some((s) => s.type === "ImportNamespaceSpecifier")) context.report({ node, message: STORE_MESSAGE });
+        return;
+      }
+      const message = sourceOf(node);
+      if (message) context.report({ node, message });
+    },
+    // import("./store.ts"), whose result holds every export. A source worked out when the code runs could be the store.
+    ImportExpression(node: Node) {
+      if (node.source?.type !== "Literal") return context.report({ node, message: STORE_MESSAGE });
+      const message = sourceOf(node);
+      if (message) context.report({ node, message });
+    },
+    ExportAllDeclaration(node: Node) {
+      const message = sourceOf(node);
+      if (message) context.report({ node, message });
+    },
+    // export { x } from "../../scripts/ops/take-down.ts". A named re-export of the store is seen by its names.
+    ExportNamedDeclaration(node: Node) {
+      if (fromScripts(node.source)) context.report({ node, message: SCRIPTS_MESSAGE });
+    },
+    // import.meta.glob(...), import.meta.globEager(...): any glob on import.meta.
+    MemberExpression(node: Node) {
+      const name = staticName(node.property, node.computed);
+      if (isImportMeta(node.object) && typeof name === "string" && name.startsWith("glob")) context.report({ node, message: LOADER_MESSAGE });
+    },
+    // require(...), createRequire(...) and module.createRequire(...).
+    CallExpression(node: Node) {
+      const callee = node.callee;
+      const name = callee?.type === "Identifier" ? callee.name : callee?.type === "MemberExpression" ? staticName(callee.property, callee.computed) : undefined;
+      if (name === "require" || name === "createRequire") context.report({ node, message: LOADER_MESSAGE });
+    },
+  }),
+};
+
+// Rules that a disable comment could turn off. oxlint has no setting that ignores disable comments, so `npm run lint`
+// also runs this file, which refuses them in app/ and workers/: one that names a Crea rule, with or without the
+// `crea/` prefix, and one that names no rule, which turns every rule off (independent evaluator of m1-09).
+const CREA_RULES = ["fetch-needs-deadline", "db-only-in-store", "no-operator-access"];
+const DIRECTIVE = /\/[/*]\s*(?:eslint|oxlint)-disable(?:-next-line|-line)?(?![\w-])([^\n]*)/g;
+
+// Each disable comment in `code` that is refused, as written.
+export function refusedDirectives(code: string): string[] {
+  const refused: string[] = [];
+  for (const match of code.matchAll(DIRECTIVE)) {
+    // What the comment names: up to the end of a block comment, and before a `--` reason.
+    const named = match[1].split("*/")[0].split(/\s--/)[0].trim();
+    const rules = named.split(/[\s,]+/).filter(Boolean);
+    if (rules.length === 0 || rules.some((rule) => rule.startsWith("crea/") || CREA_RULES.includes(rule))) refused.push(match[0].split("*/")[0].trim());
+  }
+  return refused;
+}
+
+// Every source file under app/ and workers/ of `root`, with each refused disable comment.
+export function scanDirectives(root: string): { file: string; comment: string }[] {
+  const found: { file: string; comment: string }[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (/\.[cm]?[jt]sx?$/.test(entry.name)) for (const comment of refusedDirectives(readFileSync(join(root, path), "utf8"))) found.push({ file: path, comment });
+    }
+  };
+  for (const dir of ["app", "workers"]) if (existsSync(join(root, dir))) walk(dir);
+  return found;
+}
+
+export default { meta: { name: "crea" }, rules: { "fetch-needs-deadline": fetchNeedsDeadline, "db-only-in-store": dbOnlyInStore, "no-operator-access": noOperatorAccess } };
+
+// `node scripts/lint/crea.ts`, the second half of `npm run lint`, run from the repository's root.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const found = scanDirectives(process.cwd());
+  for (const { file, comment } of found) {
+    console.error(`${file}: \`${comment}\` turns off a Crea rule or every rule. Crea's rules hold STACK.md's hard limits, so app/ and workers/ never turn them off; change the code so the rule passes.`);
+  }
+  if (found.length > 0) process.exitCode = 1;
+}

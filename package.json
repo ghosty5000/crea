@@ -7,10 +7,11 @@
     "build": "react-router build",
     "deploy": "npm run build && wrangler deploy",
     "typecheck": "wrangler types && react-router typegen && tsc -b",
-    "lint": "oxlint",
+    "lint": "oxlint; status=$?; node scripts/lint/crea.ts && exit $status",
     "check-scope": "node scripts/check-scope.ts",
     "test": "node --test --test-concurrency=1 test/*.test.js test/live-*.js test/*.test.ts",
     "live": "node scripts/live.ts",
+    "ops": "node scripts/ops/ops.ts",
     "dev-seed": "node scripts/dev-seed.ts",
     "publish": "node src/publish.js",
     "start": "node src/server.js"

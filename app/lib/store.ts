@@ -123,6 +123,25 @@ export async function accessFor(db: D1Database, userId: string, slug: string): P
   );
 }
 
+// The teams a person is on right now, by name, for the page a person lands on after sign-in. It reads memberships by
+// person, the one read that is not inside a single organization, and gives back only the slug and name of each team
+// accessFor would let this person into: a role or an approval policy this release does not know is left out here too.
+export async function teamsFor(db: D1Database, userId: string): Promise<{ slug: string; name: string }[]> {
+  if (!isId(userId)) return [];
+  const { results } = await db
+    .prepare(
+      `SELECT o.slug, o.name, m.role, o.who_must_approve
+       FROM memberships m JOIN organizations o ON o.id = m.organization_id
+       WHERE m.workos_user_id = ?
+       ORDER BY o.name, o.slug`,
+    )
+    .bind(userId)
+    .all<{ slug: string; name: string; role: string; who_must_approve: string | null }>();
+  return results
+    .filter((row) => ROLES.includes(row.role) && (row.who_must_approve === null || row.who_must_approve === "lead"))
+    .map((row) => ({ slug: row.slug, name: row.name }));
+}
+
 const REVISION_COLUMNS = "r.number, r.state, r.based_on, r.title, r.starts_at, r.time_zone, r.place, r.summary, r.created_by, r.decided_by, r.decided_at, r.created_at";
 
 // Copies the revision columns by name, so a row that also carries its event's columns gives up only these.
@@ -353,6 +372,56 @@ export async function addMember(db: D1Database, organizationId: string, input: N
   return { member: { workos_user_id, organization_id: organizationId, role: role as Role, name }, created: true };
 }
 
+// What the sign-in callback did with one membership WorkOS holds. "removed" means the person's latest
+// membership_changes row in that team is a removal, which stands until the operator invites them again.
+export type Joined = "added" | "already_a_member" | "removed" | "no_such_team";
+
+// For the sign-in callback only: gives the person WorkOS says signed in a membership in the team WorkOS says they
+// are on, named by WorkOS's organization id. It never adds a person whose latest membership_changes row in that team
+// is `removed`, so a WorkOS membership left behind by a removal step that failed cannot let them back in. An `invited`
+// row after the removal, which the operator's invite command writes, is what lets them in again, with the role that row
+// names: a WorkOS membership left behind by the removal may still say `lead` when the operator invited a member.
+// "removed" is matched whatever its letter case or spaces, so a row written by hand cannot slip past by spelling.
+//
+// The membership and its membership_changes row are saved in one batch. The first statement saves only when the
+// person has no row and their latest change is not a removal, and the second only when the first saved its one row.
+// D1 runs the batch as one transaction, so a removal that lands between this function's team lookup and its write still
+// wins: the first statement then sees the `removed` row and saves nothing. The person is the actor, because it is
+// their own sign-in that took up the membership.
+export async function addMemberFromWorkos(db: D1Database, workosOrgId: string, input: NewMember, now = new Date()): Promise<Joined> {
+  const given: Record<string, unknown> = typeof input === "object" && input !== null ? { ...input } : {};
+  const { workos_user_id, role, name } = given;
+  if (!isId(workosOrgId) || workosOrgId.length > 200) throw new Refusal("WorkOS organization id must be 1 to 200 characters");
+  if (!isId(workos_user_id) || workos_user_id.length > 200) throw new Refusal("workos_user_id must be 1 to 200 characters");
+  if (typeof role !== "string" || !ROLES.includes(role)) throw new Refusal('role must be "lead" or "member"');
+  if (typeof name !== "string" || [...name].length > 200) throw new Refusal("name must be at most 200 characters");
+  const organizationId = await db.prepare("SELECT id FROM organizations WHERE workos_org_id = ?").bind(workosOrgId).first<string>("id");
+  if (organizationId === null) return "no_such_team";
+  const at = now.toISOString();
+  const [saved] = await batch(db, [
+    db
+      .prepare(
+        `WITH latest AS (SELECT lower(trim(action)) AS action, role FROM membership_changes
+                         WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1)
+         INSERT INTO memberships (organization_id, workos_user_id, role, name, created_at)
+         SELECT ?1, ?2, coalesce((SELECT role FROM latest WHERE action = 'invited' AND role IN ('lead', 'member')), ?3), ?4, ?5
+         WHERE NOT EXISTS (SELECT 1 FROM memberships WHERE organization_id = ?1 AND workos_user_id = ?2)
+           AND coalesce((SELECT action FROM latest), '') <> 'removed'`,
+      )
+      .bind(organizationId, workos_user_id, role, name, at),
+    db
+      .prepare(
+        `INSERT INTO membership_changes (organization_id, workos_user_id, action, role, actor_kind, actor_id, at)
+         SELECT ?1, ?2, 'added', (SELECT role FROM memberships WHERE organization_id = ?1 AND workos_user_id = ?2), 'person', ?2, ?3
+         WHERE changes() = 1`,
+      )
+      .bind(organizationId, workos_user_id, at),
+  ]);
+  if (saved.meta.changes === 1) return "added";
+  const there = await db.prepare("SELECT 1 AS there FROM memberships WHERE organization_id = ? AND workos_user_id = ?").bind(organizationId, workos_user_id).first<number>("there");
+  return there === 1 ? "already_a_member" : "removed";
+}
+
 // How long a form shown to a person stays good for one submit.
 export const FORM_TOKEN_MINUTES = 60;
 
@@ -515,4 +584,155 @@ export async function approveEvent(access: OrgAccess, eventId: string, revisionN
     throw new Error(`approveEvent wrote part of an approval: ${results.map((r) => r.meta.changes).join(", ")} rows`);
   }
   return { ok: true, status: "published", published_revision: revision.number, replay: false };
+}
+
+// The operator's own access to one organization, for the commands in scripts/ops/ and nothing else
+// (m1-09-operator-commands). The operator is not a member of any team, so this is not an OrgAccess: it reaches only the
+// four writes below, each limited to the one organization it was made for. Only operatorAccess makes one, from the
+// organization's row, and the lint rule crea/no-operator-access keeps that function out of app/ and workers/, so no
+// page or request can reach these writes.
+class Operator {
+  readonly #db: D1Database;
+  readonly organization: Readonly<Organization & { workos_org_id: string | null }>;
+
+  constructor(db: D1Database, organization: Organization & { workos_org_id: string | null }) {
+    this.#db = db;
+    this.organization = Object.freeze(organization);
+    Object.freeze(this);
+  }
+
+  static db(access: Operator): D1Database {
+    return access.#db;
+  }
+}
+
+export type OperatorAccess = Operator;
+
+// The organization named by `slug`, for the operator, or null when there is none.
+export async function operatorAccess(db: D1Database, slug: string): Promise<OperatorAccess | null> {
+  if (!isId(slug)) return null;
+  const row = await db
+    .prepare(`SELECT ${organizationColumns}, workos_org_id FROM organizations WHERE slug = ?`)
+    .bind(slug)
+    .first<Organization & { workos_org_id: string | null }>();
+  return row ? new Operator(db, row) : null;
+}
+
+// What the operator's writes record as their actor. The id says who ran them, such as "operator".
+const checkedOperator = (actorId: string): string => {
+  if (!isId(actorId) || actorId.length > 200) throw new Refusal("the operator's actor id must be 1 to 200 characters");
+  return actorId;
+};
+const checkedUser = (userId: string): string => {
+  if (!isId(userId) || userId.length > 200) throw new Refusal("workos_user_id must be 1 to 200 characters");
+  return userId;
+};
+
+// Saves the WorkOS organization's id on the organization, once. "linked" when this call saved it, "already_linked" when
+// the same id was there, and a Refusal when another id is: a team is never moved to another WorkOS organization here.
+export async function linkWorkosOrganization(access: OperatorAccess, workosOrgId: string): Promise<"linked" | "already_linked"> {
+  if (!isId(workosOrgId) || workosOrgId.length > 200) throw new Refusal("WorkOS organization id must be 1 to 200 characters");
+  const db = Operator.db(access);
+  const id = access.organization.id;
+  const saved = await db.prepare("UPDATE organizations SET workos_org_id = ?2 WHERE id = ?1 AND workos_org_id IS NULL").bind(id, workosOrgId).run();
+  if (saved.meta.changes === 1) return "linked";
+  const held = await db.prepare("SELECT workos_org_id FROM organizations WHERE id = ?").bind(id).first<string | null>("workos_org_id");
+  if (held === workosOrgId) return "already_linked";
+  throw new Refusal(`team ${access.organization.slug} is already linked to WorkOS organization ${held}, not ${workosOrgId}`);
+}
+
+// The person's membership in the organization, or null.
+export async function operatorMember(access: OperatorAccess, userId: string): Promise<Member | null> {
+  return Operator.db(access)
+    .prepare(`SELECT ${memberColumns} FROM memberships WHERE organization_id = ? AND workos_user_id = ?`)
+    .bind(access.organization.id, checkedUser(userId))
+    .first<Member>();
+}
+
+// The person's latest membership_changes row in the organization, with its action as it is matched (lower case, no
+// spaces around it), or null when there is none.
+export async function latestChange(access: OperatorAccess, userId: string): Promise<{ action: string; role: string | null } | null> {
+  return Operator.db(access)
+    .prepare("SELECT lower(trim(action)) AS action, role FROM membership_changes WHERE organization_id = ? AND workos_user_id = ? ORDER BY id DESC LIMIT 1")
+    .bind(access.organization.id, checkedUser(userId))
+    .first<{ action: string; role: string | null }>();
+}
+
+// The latest change, as one SQL expression over ?1 (organization) and ?2 (person), for the writes below.
+const LATEST_ACTION =
+  "(SELECT lower(trim(action)) FROM membership_changes WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1)";
+const LATEST_ROLE = "(SELECT role FROM membership_changes WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1)";
+
+// What the operator's invite does in D1 for a person WorkOS already knows. It writes an `invited` row, naming the role,
+// only for a person whose latest change in this organization is a removal, which is what lets the sign-in callback add
+// them again (addMemberFromWorkos), with that role. It also writes one when their latest change is an `invited` row
+// with another role, so the operator can change their mind before the person signs in. A person who is a member now,
+// or was never removed, needs no row.
+//   "invited"         this call wrote the row.
+//   "already_invited" the latest change is already an `invited` row with this role.
+//   "member"          the person has a membership row; nothing is written. Changing a role is not this command.
+//   "not_removed"     the person was never removed here; the callback adds them on their first sign-in.
+export async function recordInvite(access: OperatorAccess, userId: string, role: Role, actorId: string, now = new Date()): Promise<"invited" | "already_invited" | "member" | "not_removed"> {
+  const user = checkedUser(userId);
+  if (typeof role !== "string" || !ROLES.includes(role)) throw new Refusal('role must be "lead" or "member"');
+  const actor = checkedOperator(actorId);
+  const db = Operator.db(access);
+  const saved = await db
+    .prepare(
+      `INSERT INTO membership_changes (organization_id, workos_user_id, action, role, actor_kind, actor_id, at)
+       SELECT ?1, ?2, 'invited', ?3, 'operator', ?4, ?5
+       WHERE NOT EXISTS (SELECT 1 FROM memberships WHERE organization_id = ?1 AND workos_user_id = ?2)
+         AND (${LATEST_ACTION} = 'removed' OR (${LATEST_ACTION} = 'invited' AND ${LATEST_ROLE} IS NOT ?3))`,
+    )
+    .bind(access.organization.id, user, role, actor, now.toISOString())
+    .run();
+  if (saved.meta.changes === 1) return "invited";
+  if (await operatorMember(access, user)) return "member";
+  const latest = await latestChange(access, user);
+  return latest?.action === "invited" && latest.role === role ? "already_invited" : "not_removed";
+}
+
+// Takes a person off the organization in D1, in one batch: the memberships row is deleted (and with it their form
+// tokens), and a `removed` row is written. The `removed` row is written whenever the person's latest change is not
+// already a removal, even when they had no membership row, as for a person invited who has not signed in yet: the
+// sign-in callback then never adds them, whatever WorkOS still holds. Run twice, the second run changes nothing.
+export async function removeMember(access: OperatorAccess, userId: string, actorId: string, now = new Date()): Promise<{ deleted: boolean; recorded: boolean }> {
+  const user = checkedUser(userId);
+  const actor = checkedOperator(actorId);
+  const db = Operator.db(access);
+  const [deleted, recorded] = await batch(db, [
+    db.prepare("DELETE FROM memberships WHERE organization_id = ?1 AND workos_user_id = ?2").bind(access.organization.id, user),
+    db
+      .prepare(
+        `INSERT INTO membership_changes (organization_id, workos_user_id, action, role, actor_kind, actor_id, at)
+         SELECT ?1, ?2, 'removed', NULL, 'operator', ?3, ?4
+         WHERE changes() > 0 OR coalesce(${LATEST_ACTION}, '') <> 'removed'`,
+      )
+      .bind(access.organization.id, user, actor, now.toISOString()),
+  ]);
+  // D1 counts the form tokens the delete took with it in meta.changes, so any count above none is the one row.
+  return { deleted: deleted.meta.changes > 0, recorded: recorded.meta.changes === 1 };
+}
+
+// Takes one event of the organization down, in one batch: its status becomes taken_down, which no guest page shows
+// (publicEvent and rules.isPublic read only `published`), and one took_down history row names the operator. An event
+// already taken down is left as it is, with no second history row. "not_found" for an id that is not this
+// organization's.
+export async function takeDown(access: OperatorAccess, eventId: string, actorId: string, now = new Date()): Promise<"taken_down" | "already_taken_down" | "not_found"> {
+  const actor = checkedOperator(actorId);
+  if (!isId(eventId) || eventId.length > 64) return "not_found";
+  const db = Operator.db(access);
+  const org = access.organization.id;
+  const [changed] = await batch(db, [
+    db.prepare("UPDATE events SET status = 'taken_down' WHERE organization_id = ?1 AND id = ?2 AND status <> 'taken_down'").bind(org, eventId),
+    db
+      .prepare(
+        `INSERT INTO history (organization_id, event_id, revision_number, action, actor_kind, actor_id, at)
+         SELECT ?1, ?2, NULL, 'took_down', 'operator', ?3, ?4 WHERE changes() = 1`,
+      )
+      .bind(org, eventId, actor, now.toISOString()),
+  ]);
+  if (changed.meta.changes === 1) return "taken_down";
+  const status = await db.prepare("SELECT status FROM events WHERE organization_id = ? AND id = ?").bind(org, eventId).first<string>("status");
+  return status === null ? "not_found" : "already_taken_down";
 }
