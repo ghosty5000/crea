@@ -14,7 +14,7 @@ Every PR gets its own chat and its own worktree in `../crea-worktrees/<branch>`.
 /pstack:poteto-mode build <PR name> from PLAN-m1.md. First restate in plain English what this PR changes for a person. Then build it and prove it with the checks its section names, driving the real app with the verify-crea skill for anything a person sees or does.
 ```
 
-The steps after that are in "Workflow for each PR" in `docs/pstack.md`. A PR merges only after Codex has reviewed its code, and CodeRabbit too until the founder swaps GitHub's required `CodeRabbit` check for Codex's, planned for 17 December 2026 when its trial ends (`STACK.md`, "Code review"). If either skips the review, ask it for one before merging.
+The steps after that are in "Workflow for each PR" in `docs/pstack.md`. A PR merges only after Codex has reviewed its latest commit and every P0 or P1 finding of Codex's is fixed or answered, and its thread resolved. The `review-gate / codex` status, which `scripts/check-review-gate.ts` posts, holds the PR until then. If Codex has not reviewed the latest commit, comment `@codex review` on the PR.
 
 ## Words we use
 
@@ -48,14 +48,14 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `workers/app.ts` | The entry point that Cloudflare runs. |
 | `migrations/` | The D1 database's migrations, in the order `wrangler` applies them. |
 | `public/` | Files the app serves as they are. `public/fonts/` holds Host Grotesk and Inter, with each family's licence. |
-| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs, and `scripts/check-rule-files.ts` holds a PR that changes a protected rule file until the founder approves it. |
+| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs, `scripts/check-rule-files.ts` holds a PR that changes a protected rule file until the founder approves it, and `scripts/check-review-gate.ts` holds a PR until Codex has reviewed it. |
 | `test/` | Unit tests. `npm test` runs them. |
 | `test/live/` | Live scripts for the new app. `npm run live` runs them. Helpers they share go in `test/live/lib/`. |
 | `src/`, `data/`, `test/*.js` | The old Node server, its seed file and its tests. Do not add to them or copy from them. |
 | `test/publish-rule.test.ts` | The proof of hard limit 6 in `STACK.md`. It still drives the old server. `.cursor/skills/verify-publish-rule/SKILL.md` explains it. |
 | `.cursor/skills/` | The two verification skills. |
 | `.githooks/` | The commit hook described above. |
-| `.github/workflows/` | The checks that GitHub runs on every PR. `checks.yml` runs the type check, the lint, the unit tests, the live scripts and a package audit. `rule-files.yml` runs the founder's approval check on protected rule files. |
+| `.github/workflows/` | The checks that GitHub runs on every PR. `checks.yml` runs the type check, the lint, the unit tests, the live scripts and a package audit. `rule-files.yml` runs the founder's approval check on protected rule files, and `rule-files-recheck.yml` runs it again on every open PR when this file's list changes. `review-gate.yml` turns Codex's review into a status. |
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/ideas/` | The founders' notes on ideas for later. Not a plan. |
@@ -121,7 +121,7 @@ These rules are for the model that reviews a PR, which is never the model that w
 
 ## Protected rule files
 
-These files decide how every PR is checked, so a PR cannot loosen its own checks by changing them. A PR that changes any of them passes the `rule-files / founder approval` status, which the check posts on the PR's latest commit, only while the founder's `founder-approved` label is on it and was added after its latest commit was pushed. A push removes the label, so the founder approves the PR's final state. The status belongs to the commit, so a commit that is the head of two open PRs into `main` fails for both until one is closed and the check is re-run on the other. Only PRs into `main` are checked, by `main`'s own copy of the script. The check always runs `main`'s copy of `scripts/check-rule-files.ts`, never the PR's. It reads this list from both `main` and the PR, and a path counts when either lists it.
+These files decide how every PR is checked, so a PR cannot loosen its own checks by changing them. A PR that changes any of them passes the `rule-files / founder approval` status, which the check posts on the PR's latest commit, only while the founder's `founder-approved` label is on it and was added after its latest commit was pushed. A push removes the label, so the founder approves the PR's final state. The status belongs to the commit, so a commit that is the head of two open PRs into `main` fails for both until one is closed and the check is re-run on the other. Only PRs into `main` are checked, by `main`'s own copy of the script. The check always runs `main`'s copy of `scripts/check-rule-files.ts`, never the PR's. It reads this list from both `main` and the PR, and a path counts when either lists it. When this list or the check changes on `main`, `rule-files-recheck.yml` checks every open PR into `main` again with the new list. A re-check never removes the label.
 
 Agents never add the `founder-approved` label. They say in the PR which protected files changed and why, and wait for the founder.
 
@@ -139,11 +139,13 @@ Agents never add the `founder-approved` label. They say in the PR which protecte
 - `scripts/lint/`
 - `scripts/check-scope.ts`
 - `scripts/check-rule-files.ts`
+- `scripts/check-review-gate.ts`
 - `.cursor/skills/verify-crea/SKILL.md`
 - `.cursor/skills/verify-publish-rule/`
 - `test/layout.test.ts`
 - `test/lint.test.ts`
 - `test/pages.test.ts`
 - `test/publish-rule.test.ts`
+- `test/review-gate.test.ts`
 - `test/rule-files.test.ts`
 - `test/scope.test.ts`

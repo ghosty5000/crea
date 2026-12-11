@@ -5,7 +5,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LABEL, MAX_PAGES, STATUS_CONTEXT, approves, checkPullRequest, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, splitNul } from "../scripts/check-rule-files.ts";
+import { LABEL, MAX_PAGES, RECHECK, STATUS_CONTEXT, approves, checkPullRequest, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, recheckEvent, splitNul } from "../scripts/check-rule-files.ts";
 import type { Approval, GitHubClient } from "../scripts/check-rule-files.ts";
 
 const agents = (list: string) => `# Instructions\n\n## Where things live\n\n- \`app/\`\n\n## Protected rule files\n\nIntro.\n\n${list}\n\n## Later section\n\n- \`not/protected.ts\`\n`;
@@ -414,4 +414,29 @@ test("on GitHub: after a shared-head failure, closing the sibling and re-running
   // PR 8 is closed; the re-run sees PR 7 alone on the head.
   assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub(approved).gh)).ok, true);
   assert.equal(latest(statuses), "success");
+});
+
+test("on GitHub: a re-check after main's list grows fails an open PR that now touches a protected file", async () => {
+  // The PR changed only app/routes/home.tsx and passed. Then main's list added it.
+  const files = [{ filename: "app/routes/home.tsx", status: "modified" }];
+  const grown = `${mainAgents}- \`app/routes/home.tsx\`\n`;
+  const before = fakeGitHub({ files });
+  assert.equal((await checkPullRequest(recheckEvent("7"), mainAgents, before.gh)).ok, true);
+  const after = fakeGitHub({ files });
+  const decision = await checkPullRequest(recheckEvent("7"), grown, after.gh);
+  assert.equal(decision.ok, false);
+  assert.match(decision.message, /app\/routes\/home\.tsx/);
+  assert.deepEqual(after.statuses.map((s) => s.state), ["pending", "failure"]);
+});
+
+test("on GitHub: a re-check keeps a valid approval and never removes the label", async () => {
+  const { gh, calls } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  assert.equal((await checkPullRequest(recheckEvent("7"), mainAgents, gh)).ok, true);
+  assert.ok(!calls.some((call) => call.startsWith("DELETE")), calls.join("\n"));
+  assert.equal(decide(["STACK.md"], { labelled: true, labelledAt: null, pushedAt: null }, RECHECK).removeLabel, false);
+});
+
+test("a re-check takes only a plain PR number", () => {
+  assert.deepEqual(recheckEvent("27"), { action: RECHECK, pull_request: { number: 27 } });
+  for (const bad of ["", "0", "07", "-1", "7 ", "7;x", "1e3", "12345678901"]) assert.throws(() => recheckEvent(bad), /PR_NUMBER/, bad);
 });

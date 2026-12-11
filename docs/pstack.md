@@ -127,7 +127,7 @@ There are two ways to run this. A coordinator session can run a wave and start o
 4. **Build.** The agent edits only inside the folders and files in the PR's row, plus what the plan opens to every PR: `PLAN-m1.md` (its own boxes and row, and for a sitting's follow-up PR the "Operator review" boxes of that sitting's page PRs), `AGENTS.md` (its own row of the folder map) and the `verify-crea` skill folder.
 5. **Verify.** The PR is verified when every box in its section of `PLAN-m1.md` is checked. One box is left for later on the page PRs 10, 11, 12, 13, 14 and 19: "Operator review", which the follow-up PR of that page's sitting ticks ("Review-gated PRs" in the plan). "Checks that every PR runs" in the plan says what each box means. For a change a person can see, the agent also drives the feature with `verify-crea` and updates the feature file. For a change to filing, approving, publishing or public pages, it also runs `verify-publish-rule`.
 6. **Open the PR.** The agent opens it ready for review, with the title `type(scope): subject` and the real proof in the body.
-7. **Review.** Codex reviews it against "Code Review Rules" in `AGENTS.md`, and CodeRabbit does too. Its trial ends on 17 December 2026, and it stays required until the founder-approved change to `AGENTS.md` and `STACK.md` lands and the founder swaps the required check on `main`. The agent fixes or answers every comment, with Auto-fix on. The GitHub checks and the Cloudflare preview must be green. If CodeRabbit skips the review, for example with "no reviewable changes", the agent asks it for one with a PR comment, `@coderabbitai review`, and waits for it.
+7. **Review.** Codex reviews it on every push. The agent fixes or answers every P0 and P1 finding and resolves its thread. The GitHub checks, the `review-gate / codex` status and the Cloudflare preview must be green. If Codex has not reviewed the latest commit, the agent asks for a review with a PR comment, `@codex review`, and waits for it.
 8. **Founder review.** The plan's "Review-gated PRs" lists the PRs that change a page. PRs 10, 11, 12, 13, 14 and 19 merge on the founder's yes from the screenshots and recording on the PR, and he tries them by hand later, in the sitting for their step. For the extras 15, 20 and 21, the founder opens the preview address and says whether the page is right before the merge. The others merge once every box is checked and the founder says yes.
 9. **Merge and clean up.** The PR is squash-merged. Then its branch, its worktree and its Cloudflare preview are deleted.
 
@@ -166,7 +166,7 @@ The pstack author works in Cursor. These parts of the author's guide do not appl
 
 - Cloud agents. Crea runs parallel work in git worktrees instead, one folder per branch in `../crea-worktrees/`, beside this repository and never inside it.
 - Cursor Automations, Grok Bot routines, Dr Eggbot and Custom Modes. Claude Code has none of them.
-- Bugbot. Codex reviews every Crea PR instead, with CodeRabbit beside it. Its trial ends on 17 December 2026, and it stays required until the founder-approved change to `AGENTS.md` and `STACK.md` lands and the founder swaps the required check on `main`. Judge each of its comments on its merits.
+- Bugbot. Codex reviews every Crea PR instead. Judge each of its findings on its merits.
 
 ## Rules for agents
 
