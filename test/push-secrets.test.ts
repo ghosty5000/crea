@@ -29,22 +29,25 @@ const good = {
 
 // Each run takes about two seconds to load wrangler, so the tests start their runs together, each with its own calls file.
 let runs = 0;
-function push(config: Record<string, string>): Promise<{ status: number | string; printed: string; calls: string }> {
+function pushTo(to: string[], config: Record<string, string>): Promise<{ status: number | string; printed: string; calls: string }> {
   const calls = join(dir, `wrangler-calls-${runs++}.txt`);
   const env = { ...process.env, PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}`, STAND_IN_CONFIG: JSON.stringify(config), STAND_IN_CALLS: calls };
   return new Promise((resolve) => {
-    execFile(process.execPath, ["scripts/ops/push-secrets.ts", "stg", "deployed"], { cwd: dir, env }, (err, stdout, stderr) => {
+    execFile(process.execPath, ["scripts/ops/push-secrets.ts", "stg", ...to], { cwd: dir, env }, (err, stdout, stderr) => {
       resolve({ status: err?.code ?? 0, printed: `${stdout}${stderr}`, calls: existsSync(calls) ? readFileSync(calls, "utf8") : "" });
     });
   });
 }
+const push = (config: Record<string, string>) => pushTo(["deployed"], config);
+const pushToPreview = (config: Record<string, string>) => pushTo(["previews", "m1-25-session-hardening"], config);
 
 test("push-secrets sends wrangler the keys wrangler.jsonc requires, and prints their names and no value", async () => {
   assert.equal(good.WORKOS_COOKIE_PASSWORD.length, 32, "the shortest cookie password that may be pushed");
   const { status, printed, calls } = await push(good);
   assert.equal(status, 0, printed);
   const { WORKOS_TEST_PASSWORD, ...required } = good;
-  assert.equal(calls, `wrangler secret bulk <- ${JSON.stringify(required)}\n`);
+  // Since m1-25 the same request also removes the previous cookie key, which this config does not hold: null is how wrangler is told to delete.
+  assert.equal(calls, `wrangler secret bulk <- ${JSON.stringify({ ...required, WORKOS_COOKIE_PASSWORD_PREVIOUS: null })}\n`);
   assert.match(printed, /pushed WORKOS_API_KEY, WORKOS_CLIENT_ID, WORKOS_COOKIE_PASSWORD from Doppler config stg/);
   for (const value of Object.values(good)) assert.ok(!printed.includes(value), "a value was printed");
 });
@@ -68,5 +71,65 @@ test("push-secrets refuses a short cookie password and any placeholder before wr
     assert.equal(calls, "", `case ${i}: wrangler ran for a refused ${key}`);
     assert.ok(printed.includes(key), `case ${i}: the error does not name ${key}`);
     for (const secret of Object.values(configs[i])) assert.ok(!printed.includes(secret), `case ${i}: a value was printed for a refused ${key}`);
+  }
+});
+
+// m1-25-session-hardening: the previous cookie key follows Doppler. wrangler's bulk commands set a key sent as text
+// and delete a key sent as null, in one request, so what the stand-in was sent is what the Worker ends up with.
+const PREVIOUS = "WORKOS_COOKIE_PASSWORD_PREVIOUS";
+const { WORKOS_TEST_PASSWORD: _notPushed, ...requiredKeys } = good;
+const sentWith = (previous: string | null) => JSON.stringify({ ...requiredKeys, [PREVIOUS]: previous });
+
+test("push-secrets pushes the previous cookie key when Doppler holds one, and prints its name and no value", async () => {
+  const previous = randomBytes(16).toString("hex");
+  assert.equal(previous.length, 32, "the shortest previous key that may be pushed");
+  const withPrevious = { ...good, [PREVIOUS]: previous };
+  const [deployed, previews] = await Promise.all([push(withPrevious), pushToPreview(withPrevious)]);
+  assert.equal(deployed.status, 0, deployed.printed);
+  assert.equal(deployed.calls, `wrangler secret bulk <- ${sentWith(previous)}\n`);
+  assert.match(deployed.printed, /pushed WORKOS_COOKIE_PASSWORD_PREVIOUS from Doppler config stg to the deployed Worker/);
+  assert.equal(previews.status, 0, previews.printed);
+  assert.equal(
+    previews.calls,
+    [`wrangler preview base-config secret bulk <- ${sentWith(previous)}`, `wrangler preview secret bulk --name m1-25-session-hardening <- ${sentWith(previous)}`, ""].join("\n"),
+  );
+  for (const { printed } of [deployed, previews]) for (const value of Object.values(withPrevious)) assert.ok(!printed.includes(value), "a value was printed");
+});
+
+test("push-secrets run with no previous key in Doppler leaves none on the Worker, even when one was there before", async () => {
+  // The run that put one there, then the three ways Doppler can hold none: the key deleted, the key left empty, and a
+  // config that never had it. Each later run tells wrangler to delete the key and never asks whether one is there.
+  const before = await push({ ...good, [PREVIOUS]: randomBytes(32).toString("hex") });
+  assert.equal(before.status, 0, before.printed);
+  assert.ok(!before.calls.includes(`"${PREVIOUS}":null`), "the first run was meant to push a previous key");
+  const [deleted, empty, previews] = await Promise.all([push(good), push({ ...good, [PREVIOUS]: "" }), pushToPreview(good)]);
+  for (const run of [deleted, empty]) {
+    assert.equal(run.status, 0, run.printed);
+    assert.equal(run.calls, `wrangler secret bulk <- ${sentWith(null)}\n`);
+    assert.match(run.printed, /left no WORKOS_COOKIE_PASSWORD_PREVIOUS on the deployed Worker, because Doppler config stg holds none/);
+  }
+  assert.equal(previews.status, 0, previews.printed);
+  assert.equal(
+    previews.calls,
+    [`wrangler preview base-config secret bulk <- ${sentWith(null)}`, `wrangler preview secret bulk --name m1-25-session-hardening <- ${sentWith(null)}`, ""].join("\n"),
+  );
+});
+
+test("push-secrets refuses a previous cookie key that is too short or a placeholder before wrangler runs, naming the key and no value", async () => {
+  const refused = [
+    randomBytes(16).toString("hex").slice(1),
+    "0123456789",
+    "placeholder-cookie-password-for-github-checks",
+    "PLACEHOLDER-COOKIE-PASSWORD-FOR-GITHUB-CHECKS",
+    `${randomBytes(32).toString("hex")}-Placeholder`,
+  ];
+  const configs = refused.map((value) => ({ ...good, [PREVIOUS]: value }));
+  const answers = await Promise.all(configs.flatMap((config) => [push(config), pushToPreview(config)]));
+  for (const [i, { status, printed, calls }] of answers.entries()) {
+    const value = refused[Math.floor(i / 2)];
+    assert.notEqual(status, 0, `case ${i}: a ${value.length}-character previous key was pushed`);
+    assert.equal(calls, "", `case ${i}: wrangler ran for a refused previous key`);
+    assert.ok(printed.includes(PREVIOUS), `case ${i}: the error does not name ${PREVIOUS}`);
+    for (const secret of Object.values(configs[Math.floor(i / 2)])) assert.ok(!printed.includes(secret), `case ${i}: a value was printed for a refused previous key`);
   }
 });

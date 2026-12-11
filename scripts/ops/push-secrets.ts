@@ -14,11 +14,17 @@
 //
 // It pushes nothing when a key's value says placeholder, in any letter case, or when WORKOS_COOKIE_PASSWORD
 // is shorter than 32 characters. A deployed build refuses such a cookie password, and WorkOS such a key.
+//
+// The previous cookie key, WORKOS_COOKIE_PASSWORD_PREVIOUS, follows Doppler in both directions, in the same request
+// as the other keys. When the config holds one it is pushed, under the same two rules. When the config holds none
+// it is removed from the target, whether or not one was there, so deleting it in Doppler and pushing again is all
+// that the last step of a planned key change and the leak procedure take (docs/runbook.md, "Changing the cookie key").
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { unstable_readConfig } from "wrangler";
 import { repo } from "../live.ts";
 
+const PREVIOUS = "WORKOS_COOKIE_PASSWORD_PREVIOUS";
 const USAGE = "usage: node scripts/ops/push-secrets.ts <doppler config> deployed | previews [<preview name>...]";
 const [config, target, ...previews] = process.argv.slice(2);
 if (!config || (target !== "deployed" && target !== "previews") || (target === "deployed" && previews.length > 0)) {
@@ -43,17 +49,28 @@ for (const name of names) {
   if (name === "WORKOS_COOKIE_PASSWORD" && value.length < 32) throw new Error(`${name} in Doppler config ${config} is shorter than 32 characters, so nothing was pushed`);
   keys[name] = value;
 }
+// wrangler.jsonc cannot name the previous key, because a key named there must be on every Worker. Doppler holds
+// none when the name is missing or its value is empty.
+const held = all[PREVIOUS] ?? "";
+if (typeof held !== "string") throw new Error(`${PREVIOUS} in Doppler config ${config} is not text, so nothing was pushed`);
+const previous: string = held;
+if (previous.toLowerCase().includes("placeholder")) throw new Error(`${PREVIOUS} in Doppler config ${config} is a placeholder, so nothing was pushed`);
+if (previous !== "" && previous.length < 32) throw new Error(`${PREVIOUS} in Doppler config ${config} is shorter than 32 characters, so nothing was pushed`);
+// What wrangler is sent. It removes a key whose value is null, and leaves alone a key that was never there.
+const sent: Record<string, string | null> = { ...keys, [PREVIOUS]: previous === "" ? null : previous };
 
 // Wrangler names the keys it saved. Should a value ever show in its output, it is hidden before printing.
 function hidden(text: string): string {
-  return Object.values(keys).reduce((shown, value) => shown.replaceAll(value, "<hidden>"), text);
+  return [...Object.values(keys), ...(previous === "" ? [] : [previous])].reduce((shown, value) => shown.replaceAll(value, "<hidden>"), text);
 }
 
 function push(to: string, args: string[]): void {
-  const wrangler = spawnSync(join(repo, "node_modules/.bin/wrangler"), args, { cwd: repo, input: JSON.stringify(keys), encoding: "utf8" });
+  const wrangler = spawnSync(join(repo, "node_modules/.bin/wrangler"), args, { cwd: repo, input: JSON.stringify(sent), encoding: "utf8" });
   process.stdout.write(hidden(`${wrangler.stdout}${wrangler.stderr}`));
   if (wrangler.status !== 0) throw new Error(`wrangler ${args.join(" ")} failed, so ${to} did not get the keys`);
   console.log(`pushed ${names.join(", ")} from Doppler config ${config} to ${to}`);
+  if (previous === "") console.log(`left no ${PREVIOUS} on ${to}, because Doppler config ${config} holds none`);
+  else console.log(`pushed ${PREVIOUS} from Doppler config ${config} to ${to}: sessions sealed with it still open, so delete it from Doppler and push again in 7 days`);
 }
 
 if (target === "deployed") {
