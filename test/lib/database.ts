@@ -56,10 +56,11 @@ export type EventFixture = {
   created_at?: string;
 };
 
-export function organizationInsert(db: D1Database, id: string, slug: string, name = slug, who_must_approve: string | null = "lead"): D1PreparedStatement {
+// who_may_propose is written as given, so a test can put in place a value the store's createOrganization refuses.
+export function organizationInsert(db: D1Database, id: string, slug: string, name = slug, who_must_approve: string | null = "lead", who_may_propose = "members"): D1PreparedStatement {
   return db
-    .prepare("INSERT INTO organizations (id, slug, name, time_zone, who_may_propose, who_must_approve, minimum_lead_time_days, created_at) VALUES (?, ?, ?, 'America/New_York', 'members', ?, 0, ?)")
-    .bind(id, slug, name, who_must_approve, AT);
+    .prepare("INSERT INTO organizations (id, slug, name, time_zone, who_may_propose, who_must_approve, minimum_lead_time_days, created_at) VALUES (?, ?, ?, 'America/New_York', ?, ?, 0, ?)")
+    .bind(id, slug, name, who_may_propose, who_must_approve, AT);
 }
 
 export function memberInsert(db: D1Database, organizationId: string, userId: string, role: string, name = userId): D1PreparedStatement {

@@ -445,7 +445,7 @@ export type FileRefusal = "not_allowed" | "token" | "expired";
 export type Filed = { ok: true; id: string; status: string; replay: boolean } | { ok: false; reason: FileRefusal };
 
 // Counted in characters as a person sees them, not bytes (R11, "m1-18-any-text" in PLAN-m1.md).
-const TEXT_LIMITS = { title: 200, place: 200, summary: 5000 } as const;
+export const TEXT_LIMITS = { title: 200, place: 200, summary: 5000 } as const;
 
 // Checks a filing's fields as unknown, because a form may send anything, and returns them with the time zone settled.
 function checkedEvent(input: NewEvent, defaultZone: string): Required<NewEvent> {
@@ -480,7 +480,8 @@ async function tokenFor(access: OrgAccess, token: string, now: Date): Promise<Fi
 }
 
 // Files an event for the person the access is for: the event, its first revision, its one history row and the used
-// form token, in one batch. A member's filing under the "lead" policy is a proposed revision and a pending event. A
+// form token, in one batch. rules.file decides: a person the organization's who_may_propose does not let file
+// ("leads" means a member may not) is answered not_allowed, and nothing is written. A member's filing under the "lead" policy is a proposed revision and a pending event. A
 // lead's, or anyone's under a null policy, is an accepted revision and a published event that points at it.
 //
 // Every statement after the first only acts when the event the first one saved is there, and the first only saves

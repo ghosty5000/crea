@@ -3,11 +3,15 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import fc from "fast-check";
 import { approve, file, isPublic } from "../app/lib/rules.ts";
 import type { EventState, Filing, Membership, Organization, RevisionState } from "../app/lib/rules.ts";
 
-const filmClub: Organization = { id: "film-club", who_must_approve: "lead" };
-const openClub: Organization = { id: "open-club", who_must_approve: null };
+const filmClub: Organization = { id: "film-club", who_may_propose: "members", who_must_approve: "lead" };
+const openClub: Organization = { id: "open-club", who_may_propose: "members", who_must_approve: null };
+// The same two teams where only leads may propose ("leads" means members may not file: docs/plan-fixes.md, m1-07).
+const leadsOnlyClub: Organization = { ...filmClub, who_may_propose: "leads" };
+const leadsOnlyOpenClub: Organization = { ...openClub, who_may_propose: "leads" };
 const sam: Membership = { workos_user_id: "sam", organization_id: "film-club", role: "member" };
 const ana: Membership = { workos_user_id: "ana", organization_id: "film-club", role: "lead" };
 const lee: Membership = { workos_user_id: "lee", organization_id: "film-club", role: "lead" };
@@ -70,7 +74,7 @@ test("with no approval policy, a member's event and a lead's are both published"
 
 test("a missing policy is not the same as no policy: the member's event still waits (R12)", () => {
   // @ts-expect-error who_must_approve is required
-  const noPolicyField: Organization = { id: "film-club" };
+  const noPolicyField: Organization = { id: "film-club", who_may_propose: "members" };
   assert.equal(statusOf(file(noPolicyField, sam, input)), "pending_approval");
 });
 
@@ -84,16 +88,82 @@ test("an organization id that is missing, empty or a number matches no membershi
   for (const id of notIds) {
     const lead = { ...ana, organization_id: id };
     const event = { ...pending, organization_id: id };
-    assert.deepEqual(file({ id, who_must_approve: "lead" }, lead, input), { refused: true });
+    assert.deepEqual(file({ id, who_may_propose: "members", who_must_approve: "lead" }, lead, input), { refused: true });
     assert.deepEqual(approve(event, first, lead), { refused: true });
   }
 });
 
 test("with no membership and no organization id the answer is still a refusal, not a throw", () => {
   for (const id of missing) {
-    assert.deepEqual(file({ id, who_must_approve: "lead" }, null, input), { refused: true });
+    assert.deepEqual(file({ id, who_may_propose: "members", who_must_approve: "lead" }, null, input), { refused: true });
     assert.deepEqual(approve({ ...pending, organization_id: id }, first, null), { refused: true });
   }
+});
+
+test("where only leads may propose, a member's filing is refused and a lead's is published at once", () => {
+  assert.deepEqual(file(leadsOnlyClub, sam, input), { refused: true });
+  assert.deepEqual(file(leadsOnlyClub, ana, input), {
+    organization_id: "film-club",
+    created_by: "ana",
+    ...input,
+    status: "published",
+    state: "accepted",
+    decided_by: "ana",
+  });
+  // With no approval policy a member's filing would publish at once, so the refusal matters most here.
+  assert.deepEqual(file(leadsOnlyOpenClub, omar, input), { refused: true });
+  assert.equal(statusOf(file(leadsOnlyOpenClub, { ...omar, role: "lead" }, input)), "published");
+});
+
+test("where only leads may propose, a role that is not exactly lead files nothing", () => {
+  for (const role of ["owner", "Lead", "lead ", "", null, undefined]) {
+    // @ts-expect-error none of these is a Role
+    const almostLead: Membership = { ...ana, role };
+    assert.deepEqual(file(leadsOnlyClub, almostLead, input), { refused: true });
+  }
+});
+
+test("a who_may_propose that is missing, or that this release does not know, lets nobody file, not even a lead", () => {
+  // @ts-expect-error who_may_propose is required
+  const noProposeField: Organization = { id: "film-club", who_must_approve: "lead" };
+  assert.deepEqual(file(noProposeField, sam, input), { refused: true });
+  assert.deepEqual(file(noProposeField, ana, input), { refused: true });
+  for (const who_may_propose of ["anyone", "everyone", "Members", "members ", " leads", "LEADS", "lead", "", null, undefined, 1, true] as string[]) {
+    for (const club of [filmClub, openClub]) {
+      const filer = club === filmClub ? [sam, ana] : [omar, { ...omar, role: "lead" as const }];
+      for (const who of filer) assert.deepEqual(file({ ...club, who_may_propose }, who, input), { refused: true }, `${JSON.stringify(who_may_propose)} let a ${who.role} file`);
+    }
+  }
+});
+
+// The whole rule for filing, for every case fast-check makes up: the two policies, each with values this release
+// does not know, a filer of any role inside or outside the organization, or no filer. What must hold comes from
+// PLAN-m1.md ("m1-07-store-writes", "Change") and docs/plan-fixes.md, not from rules.ts:
+//   * nobody outside the organization files; under "leads" only a lead files; an unknown who_may_propose lets nobody;
+//   * under "members" every member's filing is taken;
+//   * a filing is published at once only for a lead or under a null approval policy, and waits for a lead otherwise.
+test("for any policy and any filer, file() refuses, publishes or holds exactly as the plan says", () => {
+  const orgId = fc.constantFrom("film-club", "open-club");
+  const propose = fc.oneof(fc.constantFrom("members", "leads"), fc.constantFrom("anyone", "Members", "leads ", "", "lead"), fc.string());
+  const approvePolicy = fc.constantFrom<"lead" | null>("lead", null);
+  const role = fc.oneof(fc.constantFrom("lead", "member"), fc.constantFrom("owner", "Lead", "member "));
+  const filer = fc.option(fc.record({ workos_user_id: fc.constantFrom("sam", "ana", ""), organization_id: orgId, role }), { nil: null });
+  fc.assert(
+    fc.property(orgId, propose, approvePolicy, filer, (id, who_may_propose, who_must_approve, member) => {
+      const filing = file({ id, who_may_propose, who_must_approve }, member as Membership | null, input);
+      const inside = member !== null && member.workos_user_id !== "" && member.organization_id === id;
+      const allowed = inside && (who_may_propose === "members" || (who_may_propose === "leads" && member.role === "lead"));
+      if (!allowed) return assert.deepEqual(filing, { refused: true });
+      assert.ok("status" in filing, "a member the policy lets file was refused");
+      const atOnce = who_must_approve === null || member.role === "lead";
+      assert.equal(filing.status, atOnce ? "published" : "pending_approval");
+      assert.equal(filing.state, atOnce ? "accepted" : "proposed");
+      assert.equal(filing.decided_by, atOnce ? member.workos_user_id : null);
+      assert.equal(filing.created_by, member.workos_user_id);
+      assert.equal(filing.organization_id, id);
+    }),
+    { numRuns: 2000 },
+  );
 });
 
 test("a membership whose user id is missing, empty or a number files nothing and approves nothing", () => {

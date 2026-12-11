@@ -5,7 +5,9 @@
 export type ApprovalPolicy = "lead" | null;
 export type Role = "lead" | "member";
 
-export type Organization = { id: string; who_must_approve: ApprovalPolicy };
+// who_may_propose is the stored text, which a newer release may have written, so it is not narrowed. It is required:
+// a row without it lets nobody file.
+export type Organization = { id: string; who_may_propose: string; who_must_approve: ApprovalPolicy };
 // A role exists only inside one organization, so "is a lead" cannot be asked without saying of which.
 export type Membership = { workos_user_id: string; organization_id: string; role: Role };
 export type EventInput = { title: string; starts_at: string; place: string; summary: string };
@@ -47,6 +49,14 @@ function isMemberOf(member: Membership | null, organization_id: string): member 
   );
 }
 
+// Who may file in an organization, as an allow-list: under "members" every member, under "leads" only a lead. Any
+// other value, a missing one or one a newer release wrote, lets nobody file, so an unknown policy is never read as
+// the widest one.
+function mayPropose(policy: unknown, role: unknown): boolean {
+  if (policy === "members") return true;
+  return policy === "leads" && role === "lead";
+}
+
 const isPerson = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isNumber = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
@@ -56,6 +66,7 @@ export function file(
   input: EventInput,
 ): Filing {
   if (!isMemberOf(filer, organization.id)) return { refused: true };
+  if (!mayPropose(organization.who_may_propose, filer.role)) return { refused: true };
   const decision: Decision =
     organization.who_must_approve === null || filer.role === "lead"
       ? { status: "published", state: "accepted", decided_by: filer.workos_user_id }
@@ -122,7 +133,7 @@ if ((import.meta as { main?: boolean }).main && import.meta.url.endsWith("/app/l
   };
   const member: Membership = { workos_user_id: "sam", organization_id: "film-club", role: "member" };
   const lead: Membership = { workos_user_id: "ana", organization_id: "film-club", role: "lead" };
-  const club: Organization = { id: "film-club", who_must_approve: "lead" };
+  const club: Organization = { id: "film-club", who_may_propose: "members", who_must_approve: "lead" };
   const outcome = (organization: Organization, filer: Membership) => {
     const filing = file(organization, filer, input);
     return "refused" in filing ? "refused" : filing.status;

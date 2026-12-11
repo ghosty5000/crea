@@ -112,6 +112,42 @@ function failingHistory(real: D1Database): D1Database {
   });
 }
 
+// who_may_propose (docs/plan-fixes.md, m1-07: "leads" means members may not file). Each team here is made for this
+// test, so the counts are its own.
+test("where only leads may propose, a member's filing is refused and writes nothing, and a lead's publishes at once", async () => {
+  await db.batch([
+    organizationInsert(db, "org-leads", "leads-only", "Leads Only", "lead", "leads"),
+    organizationInsert(db, "org-leads-open", "leads-only-open", "Leads Only Open", null, "leads"),
+    memberInsert(db, "org-leads", "lena", "lead", "Lena"),
+    memberInsert(db, "org-leads", "milo", "member", "Milo"),
+    memberInsert(db, "org-leads-open", "lars", "lead", "Lars"),
+    memberInsert(db, "org-leads-open", "mina", "member", "Mina"),
+  ]);
+  for (const [slug, org, member, lead] of [["leads-only", "org-leads", "milo", "lena"], ["leads-only-open", "org-leads-open", "mina", "lars"]] as const) {
+    const who = await access(member, slug);
+    const token = await newFormToken(who, NOW);
+    assert.deepEqual(await fileEvent(who, input, token, NOW), { ok: false, reason: "not_allowed" });
+    // Nothing was written, and the token is still unused: it was never looked at.
+    assert.deepEqual([await count(db, "events", "organization_id = ?", org), await count(db, "event_revisions", "organization_id = ?", org), await count(db, "history", "organization_id = ?", org)], [0, 0, 0]);
+    assert.equal(await count(db, "form_tokens", "token = ? AND used_at IS NULL AND event_id IS NULL", token), 1);
+    // A second try with the same token is refused the same way.
+    assert.deepEqual(await fileEvent(who, input, token, NOW), { ok: false, reason: "not_allowed" });
+    const filed = await fileAs(await access(lead, slug));
+    assert.equal(filed.status, "published");
+    assert.deepEqual([await count(db, "events", "organization_id = ?", org), await count(db, "events", "organization_id = ? AND created_by = ?", org, lead)], [1, 1]);
+    assert.equal((await publicEvent(db, slug, filed.id))?.title, "Winter screening");
+  }
+});
+
+test("a who_may_propose this release does not know lets nobody file, not even a lead", async () => {
+  await db.batch([organizationInsert(db, "org-board", "board-only", "Board Only", null, "board"), memberInsert(db, "org-board", "bea", "lead", "Bea"), memberInsert(db, "org-board", "ben", "member", "Ben")]);
+  for (const person of ["bea", "ben"]) {
+    const who = await access(person, "board-only");
+    assert.deepEqual(await fileEvent(who, input, await newFormToken(who, NOW), NOW), { ok: false, reason: "not_allowed" });
+  }
+  assert.equal(await count(db, "events", "organization_id = 'org-board'"), 0);
+});
+
 test("a filing whose history insert fails leaves no event, no revision, no history row and an unused token", async () => {
   const broken = failingHistory(db);
   const sam = await access("sam", "film-club", broken);
