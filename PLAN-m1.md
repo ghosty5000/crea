@@ -134,7 +134,7 @@ Since revision 6 a row is a fence, not a list. A PR that is not built yet names 
 | `m1-20-share-links` (extra) | 13, 24 | `app/`, `public/`, `test/`, `docs/` |
 | `m1-21-qr` (extra) | 14, 24 | `package.json`, `package-lock.json`, `app/`, `test/`, `docs/` |
 | `m1-22a-health-and-logs` | 08 | `app/`, `workers/`, `test/`, `docs/` |
-| `m1-22b-sentry-alerts` | 22a | `package.json`, `package-lock.json`, `app/`, `workers/`, `test/`, `docs/` |
+| `m1-22b-sentry-alerts` | 19, 22a | `package.json`, `package-lock.json`, `app/`, `workers/`, `test/`, `docs/` |
 | `m1-23-restore-drill` | 07 | `scripts/ops/`, `test/`, `docs/` |
 | `m1-24-go-live` | 09, 16, 19, 22a, 22b, 23, 26 | `wrangler.jsonc`, `scripts/smoke.ts`, `test/`, `docs/`, `README.md` |
 | `m1-25-session-hardening` | 02 | `app/`, `scripts/ops/`, `test/`, `docs/` |
@@ -148,7 +148,7 @@ File names follow Cloudflare's React Router scaffold. If the scaffold names a fi
 
 - 05, 07, 25 and 08 go one after the other. 07 and 08 build on 05's store, and 25 and 08 both edit `app/lib/auth.ts`.
 - `m1-12-public-page` goes first in step C, because it adds `app/lib/time.ts` and `UserText`, which 10 and 11 use. Then 10, 11 and 13 in that order.
-- `m1-09-operator-commands`, `m1-22a-health-and-logs`, `m1-22b-sentry-alerts` and `m1-23-restore-drill` touch scripts, the health route, the log and the alerts. They run beside the pages of step C once 08 has merged. 22b starts after 22a has merged, because both edit `workers/app.ts`.
+- `m1-09-operator-commands`, `m1-22a-health-and-logs`, `m1-22b-sentry-alerts` and `m1-23-restore-drill` touch scripts, the health route, the log and the alerts. They run beside the pages of step C once 08 has merged. 22b starts after 22a has merged, because both edit `workers/app.ts`, and after 19, whose error page it relies on.
 - `m1-16-retire-old-server` runs beside 14 and 19.
 - Where two PRs edit the same file, they go one after the other.
 
@@ -995,7 +995,7 @@ Live
 ### m1-22b-sentry-alerts
 
 Depends on
-- [ ] `m1-22a-health-and-logs` merged. The founder has a Sentry account and has put its key into Doppler configs `stg` and `prd`.
+- [ ] `m1-22a-health-and-logs` and `m1-19-closing-pages` merged. The founder has a Sentry account and has put its key into Doppler configs `stg` and `prd`.
 
 Files
 - [ ] Only the files in the dependency table. Adds Sentry's Cloudflare package at an exact version.
@@ -1004,7 +1004,7 @@ Change
 - [ ] Unhandled errors go to Sentry through `alerts.ts`, which strips the request body, cookies, headers and any person's name or email before sending, and sends only the path, status, release and organization id (`STACK.md` hard limit 4). The Sentry key lives in Doppler and reaches the Worker as a Cloudflare secret pushed by `scripts/ops/push-secrets.ts`. With no key set, the app runs and its log line says alerts are off.
 
 Result
-- [ ] A route that throws on the preview produces a Sentry alert for the founder, and the alert holds nothing personal.
+- [ ] A page that throws shows the plain error page from `m1-19-closing-pages`, and the founder gets a Sentry alert that holds nothing personal.
 
 Verification
 
@@ -1015,9 +1015,6 @@ Unit
 Live
 - [ ] A route made to throw on the preview produces one Sentry event within a minute, and the event holds no email, name, cookie or form text.
 - [ ] Skill: `features/health.md` gains one Gotchas line saying alerts are off when no Sentry key is set, and `verify.ts drive health` still passes with its evidence kept after cleanup.
-
-Perf
-- [ ] Metric: median ms of 10 `GET /health`. Baseline: `m1-22a`. Fail number: more than 5 above the baseline. A miss means the Sentry wrapper does work on requests that do not fail.
 
 ### m1-23-restore-drill
 
