@@ -8,9 +8,9 @@ import { join } from "node:path";
 import test from "node:test";
 import fc from "fast-check";
 import { getPlatformProxy, unstable_readConfig } from "wrangler";
-import { differences, guard, parseTarget, Refused, snapshot, TEST_DATABASE, type Snapshot, type Target } from "../scripts/ops/d1.ts";
+import { differences, type Dump, guard, guardTest, parseTarget, read, Refused, runFile, snapshot, TEST_DATABASE, type Snapshot, type Target } from "../scripts/ops/d1.ts";
 import { deletion } from "../scripts/ops/drill.ts";
-import { dated, exportDatabase, loadable, statements, tablesMade } from "../scripts/ops/export.ts";
+import { dated, exportDatabase, literal, LONGEST_STATEMENT, sqlFile } from "../scripts/ops/export.ts";
 import { loadExport } from "../scripts/ops/load-export.ts";
 import { checkTime } from "../scripts/ops/time-travel.ts";
 import { migrate, repo } from "../scripts/live.ts";
@@ -162,17 +162,27 @@ test("export writes a dated file that loads into an empty local database with ev
 
 test("a copy that lost one row loads, and the comparison names the table that lost it", () => {
   const out = folder("exports");
-  const { file } = exportDatabase(local(seeded), out);
-  const all = statements(readFileSync(file, "utf8"));
-  const dropped = all.findIndex((s) => s.startsWith('INSERT INTO "history"'));
-  assert.ok(dropped >= 0);
+  const dump = read(local(seeded));
+  assert.ok(dump.tables.history.rows.length > 0);
+  dump.tables.history.rows.splice(0, 1);
   const short = join(out, "short.sql");
-  writeFileSync(short, all.filter((_, i) => i !== dropped).join("\n"));
+  writeFileSync(short, sqlFile(dump));
   const empty = folder("empty");
   loadExport(local(empty), short);
   const found = differences(snapshot(local(seeded)), snapshot(local(empty)));
   assert.equal(found.length, 1, found.join("\n"));
   assert.match(found[0], /^table history lost 1 row/);
+});
+
+test("export checks its own copy: a copy that would not load back the same is caught, and no file is kept", () => {
+  const out = folder("exports");
+  const dropOne = (dump: Dump) => {
+    dump.tables.history.rows.pop();
+    return sqlFile(dump);
+  };
+  assert.throws(() => exportDatabase(local(seeded), out, new Date(), dropOne), /is not the same as the local database.*so it was not kept:\ntable history lost 1 row/s);
+  assert.throws(() => exportDatabase(local(seeded), out, new Date(), (dump) => `${sqlFile(dump)}\nINSERT INTO nowhere VALUES (1);\n`), /the copy did not load into a scratch database, so it was not kept/);
+  assert.deepEqual(readdirSync(out), []);
 });
 
 test("load-export refuses a database that already has tables, and loads nothing", async () => {
@@ -244,42 +254,79 @@ test("the snapshot holds every column of every table, sqlite_sequence included, 
   assert.ok(snap.tables.sqlite_sequence.rows.some((r) => r.includes("'history'")));
 });
 
-test("statements splits an export at each statement end, and never inside a value, a name, a comment or a trigger", () => {
-  fc.assert(
-    fc.property(fc.array(fc.string({ unit: "binary" }), { maxLength: 6 }), (values) => {
-      const inserts = values.map((v, i) => `INSERT INTO "t; x" ("a") VALUES(${i}, '${v.replaceAll("'", "''")}');`);
-      assert.deepEqual(statements(inserts.join("\n")), inserts);
-    }),
+// The same SQLite as D1, in this process, so that thousands of values can be tried in a second.
+const { DatabaseSync } = await import("node:sqlite");
+
+test("literal writes any value so that SQLite reads back the same type and bytes, as one short expression with no NUL", () => {
+  const db = new DatabaseSync(":memory:");
+  const cell = (sql: string) => (db.prepare(`SELECT quote(v) || ' ' || hex(v) AS cell FROM (SELECT ${sql} AS v)`).get() as { cell: string }).cell;
+  const bytesAsText = (b: Uint8Array) => `CAST(X'${Buffer.from(b).toString("hex")}' AS TEXT)`;
+  const values = fc.oneof(
+    fc.uint8Array({ maxLength: 300 }).map(bytesAsText),
+    fc.array(piece, { maxLength: 300 }).map((parts) => bytesAsText(Buffer.from(parts.join("")))),
+    fc.uint8Array({ maxLength: 50 }).map((b) => `X'${Buffer.from(b).toString("hex")}'`),
+    fc.integer().map(String),
+    fc.double({ noNaN: true, noDefaultInfinity: true }).map((n) => `CAST('${n}' AS REAL)`),
+    fc.constant("NULL"),
   );
-  const trigger = "CREATE TRIGGER t\nBEFORE DELETE ON x\nBEGIN\n  SELECT RAISE(ABORT, 'no; END');\n  SELECT 1;\nEND;";
-  assert.deepEqual(statements(`-- a; comment\nPRAGMA x=1;\n/* b; */ ${trigger}\nSELECT [a;b], \`c;d\`;`), [
-    "-- a; comment\nPRAGMA x=1;",
-    `/* b; */ ${trigger}`,
-    "SELECT [a;b], `c;d`;",
-  ]);
+  fc.assert(
+    fc.property(values, (sql) => {
+      const before = cell(sql);
+      const written = literal(before);
+      assert.ok(!written.includes("\u0000"), written);
+      assert.ok(!written.includes("||"), written);
+      assert.equal(cell(written), before);
+    }),
+    { numRuns: 2000, seed: 23 },
+  );
+  // Plain text stays readable in the file. Text with a NUL, or bytes that are not UTF-8, is written as its bytes.
+  assert.equal(literal("'It''s on' 49742773206F6E"), "'It''s on'");
+  const nuls = Buffer.from("a\u0000".repeat(5000)).toString("hex").toUpperCase();
+  assert.equal(literal(`'a' ${nuls}`), `CAST(X'${nuls}' AS TEXT)`);
+  assert.equal(literal("'A' 41FF42"), "CAST(X'41FF42' AS TEXT)");
+  db.close();
 });
 
-test("loadable puts every table first and the indexes and triggers after the rows, keeping every statement and the rows' order", () => {
-  const raw = [
-    "PRAGMA defer_foreign_keys=TRUE;",
-    "CREATE TABLE a (x);",
-    "INSERT INTO a VALUES(1);",
-    "CREATE TABLE b (y);",
-    "INSERT INTO b VALUES(2);",
-    "INSERT INTO a VALUES(3);",
-    "DELETE FROM sqlite_sequence;",
-    "CREATE INDEX i ON a (x);",
-    "CREATE TRIGGER t BEFORE INSERT ON a BEGIN SELECT 1; END;",
-    "CREATE UNIQUE INDEX u ON b (y);",
-  ];
-  assert.deepEqual(statements(loadable(raw.join("\n"))), [raw[0], raw[1], raw[3], raw[2], raw[4], raw[5], raw[6], raw[7], raw[8], raw[9]]);
-  assert.equal(loadable("INSERT INTO a VALUES('x\u0000y');"), "INSERT INTO a VALUES('x'||char(0)||'y');\n");
-  assert.deepEqual(tablesMade('CREATE TABLE IF NOT EXISTS "d1_migrations"(id);\nCREATE TABLE events (id);\nINSERT INTO x VALUES(\'CREATE TABLE fake (a)\');'), ["d1_migrations", "events"]);
+test("sqlFile writes the tables, then every row, then the next ids, then the indexes, triggers and views as the database made them", () => {
+  const dump: Dump = {
+    schema: [
+      { type: "table", name: "a", tbl_name: "a", sql: "CREATE TABLE a (x)" },
+      { type: "index", name: "i", tbl_name: "a", sql: "CREATE INDEX i ON a (x)" },
+      { type: "table", name: "b", tbl_name: "b", sql: "CREATE TABLE b (id INTEGER PRIMARY KEY AUTOINCREMENT, y)" },
+      { type: "trigger", name: "t", tbl_name: "a", sql: "CREATE TRIGGER t BEFORE INSERT ON a BEGIN SELECT CASE WHEN NEW.end THEN RAISE(ABORT, 'no; END') END; END /* c */" },
+      { type: "view", name: "v", tbl_name: "v", sql: "CREATE VIEW v AS SELECT 1" },
+    ],
+    tables: {
+      a: { columns: ["x"], key: ["x"], rows: [["1 31"], ["'a;b' 613B62"]] },
+      b: { columns: ["id", "y"], key: ["id"], rows: [["1 31", "NULL "]] },
+      sqlite_sequence: { columns: ["name", "seq"], key: ["name", "seq"], rows: [["'b' 62", "1 31"]] },
+    },
+  };
+  assert.equal(
+    sqlFile(dump),
+    [
+      "PRAGMA defer_foreign_keys=TRUE;",
+      "CREATE TABLE a (x);",
+      "CREATE TABLE b (id INTEGER PRIMARY KEY AUTOINCREMENT, y);",
+      'INSERT INTO "a" ("x") VALUES (1);',
+      `INSERT INTO "a" ("x") VALUES ('a;b');`,
+      'INSERT INTO "b" ("id", "y") VALUES (1, NULL);',
+      "DELETE FROM sqlite_sequence;",
+      `INSERT INTO "sqlite_sequence" ("name", "seq") VALUES ('b', 1);`,
+      "CREATE INDEX i ON a (x);",
+      "CREATE TRIGGER t BEFORE INSERT ON a BEGIN SELECT CASE WHEN NEW.end THEN RAISE(ABORT, 'no; END') END; END /* c */;",
+      "CREATE VIEW v AS SELECT 1;",
+      "",
+    ].join("\n"),
+  );
+  // A row too long for D1 is refused by table and key.
+  const long = `'x' ${"78".repeat(LONGEST_STATEMENT)}`;
+  assert.throws(() => sqlFile({ schema: [], tables: { a: { columns: ["k", "x"], key: ["k"], rows: [["'row-7' 726F772D37", long]] } } }), /the row of table a where k = 'row-7' is \d+ bytes/);
 });
 
 test("the drill's deletion lifts the two delete rules, removes every row naming the event, and puts the rules back", () => {
   const sql = deletion("drill-event", ["CREATE TRIGGER one BEGIN SELECT 1; END", "CREATE TRIGGER two BEGIN SELECT 2; END"]);
-  assert.deepEqual(statements(sql), [
+  assert.deepEqual(sql.trimEnd().split("\n"), [
     "DROP TRIGGER event_revisions_are_never_deleted;",
     "DROP TRIGGER history_is_never_deleted;",
     "DELETE FROM form_tokens WHERE event_id = 'drill-event';",
@@ -342,21 +389,22 @@ test("the remote drill notes a bookmark before the delete, restores to it with T
   const state = folder("remote-state");
   cpSync(seeded, state, { recursive: true });
   const before = snapshot(local(state));
-  const drilled = await run("drill", ["drill-event"], { cwd: remote.dir, env: remote.env(state) });
+  const drilled = await run("drill", ["drill-event", "--yes-crea-test"], { cwd: remote.dir, env: remote.env(state) });
   assert.equal(drilled.status, 0, drilled.printed);
   assert.equal(drilled.out.database, "the remote database crea-test");
   assert.deepEqual(differences(before, snapshot(local(state))), []);
   const calls = readFileSync(remote.calls, "utf8").split("\n").filter(Boolean);
-  const info = calls.findIndex((c) => c.startsWith("d1 time-travel info crea-test --timestamp "));
+  const config = `--config ${join(remote.dir, "wrangler.jsonc")}`;
+  const info = calls.findIndex((c) => c.startsWith(`d1 time-travel info crea-test ${config} --timestamp `));
   const deleted = calls.findIndex((c) => c.startsWith("d1 execute crea-test") && c.includes("--file"));
-  const restored = calls.findIndex((c) => c === "d1 time-travel restore crea-test --bookmark bookmark-0 --json");
+  const restored = calls.findIndex((c) => c === `d1 time-travel restore crea-test ${config} --bookmark bookmark-0 --json`);
   assert.ok(info >= 0 && info < deleted && deleted < restored, calls.join("\n"));
   assert.ok(calls.every((c) => !c.includes("--local")), "a remote drill made a local call");
 
   // A restore that answers but changes nothing is caught, and the bookmark to restore by hand is named.
   const broken = folder("remote-state");
   cpSync(seeded, broken, { recursive: true });
-  const failed = await run("drill", ["drill-event"], { cwd: remote.dir, env: remote.env(broken, { FAKE_RESTORE: "broken" }) });
+  const failed = await run("drill", ["drill-event", "--yes-crea-test"], { cwd: remote.dir, env: remote.env(broken, { FAKE_RESTORE: "broken" }) });
   assert.equal(failed.status, 1);
   assert.match(String(failed.out.error), /event drill-event did not come back\nTo put the database back as it was at .*, run: npx wrangler d1 time-travel restore crea-test --bookmark=bookmark-0/);
 });
@@ -410,6 +458,13 @@ test("the guard and the flags", async () => {
   assert.throws(() => parseTarget(["--state", "x"]), /needs --local/);
   assert.throws(() => parseTarget(["--database"]), /needs a value/);
   assert.throws(() => parseTarget(["--yes"]), /unknown flag/);
+  assert.equal(parseTarget(["--yes-crea-test"]).yesTest, true);
+  assert.throws(() => parseTarget(["--yes-crea-test", "--local"]), /goes only with the remote crea-test/);
+  assert.throws(() => parseTarget(["--yes-crea-test", "--database", "crea-prod"]), /goes only with the remote crea-test/);
+  assert.throws(() => guardTest(parseTarget([]).target, false, "restore"), Refused);
+  guardTest(parseTarget(["--yes-crea-test"]).target, true, "restore");
+  guardTest(parseTarget(["--local"]).target, false, "restore");
+  guardTest(parseTarget(["--database", "crea-prod"]).target, false, "restore");
   // The test database is the one the test copies use, and the scripts treat no other name as test.
   const config = unstable_readConfig({ config: join(repo, "wrangler.jsonc") });
   assert.equal(config.previews?.d1_databases?.[0]?.database_name, TEST_DATABASE);
@@ -428,4 +483,119 @@ test("time-travel takes a UTC time within the last 7 days, and works only on a r
   assert.equal(refused.status, 1);
   assert.match(String(refused.out.error), /only on a remote database/);
   assert.equal(dated("crea-test", new Date("2026-12-11T19:04:05.678Z")), "crea-crea-test-2026-12-11T19-04-05Z.sql");
+});
+
+// Review fixes. Values as big as the app takes, title and place 200 code points and a summary 5000, made of the pieces
+// that break SQL copies: many NULs, emoji, right-to-left text, quotes, ';', '--', '/*', END, and bytes that are not
+// UTF-8 at all. Each value is seeded as its exact bytes, so the copy must give back every byte.
+const PIECES = ["\u0000", "🎉", "שָׁלוֹם", "مرحبا", "'", "''", '"', ";", "--", "/*", "*/", "END", "END;", "BEGIN", "CASE", "\n", "\r\n", "\t", "é", "x", " ", "‮", "﻿"];
+const piece = fc.oneof({ weight: 4, arbitrary: fc.constantFrom(...PIECES) }, { weight: 1, arbitrary: fc.string({ unit: "grapheme", maxLength: 3 }) });
+const upTo = (n: number) => fc.array(piece, { maxLength: n, size: "max" }).map((parts) => Buffer.from([...parts.join("")].slice(0, n).join("")));
+const value = (n: number) => fc.oneof({ weight: 5, arbitrary: upTo(n) }, { weight: 1, arbitrary: fc.uint8Array({ maxLength: 64 }).map((b) => Buffer.from(b)) });
+type Texts = { title: Buffer; place: Buffer; summary: Buffer };
+const eventTexts = fc.record({ title: value(200), place: value(200), summary: value(5000) });
+const LONGEST: Texts = { title: Buffer.from("\u0000".repeat(200)), place: Buffer.from("שָׁלוֹם".repeat(40).slice(0, 200)), summary: Buffer.from("🎉".repeat(5000)) };
+const MANY_NULS: Texts = { title: Buffer.from("title"), place: Buffer.from([0x41, 0xff, 0x42]), summary: Buffer.from(`${"\u0000".repeat(4999)};`) };
+
+const asText = (bytes: Buffer) => `CAST(X'${bytes.toString("hex")}' AS TEXT)`;
+let base: string;
+test.before(async () => {
+  base = folder("base");
+  await migrate(base);
+});
+
+// A migrated database holding one organization, by default with a name that is not UTF-8, an event for each entry of `events`, and the extra SQL.
+function databaseWith(events: Texts[], extra = "", organizationName = Buffer.from([0x41, 0xff, 0x42])): Target {
+  const state = folder("limits");
+  cpSync(base, state, { recursive: true });
+  const sql = [
+    `INSERT INTO organizations (id, slug, name, time_zone, who_may_propose, who_must_approve, minimum_lead_time_days, created_at) VALUES ('o', 's', ${asText(organizationName)}, 'UTC', 'members', 'lead', 0, '${AT}');`,
+    ...events.flatMap((e, i) => [
+      `INSERT INTO events (id, organization_id, created_by, status, published_revision, created_at) VALUES ('e-${i}', 'o', 'u', 'pending_approval', NULL, '${AT}');`,
+      `INSERT INTO event_revisions (organization_id, event_id, number, state, based_on, title, starts_at, time_zone, place, summary, created_by, decided_by, decided_at, created_at) VALUES ('o', 'e-${i}', 1, 'proposed', NULL, ${asText(e.title)}, '${AT}', 'UTC', ${asText(e.place)}, ${asText(e.summary)}, 'u', NULL, NULL, '${AT}');`,
+    ]),
+    extra,
+  ].join("\n");
+  const file = join(state, "seed.sql");
+  writeFileSync(file, sql);
+  runFile(local(state), file);
+  return local(state);
+}
+
+// Exports `source`, loads the copy into an empty database, and returns what differs.
+function roundTrip(source: Target): string[] {
+  const before = snapshot(source);
+  const { file } = exportDatabase(source, folder("exports"));
+  const copy = local(folder("empty"));
+  loadExport(copy, file);
+  return differences(before, snapshot(copy));
+}
+
+test("a copy keeps every byte of values as big as the app takes, with many NULs, emoji, right-to-left text, SQL and bytes that are not UTF-8", () => {
+  const source = databaseWith([LONGEST, MANY_NULS]);
+  assert.deepEqual(roundTrip(source), []);
+});
+
+test("any values up to the app's limits come back from a copy byte for byte", async () => {
+  await fc.assert(
+    fc.asyncProperty(fc.array(eventTexts, { minLength: 1, maxLength: 8 }), async (events) => {
+      assert.deepEqual(roundTrip(databaseWith(events)), []);
+    }),
+    { numRuns: 3, seed: 2312 },
+  );
+});
+
+test("a copy keeps triggers whose bodies hold CASE ... END, NEW.end, comments and END /* c */, and the rows after them", async () => {
+  const extra = [
+    `CREATE TABLE extra ("end" TEXT, x TEXT);`,
+    `CREATE TRIGGER x_case AFTER INSERT ON organizations BEGIN SELECT CASE WHEN NEW.id = '' THEN RAISE(ABORT, 'n') END; SELECT 1; END;`,
+    `CREATE TRIGGER x_end AFTER INSERT ON extra BEGIN UPDATE extra SET x = NEW.end WHERE x IS NULL; END;`,
+    `CREATE TRIGGER x_comment AFTER UPDATE ON extra BEGIN SELECT 1; -- END;\n SELECT 2; END;`,
+    `CREATE TRIGGER x_after AFTER DELETE ON extra BEGIN SELECT 1; END /* c */;`,
+    `INSERT INTO extra VALUES ('a; END;', NULL);`,
+    `CREATE VIEW extra_view AS SELECT CASE WHEN "end" = 'END' THEN 1 ELSE 0 END AS e FROM extra;`,
+  ].join("\n");
+  const source = databaseWith([{ title: Buffer.from("t"), place: Buffer.from("p"), summary: Buffer.from("s") }], extra, Buffer.from("Org"));
+  assert.deepEqual(roundTrip(source), []);
+});
+
+test("export fails, keeps no file, and names the table and row when a row is too long to load back", async () => {
+  const source = databaseWith([]);
+  const big = join(folder("big"), "big.sql");
+  writeFileSync(
+    big,
+    `INSERT INTO events (id, organization_id, created_by, status, published_revision, created_at) VALUES ('e-big', 'o', 'u', 'pending_approval', NULL, '${AT}');
+INSERT INTO event_revisions (organization_id, event_id, number, state, based_on, title, starts_at, time_zone, place, summary, created_by, decided_by, decided_at, created_at) VALUES ('o', 'e-big', 1, 'proposed', NULL, 't', '${AT}', 'UTC', 'p', replace(hex(zeroblob(30000)), '00', '🎉'), 'u', NULL, NULL, '${AT}');`,
+  );
+  runFile(source, big);
+  const out = folder("exports");
+  const exported = await run("export", ["--out", out, "--local", "--state", String(source.where === "local" && source.state)]);
+  assert.equal(exported.status, 1, exported.printed);
+  assert.equal(exported.out.ok, false);
+  assert.match(String(exported.out.error), /event_revisions/);
+  assert.match(String(exported.out.error), /e-big/);
+  assert.deepEqual(readdirSync(out), []);
+});
+
+test("drill and time-travel restore on crea-test need --yes-crea-test, before wrangler runs, and time-travel passes the pinned config", async () => {
+  const remote = remoteCopy();
+  const state = folder("yes-state");
+  cpSync(seeded, state, { recursive: true });
+  const env = remote.env(state);
+  const refused = await Promise.all([
+    run("drill", ["drill-event"], { cwd: remote.dir, env }),
+    run("time-travel", ["restore", new Date(Date.now() - 60_000).toISOString()], { cwd: remote.dir, env }),
+  ]);
+  for (const r of refused) {
+    assert.equal(r.status, 1, r.printed);
+    assert.match(String(r.out.error), /crea-test.*live site.*--yes-crea-test/s);
+  }
+  assert.ok(!existsSync(remote.calls), `wrangler ran: ${existsSync(remote.calls) ? readFileSync(remote.calls, "utf8") : ""}`);
+  const now = await run("time-travel", ["now"], { cwd: remote.dir, env });
+  assert.equal(now.status, 0, now.printed);
+  const restored = await run("time-travel", ["restore", new Date(Date.now() - 60_000).toISOString(), "--yes-crea-test"], { cwd: remote.dir, env });
+  assert.equal(restored.status, 0, restored.printed);
+  const calls = readFileSync(remote.calls, "utf8").split("\n").filter((c) => c.includes("time-travel"));
+  assert.ok(calls.length >= 3, calls.join("\n"));
+  for (const c of calls) assert.ok(c.includes(`--config ${join(remote.dir, "wrangler.jsonc")}`), c);
 });

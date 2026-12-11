@@ -1,11 +1,12 @@
-// node scripts/ops/drill.ts <event id> [--database <name> [--production]]
+// node scripts/ops/drill.ts <event id> --yes-crea-test | --database <name> --production
 // node scripts/ops/drill.ts <event id> --local --state <folder>
 //
 // The restore drill of docs/runbook.md in one command. It deletes one event on purpose and brings it back, then checks
 // that the whole database, every table, column and row, is as it was. Each step prints as it runs, with its time and
 // the command it stands for, ready to paste into the runbook.
 //
-// Remote (crea-test unless told otherwise): note the time and its Time Travel bookmark, delete the event, restore to
+// Remote (crea-test unless told otherwise, and then only with --yes-crea-test, since the live site uses crea-test until
+// m1-24-go-live): note the time and its Time Travel bookmark, delete the event, restore to
 // the noted bookmark. Every other write made to the database during the drill is undone too, so run it when nobody is
 // using the test copies, and on production only with an event made for the drill, at a quiet time.
 // Local: export a copy at the noted time, delete the event, wipe the local database, load the copy. Time Travel does
@@ -16,11 +17,11 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkEventId, describe, differences, guard, main, parseTarget, query, Refused, runFile, snapshot, sqlText, type Target } from "./d1.ts";
+import { checkEventId, describe, differences, guard, guardTest, main, parseTarget, query, Refused, runFile, snapshot, sqlText, type Target, TEST_DATABASE } from "./d1.ts";
 import { exportDatabase } from "./export.ts";
 import { loadExport } from "./load-export.ts";
 import { readEvent } from "./restore-check.ts";
-import { bookmarkAt, restoreTo } from "./time-travel.ts";
+import { bookmarkAt, restoreTo, undoCommand } from "./time-travel.ts";
 
 const GUARDS = ["event_revisions_are_never_deleted", "history_is_never_deleted"];
 
@@ -60,7 +61,7 @@ type Step = { step: string; command: string; seconds: number; [fact: string]: un
 export async function drill(target: Target, eventId: string, say: (line: string) => void = (line) => process.stderr.write(`${line}\n`)): Promise<{ steps: Step[]; total_seconds: number }> {
   const steps: Step[] = [];
   const started = Date.now();
-  const where = target.where === "remote" ? `--database ${target.database}` : `--local --state ${target.state}`;
+  const where = target.where === "local" ? `--local --state ${target.state}` : target.database === TEST_DATABASE ? `--database ${target.database} --yes-crea-test` : `--database ${target.database} --production`;
   async function step<T extends Record<string, unknown>>(name: string, command: string, body: () => T | Promise<T>): Promise<T> {
     const t = Date.now();
     say(`${steps.length + 1}. ${name}\n   ${command}`);
@@ -88,7 +89,7 @@ export async function drill(target: Target, eventId: string, say: (line: string)
       const at = new Date().toISOString();
       if (target.where === "remote") {
         bookmark = bookmarkAt(target, at);
-        say(`   If anything below fails, put the database back with: npx wrangler d1 time-travel restore ${target.database} --bookmark=${bookmark}`);
+        say(`   If anything below fails, put the database back with: ${undoCommand(target.database, bookmark)}`);
         return { at, bookmark };
       }
       backup = exportDatabase(target, mkdtempSync(join(tmpdir(), "crea-drill-copy-")), new Date(at)).file;
@@ -129,7 +130,7 @@ export async function drill(target: Target, eventId: string, say: (line: string)
     });
   } catch (err) {
     // The copy, or the bookmark, is how the database comes back, so a failed drill keeps it and says how.
-    const back = target.where === "remote" ? `npx wrangler d1 time-travel restore ${target.database} --bookmark=${bookmark}` : `node scripts/ops/load-export.ts ${backup} ${where} (into an emptied database)`;
+    const back = target.where === "remote" ? undoCommand(target.database, bookmark) : `node scripts/ops/load-export.ts ${backup} ${where} (into an emptied database)`;
     throw new Error(`${err instanceof Error ? err.message : String(err)}\nTo put the database back as it was at ${noted.at}, run: ${back}`, { cause: err });
   }
   if (backup) rmSync(join(backup, ".."), { recursive: true, force: true });
@@ -139,10 +140,11 @@ export async function drill(target: Target, eventId: string, say: (line: string)
 
 if (import.meta.main) {
   await main(async () => {
-    const { target, production, rest } = parseTarget(process.argv.slice(2));
-    if (rest.length !== 1) throw new Error("usage: node scripts/ops/drill.ts <event id> [--database <name> [--production]] | --local --state <folder>");
+    const { target, production, yesTest, rest } = parseTarget(process.argv.slice(2));
+    if (rest.length !== 1) throw new Error("usage: node scripts/ops/drill.ts <event id> --yes-crea-test | --database <name> --production | --local --state <folder>");
     const eventId = checkEventId(rest[0]);
     if (target.where === "local" && !target.state) throw new Refused("a local drill needs --state <folder>, so it never wipes the database npm run dev uses");
+    guardTest(target, yesTest, `delete event ${eventId} from, then restore,`);
     await guard(target, production, `delete event ${eventId} from, then restore,`);
     return { database: describe(target), event: eventId, ...(await drill(target, eventId)) };
   });
