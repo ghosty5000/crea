@@ -1,6 +1,6 @@
 # Crea verification map
 
-This directory is the maintained source for what a person can see and do in Crea. Each feature has one file, and that file is the recipe for proving it with `verify.ts`. For the index, run `node .cursor/skills/verify-crea/verify.ts features`. It reads the feature files themselves, so a PR that adds a feature adds its file and edits no shared list.
+This directory is the maintained source for what a person can see and do in Crea. Each feature has one file, and that file is the recipe for proving it with `verify.ts`. The exception is `old-server/`: its four files are recipes for `verify.mjs` and the old server, which m1-16 deletes. `features` lists them as `old-server/<name>`, but `drive` refuses those names. For the index, run `node .cursor/skills/verify-crea/verify.ts features`. It reads the feature files themselves, so a PR that adds a feature adds its file and edits no shared list.
 
 ## Baseline preconditions
 
@@ -28,7 +28,7 @@ This directory is the maintained source for what a person can see and do in Crea
 
 ## Feature entry contract
 
-Each feature file is `features/<feature>.md`, where `<feature>` is made of letters, digits, `-` and `_`, because `drive` accepts no other name. It has one H1 and one opening paragraph, whose first sentence `features` prints. Then come these four H2 sections, in this order.
+Each new feature file is `features/<feature>.md`, never under `old-server/`, where `<feature>` is made of letters, digits, `-` and `_`, because `drive` accepts no other name. It has one H1 and one opening paragraph, whose first sentence `features` prints. Then come these four H2 sections, in this order.
 
 1. `Sub-features` lists short ids, one line per behavior.
 2. `How to get to it (user POV)` lists every way a person reaches the feature.

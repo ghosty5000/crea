@@ -13,5 +13,6 @@
 	"previews": {
 		"d1_databases": [{ "binding": "DB", "database_name": "crea-test", "database_id": "e2f49371-7262-45b2-9a35-6f7ce98f3c88" }]
 	},
-	"d1_databases": [{ "binding": "DB", "database_name": "crea-test", "database_id": "e2f49371-7262-45b2-9a35-6f7ce98f3c88" }]
+	"d1_databases": [{ "binding": "DB", "database_name": "crea-test", "database_id": "e2f49371-7262-45b2-9a35-6f7ce98f3c88" }],
+	"secrets": { "required": ["WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_COOKIE_PASSWORD"] }
 }

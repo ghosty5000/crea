@@ -22,7 +22,7 @@ Publish lets the signed-in lead open the seeded screening, choose Publish, and l
 Preconditions:
 
 - `node .cursor/skills/verify-crea/verify.mjs doctor` prints `proposal=200` and `publish=yes`.
-- The server was started from the pending seed in this run. A restart is required if an earlier Publish already ran in the process.
+- The server was started from the pending seed in this run. A restart is required if an earlier Publish already ran in the process. `doctor` cannot tell: the lead's proposal page keeps its Publish button after Publish, so `doctor` still prints `publish=yes`.
 
 - **Choose Publish with no cookie.** `drive-publish` first sends `POST /proposals/winter-screening/approve` with no cookie. The status is 303 and the location is `/sign-in`.
 - **See the hidden guest link.** The same command requests `GET /events/winter-screening` with no cookie. The status is 404 and the body does not contain `Winter screening`.

@@ -1,0 +1,132 @@
+// Crea's own lint rules, loaded by .oxlintrc.json. Each rule turns a review comment that kept coming back into an
+// error, and its message says the fix, so an agent can act on it without the review.
+
+type Node = {
+  type: string;
+  name?: string;
+  // A Literal's value, or the pattern a Property of an ObjectPattern fills.
+  value?: unknown;
+  computed?: boolean;
+  key?: Node;
+  callee?: Node;
+  object?: Node;
+  property?: Node;
+  arguments?: Node[];
+  properties?: Node[];
+  expressions?: Node[];
+  quasis?: { value?: { cooked?: string } }[];
+  id?: Node;
+  init?: Node;
+  left?: Node;
+  right?: Node;
+  expression?: Node;
+  argument?: Node;
+};
+type Context = { report(problem: { node: Node; message: string }): void };
+
+// The name a key or member names as written: `fetch` and `"fetch"`, but not `[name]`, whose value is unknown here.
+const staticName = (key: Node | undefined, computed: boolean | undefined) =>
+  key?.type === "Literal" ? key.value : !computed && key?.type === "Identifier" ? key.name : undefined;
+
+const isFetch = (callee: Node | undefined) =>
+  callee?.type === "Identifier"
+    ? callee.name === "fetch"
+    : callee?.type === "MemberExpression" && callee.object?.name === "globalThis" && staticName(callee.property, callee.computed) === "fetch";
+
+// Only an init object written in place shows its signal, and only when nothing after it can replace the signal: no
+// spread and no key whose name is unknown here. An init held in a variable could lack one, so it is refused too.
+function hasSignal(init: Node | undefined): boolean {
+  if (init?.type !== "ObjectExpression") return false;
+  const properties = init.properties ?? [];
+  const signal = properties.map((p) => p.type === "Property" && staticName(p.key, p.computed) === "signal").lastIndexOf(true);
+  const mayReplace = (p: Node) => p.type === "SpreadElement" || staticName(p.key, p.computed) === undefined;
+  return signal !== -1 && !properties.slice(signal + 1).some(mayReplace);
+}
+
+const fetchNeedsDeadline = {
+  create: (context: Context) => ({
+    CallExpression(node: Node) {
+      if (!isFetch(node.callee) || hasSignal(node.arguments?.[1])) return;
+      context.report({
+        node,
+        message:
+          "fetch has no deadline. A server that takes the connection and never answers stalls this code for good, and a failed connection throws. " +
+          "Write the init object in place with `signal: AbortSignal.timeout(<ms>)`, and catch the rejection where the caller can answer with a retry or an error " +
+          "(review findings on #3 and #22).",
+      });
+    },
+  }),
+};
+
+// The methods of a D1 database or D1 session that run or prepare a query.
+const D1_METHODS = new Set(["prepare", "batch", "exec", "dump", "withSession"]);
+// What a database handle is called where one is passed around. `env.DB` is the Worker's binding.
+const DATABASE_NAMES = new Set(["db", "DB", "database"]);
+
+// A name written as a template with nothing filled in, `prepare`, is as fixed as "prepare".
+const fixedName = (key: Node | undefined, computed: boolean | undefined) =>
+  key?.type === "TemplateLiteral" && key.expressions?.length === 0 ? key.quasis?.[0]?.value?.cooked : staticName(key, computed);
+
+const namesDatabase = (node: Node | undefined) =>
+  node?.type === "Identifier" ? DATABASE_NAMES.has(node.name ?? "") : node?.type === "MemberExpression" && DATABASE_NAMES.has(String(fixedName(node.property, node.computed)));
+
+// A pattern such as `{ [name]: run }`, whose key is worked out when the code runs.
+const takesUnknownName = (pattern: Node | undefined) =>
+  pattern?.type === "ObjectPattern" && (pattern.properties ?? []).some((property) => property.type === "Property" && fixedName(property.key, property.computed) === undefined);
+
+// `env.DB!`, `(env.DB as D1Database)` and `await db` are still the database.
+const unwrapped = (node: Node | undefined): Node | undefined =>
+  node && ["TSNonNullExpression", "TSAsExpression", "TSSatisfiesExpression", "ParenthesizedExpression", "AwaitExpression", "ChainExpression"].includes(node.type)
+    ? unwrapped(node.expression ?? node.argument)
+    : node;
+
+const DB_MESSAGE =
+  "Only app/lib/store.ts may reach the database. A query written here skips the membership check that keeps organizations apart (STACK.md hard limit 5). " +
+  "Add a function to app/lib/store.ts that takes an OrgAccess, or use publicEvent for a guest page, and call that. " +
+  "If this is not a database, as with a RegExp's exec, write it another way, such as text.match(pattern).";
+
+// What a pattern's key is filled into: `conn` in `{ DB: conn }` and in `{ DB: conn = fallback }`.
+const target = (property: Node): Node | undefined => {
+  const value = property.value as Node | undefined;
+  return value?.type === "AssignmentPattern" ? value.left : value;
+};
+const keepsDatabaseName = (node: Node | undefined) => node?.type === "Identifier" && DATABASE_NAMES.has(node.name ?? "");
+
+const ALIAS_MESSAGE =
+  "A database handle keeps its name (db, DB or database) outside app/lib/store.ts. Under another name, a query on it is not seen by the rule that keeps " +
+  "queries in the store (STACK.md hard limit 5). Pass env.DB straight to a store function instead of holding it in a variable.";
+
+const dbOnlyInStore = {
+  create: (context: Context) => {
+    // `const { [name]: run } = env.DB` takes a method whose name is unknown here. `const conn = env.DB` hides the handle.
+    const taken = (node: Node, to: Node | undefined, from: Node | undefined) => {
+      if (!namesDatabase(unwrapped(from))) return;
+      if (takesUnknownName(to)) context.report({ node, message: DB_MESSAGE });
+      else if (to?.type === "Identifier" && !keepsDatabaseName(to)) context.report({ node, message: ALIAS_MESSAGE });
+    };
+    return {
+      // Any use of the method, called or not, so `const run = db.prepare` and `db.prepare?.(sql)` are caught too.
+      MemberExpression(node: Node) {
+        const name = fixedName(node.property, node.computed);
+        if (typeof name === "string" ? D1_METHODS.has(name) : name === undefined && namesDatabase(unwrapped(node.object))) context.report({ node, message: DB_MESSAGE });
+      },
+      // `const { prepare } = db`, and what a key named like a database is filled into: `{ DB: conn }` hides the handle and
+      // `{ DB: { [name]: run } }` takes a method whose name is unknown here. This sees nested patterns and parameters too.
+      ObjectPattern(node: Node) {
+        for (const property of node.properties ?? []) {
+          if (property.type !== "Property") continue;
+          const name = fixedName(property.key, property.computed);
+          if (typeof name !== "string") continue;
+          if (D1_METHODS.has(name)) context.report({ node: property, message: DB_MESSAGE });
+          else if (!DATABASE_NAMES.has(name)) continue;
+          else if (takesUnknownName(target(property))) context.report({ node: property, message: DB_MESSAGE });
+          else if (target(property)?.type === "Identifier" && !keepsDatabaseName(target(property))) context.report({ node: property, message: ALIAS_MESSAGE });
+        }
+      },
+      VariableDeclarator: (node: Node) => taken(node, node.id, node.init),
+      AssignmentExpression: (node: Node) => taken(node, node.left, node.right),
+    };
+  },
+};
+
+export default { meta: { name: "crea" }, rules: { "fetch-needs-deadline": fetchNeedsDeadline, "db-only-in-store": dbOnlyInStore } };
