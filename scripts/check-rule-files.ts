@@ -241,13 +241,24 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
   return publish(decision);
 }
 
+// A re-check of an open PR after main's list or this script changed, which can turn a passing PR into one that needs
+// the founder's approval. `.github/workflows/rule-files-recheck.yml` runs it once for each open PR into main and passes
+// the PR's number in PR_NUMBER. Its action is neither a push nor a label change, so it never removes the label: a label
+// added after the latest push still approves the PR.
+export const RECHECK = "recheck";
+export function recheckEvent(prNumber: string): { action: string; pull_request: { number: number } } {
+  if (!/^[1-9]\d{0,9}$/.test(prNumber)) throw new Error(`rule-files: PR_NUMBER must be a PR number, not ${JSON.stringify(prNumber)}`);
+  return { action: RECHECK, pull_request: { number: Number(prNumber) } };
+}
+
 if (import.meta.main) {
   const eventPath = process.env.GITHUB_EVENT_PATH;
   if (eventPath) {
     const token = process.env.GITHUB_TOKEN;
     const repository = process.env.GITHUB_REPOSITORY;
     if (!token || !repository) throw new Error("rule-files needs GITHUB_TOKEN and GITHUB_REPOSITORY on GitHub");
-    const event = JSON.parse(readFileSync(eventPath, "utf8"));
+    const prNumber = process.env.PR_NUMBER;
+    const event = prNumber === undefined ? JSON.parse(readFileSync(eventPath, "utf8")) : recheckEvent(prNumber);
     const client = { token, repository, fetch };
     const decision = await checkPullRequest(event, readFileSync("AGENTS.md", "utf8"), client);
     (decision.ok ? console.log : console.error)(decision.message);
