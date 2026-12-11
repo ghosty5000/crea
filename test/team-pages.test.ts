@@ -78,6 +78,19 @@ test("a team's page shows the real team and person names in the top bar, to its 
   assert.deepEqual(headers?.({}), { "Cache-Control": "private, no-store" });
 });
 
+test("a team's page shows a mixed-direction team name and person name in the top bar each in its own dir=\"auto\" span", async () => {
+  // People's text goes through UserText (AGENTS.md), so an Arabic name reads right to left in the left-to-right bar.
+  const teamName = "نادي السينما Cairo";
+  const personName = "ليلى Haddad";
+  await db.batch([organizationInsert(db, "org_cairo", "cairo-film", teamName), memberInsert(db, "org_cairo", "user_layla", "lead", personName)]);
+  const given = await team("cairo-film", await cookieFor("user_layla", PASSWORD));
+  assert.deepEqual(given.data, { organization: { name: teamName, slug: "cairo-film" }, member: { name: personName } });
+  const html = await page("routes/team.tsx", given.data);
+  const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  const spans = [...bar.matchAll(/<span dir="auto"[^>]*>([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(spans, [teamName, personName], `the top bar is ${bar}`);
+});
+
 test("a team's page is the gate's answer for everyone else: one 404 for another team's lead, a removed member and a team that does not exist, and sign-in with no session", async () => {
   await db.batch([memberInsert(db, "org_film", "user_rex", "member", "Rex")]);
   const rex = await cookieFor("user_rex", PASSWORD);
