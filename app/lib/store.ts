@@ -463,9 +463,10 @@ export type Approved = { ok: true; status: "published"; published_revision: numb
 // who decided and when, points the event at it and sets it published, marks the revision it replaces as replaced, and
 // writes one accepted history row. rules.approve decides; this reads the rows it needs and writes what it allows.
 //
-// Every statement repeats the conditions the read checked, so a change that lands between the read and the batch
-// (another lead's approval, a take-down) makes the first statement change nothing, and the rest act only on what the
-// first one changed. The approval is then reported as stale, and nothing was written.
+// The first statement repeats the conditions the read checked, so a change that lands between the read and the batch
+// (another lead's approval, a take-down) makes it change nothing, and each later statement acts only when the one
+// before it changed its one row. Nothing is then written. The approval is reported as a replay when the racing
+// request accepted this same revision, and as stale otherwise.
 export async function approveEvent(access: OrgAccess, eventId: string, revisionNumber: number, now = new Date()): Promise<Approved> {
   if (!isId(eventId) || !Number.isInteger(revisionNumber) || revisionNumber < 1) return { ok: false, reason: "not_found" };
   const db = Access.db(access);
@@ -481,8 +482,9 @@ export async function approveEvent(access: OrgAccess, eventId: string, revisionN
   if ("refused" in decision) return { ok: false, reason: access.member.role === "lead" ? "stale" : "not_allowed" };
   if (decision.replay) return { ok: true, status: "published", published_revision: revision.number, replay: true };
   const [lead, at, before] = [access.member.workos_user_id, now.toISOString(), event.published_revision];
-  // This revision, accepted by this lead at this moment: true only after the first statement below changed it.
-  const accepted = "EXISTS (SELECT 1 FROM event_revisions WHERE organization_id = ?1 AND event_id = ?2 AND number = ?3 AND state = 'accepted' AND decided_by = ?4 AND decided_at = ?5)";
+  // Each statement after the first acts only when the one just before it changed exactly one row. SQLite's changes()
+  // counts the rows the previous statement in the same transaction changed, so the chain cannot be satisfied by rows
+  // that a racing approval wrote, even one with the same lead and the same millisecond.
   const statements: [D1PreparedStatement, ...D1PreparedStatement[]] = [
     db
       .prepare(
@@ -492,22 +494,23 @@ export async function approveEvent(access: OrgAccess, eventId: string, revisionN
       )
       .bind(org, eventId, revision.number, lead, at, before),
     db
-      .prepare(`UPDATE events SET published_revision = ?3, status = 'published' WHERE organization_id = ?1 AND id = ?2 AND published_revision IS ?6 AND ${accepted}`)
-      .bind(org, eventId, revision.number, lead, at, before),
+      .prepare(`UPDATE events SET published_revision = ?3, status = 'published' WHERE organization_id = ?1 AND id = ?2 AND published_revision IS ?4 AND changes() = 1`)
+      .bind(org, eventId, revision.number, before),
+    db
+      .prepare(`INSERT INTO history (organization_id, event_id, revision_number, action, actor_kind, actor_id, at) SELECT ?1, ?2, ?3, 'accepted', 'person', ?4, ?5 WHERE changes() = 1`)
+      .bind(org, eventId, revision.number, lead, at),
   ];
   if (before !== null) {
     statements.push(
-      db
-        .prepare(`UPDATE event_revisions SET state = 'replaced' WHERE organization_id = ?1 AND event_id = ?2 AND number = ?6 AND ${accepted}`)
-        .bind(org, eventId, revision.number, lead, at, before),
+      db.prepare(`UPDATE event_revisions SET state = 'replaced' WHERE organization_id = ?1 AND event_id = ?2 AND number = ?3 AND changes() = 1`).bind(org, eventId, before),
     );
   }
-  statements.push(
-    db
-      .prepare(`INSERT INTO history (organization_id, event_id, revision_number, action, actor_kind, actor_id, at) SELECT ?1, ?2, ?3, 'accepted', 'person', ?4, ?5 WHERE ${accepted}`)
-      .bind(org, eventId, revision.number, lead, at),
-  );
-  const [changed] = await batch(db, statements);
-  if (changed.meta.changes !== 1) return { ok: false, reason: "stale" };
+  const results = await batch(db, statements);
+  if (results.some((r) => r.meta.changes !== 1)) {
+    // A racing request changed the event first. If it accepted this same revision, this click gets the answer the
+    // second of two sequential clicks gets.
+    if (results[0].meta.changes === 0) return (await approveEvent(access, eventId, revisionNumber, now).then((again) => (again.ok && again.replay ? again : null))) ?? { ok: false, reason: "stale" };
+    throw new Error(`approveEvent wrote part of an approval: ${results.map((r) => r.meta.changes).join(", ")} rows`);
+  }
   return { ok: true, status: "published", published_revision: revision.number, replay: false };
 }

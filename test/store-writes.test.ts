@@ -301,6 +301,18 @@ test("two leads approving two changes of one event at the same moment: one wins,
   assert.equal(await count(db, "event_revisions", "event_id = ? AND state = 'accepted'", id), 1);
 });
 
+test("one lead's racing double click, in the same millisecond, writes one history row and both clicks are told it worked", async () => {
+  // Found by the independent evaluator on this PR: the losing request wrote a second accepted row and was told stale.
+  for (const id of [(await fileAs(await access("sam", "film-club"))).id, await liveWithChange()]) {
+    const number = (await eventFor(await access("ana", "film-club"), id))?.revisions.length ?? 0;
+    const lee = await access("lee", "film-club");
+    const results = await Promise.all(Array.from({ length: 4 }, () => approveEvent(lee, id, number, NOW)));
+    assert.equal(await count(db, "history", "event_id = ? AND action = 'accepted'", id), 1);
+    assert.deepEqual(results.map((r) => r.ok), [true, true, true, true], JSON.stringify(results));
+    assert.equal(results.filter((r) => r.ok && !r.replay).length, 1);
+  }
+});
+
 // The property: whatever people do, in whatever order, the store's writes keep hard limits 5 and 6.
 const TEAMS = [
   { slug: "film-club", id: "org-a", people: ["ana", "lee", "sam"] },
