@@ -1,12 +1,13 @@
 // node test/live/events-home.ts, with CREA_URL set (npm run live does this). Prints one JSON object.
 // The Events page ("m1-10-events-home" in PLAN-m1.md). It seeds two teams with events in every status through the
 // store, and a third team with none, seals a session for each person here with WORKOS_COOKIE_PASSWORD, and opens
-// /o/<slug> in a real browser as each of the four people of the two teams. Pass: each sees only their own team's
-// rows, in the plan's section order: "Needs your approval" (leads only, hidden when empty), "Your proposals",
-// "Published", soonest first in each. The lead's first row on a phone, without scrolling, is the proposal waiting
-// for them. The empty team's page says "No events yet. Propose the first one." with New event as its one primary.
-// Then a lead approves the proposal through the store, and the lead's page loses its approval section. The design
-// check runs on the page with rows, as a lead and as a member, and on the empty page.
+// /o/<slug> in a real browser as each of the four people of the two teams, and as a second Film Society member.
+// Pass: each sees only their own team's rows, and a member never another member's proposal, in the plan's section
+// order: "Needs your approval" (leads only), "Your proposals", "Published", each hidden when empty, soonest first in
+// each. The lead's first row on a phone, without scrolling, is the proposal waiting for them. The empty team's page
+// says "No events yet. Propose the first one." with New event as its one primary. Then a lead approves one proposal
+// through the store, and it moves from the lead's approval section to Published. The design check runs on the page
+// with rows, as a lead and as a member, and on the empty page.
 //
 // The rows go to the database of the runner that serves the pages (test/live/lib/gate-runner.ts says which that is).
 // Nothing here is asked of WorkOS.
@@ -36,20 +37,24 @@ type Seen = { heading: string; rows: { title: string; when: string; status: stri
 
 // What each person must see, section by section, from the plan's rules and the fixtures' statuses, written out by
 // hand: a member's proposal waits for a lead; the lead's own filing and the approved ones are published; the poster
-// workshop was approved and then taken down, so only Zoë, who filed it, sees it, under her proposals.
-const WANT: Record<"filmLead" | "filmMember" | "tokyoLead" | "tokyoMember", [string, EventKey[]][]> = {
+// workshop was approved and then taken down, so only Zoë, who filed it, sees it, under her proposals. Priya's quiz
+// night waits for a lead, so Zoë never sees it, and Priya never sees Zoë's. An empty section is not shown.
+type Viewer = "filmLead" | "filmMember" | "filmMember2" | "tokyoLead" | "tokyoMember";
+const WANT: Record<Viewer, [string, EventKey[]][]> = {
   filmLead: [
-    ["Needs your approval", ["winter"]],
-    ["Your proposals", []],
+    ["Needs your approval", ["winter", "quiz"]],
     ["Published", ["arabic", "spring"]],
   ],
   filmMember: [
     ["Your proposals", ["winter", "poster"]],
     ["Published", ["arabic", "spring"]],
   ],
+  filmMember2: [
+    ["Your proposals", ["quiz"]],
+    ["Published", ["arabic", "spring"]],
+  ],
   tokyoLead: [
     ["Needs your approval", ["kintsugi"]],
-    ["Your proposals", []],
     ["Published", ["lantern"]],
   ],
   tokyoMember: [
@@ -57,23 +62,30 @@ const WANT: Record<"filmLead" | "filmMember" | "tokyoLead" | "tokyoMember", [str
     ["Published", ["lantern"]],
   ],
 };
+// The status words a row shows under "Your proposals". The other sections' names say the status, so their rows show
+// none.
 const STATUS: Record<EventKey, string> = {
-  winter: "Waiting for approval",
+  winter: "Sent to a lead",
   arabic: "Published",
   spring: "Published",
   poster: "Taken down",
-  kintsugi: "Waiting for approval",
+  quiz: "Sent to a lead",
+  kintsugi: "Sent to a lead",
   lantern: "Published",
 };
-// Each event's row time, in its team's zone, with the zone named.
-const WHEN: Record<EventKey, string> = {
+const statusIn = (heading: string, key: EventKey) => (heading === "Your proposals" ? STATUS[key] : "");
+// Each event's row time, in its team's zone, with the zone named. A row leaves out the year it is now, so the
+// expected words drop it too when the run falls in that year.
+const WHEN_IN_FULL: Record<EventKey, string> = {
   winter: "Sun, Dec 20, 2026 · 7:00 PM Eastern Time",
   arabic: "Fri, Dec 18, 2026 · 7:00 PM Eastern Time",
   spring: "Fri, Mar 12, 2027 · 6:00 PM Eastern Time",
   poster: "Fri, Jan 15, 2027 · 6:30 PM Eastern Time",
+  quiz: "Thu, Feb 4, 2027 · 7:00 PM Eastern Time",
   kintsugi: "Sun, Dec 20, 2026 · 7:00 PM Japan Standard Time",
   lantern: "Sat, Jan 9, 2027 · 3:00 PM Japan Standard Time",
 };
+const WHEN = (key: EventKey) => WHEN_IN_FULL[key].replace(`, ${new Date().getUTCFullYear()} ·`, " ·");
 
 function save(file: string, data: string | Buffer): void {
   if (!evidence) return;
@@ -141,12 +153,13 @@ async function flow(base: string, stateDir: string, password: string, browser: B
     try {
       const got = await sectionsOn(tab.page);
       seen[who] = got;
-      const want: Seen = WANT[who].map(([heading, keys]) => ({ heading, rows: keys.map((key) => ({ title: EVENTS[key].title, when: WHEN[key], status: STATUS[key] })) }));
+      const want: Seen = WANT[who].map(([heading, keys]) => ({ heading, rows: keys.map((key) => ({ title: EVENTS[key].title, when: WHEN(key), status: statusIn(heading, key) })) }));
       if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${who} sees ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
-      // Nothing of the other team, anywhere in the page or its HTML.
-      const ownTitles = new Set(Object.values(EVENTS).filter((e) => PEOPLE[e.by].team === team).map((e) => e.title));
+      // No other title anywhere in the page or in the HTML the server sent, which holds the loader's data: not the
+      // other team's, and not another member's proposal.
+      const shown = new Set(WANT[who].flatMap(([, keys]) => keys.map((key) => EVENTS[key].title)));
       const body = await tab.page.content();
-      for (const title of allTitles) if (!ownTitles.has(title) && (body.includes(title) || http.body.includes(title))) problems.push(`${who}'s page shows "${title}" from another team`);
+      for (const title of allTitles) if (!shown.has(title) && (body.includes(title) || http.body.includes(title))) problems.push(`${who}'s page holds "${title}", which is not theirs to see`);
       // The other team's page is a 404 for them.
       const other = team === "film" ? "tokyo" : "film";
       const refused = await ask(base, `/o/${slug(other)}`, who, cookies[who], evidence, `events-${who}-at-other-team.txt`);
@@ -177,7 +190,7 @@ async function flow(base: string, stateDir: string, password: string, browser: B
   const empty = await open(browser, base, cookies.emptyLead, slug("empty"), PHONE.width);
   try {
     const shown = await empty.page.evaluate(() => ({
-      text: document.querySelector("main")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+      text: document.querySelector("main")?.innerText.replace(/\s+/g, " ").trim() ?? "",
       primaries: [...document.querySelectorAll(".btn-primary")].map((el) => ({ words: el.textContent?.trim(), inMain: !!el.closest("main"), href: el.getAttribute("href") })),
     }));
     first.empty = shown;
@@ -210,9 +223,9 @@ async function flow(base: string, stateDir: string, password: string, browser: B
   };
   for (const [page, failures] of Object.entries(design)) if (failures.length > 0) problems.push(`the design checks failed the ${page} page: ${failures.join("; ")}`);
 
-  // A recording on a phone, as the Film Society lead: the page with the proposal waiting, then, after the lead
-  // approves it through the store (the Approve button comes with m1-13-approve), the same page again: the approval
-  // section is gone and the event is under Published, soonest first.
+  // A recording on a phone, as the Film Society lead: the page with two proposals waiting, then, after the lead
+  // approves the winter screening through the store (the Approve button comes with m1-13-approve), the same page
+  // again: only the quiz night still waits, and the screening is under Published, soonest first.
   const videoDir = evidence ? join(evidence, "video") : undefined;
   const recorded = await open(browser, base, cookies.filmLead, slug("film"), PHONE.width, videoDir);
   let afterApproval: Seen = [];
@@ -228,7 +241,9 @@ async function flow(base: string, stateDir: string, password: string, browser: B
     afterApproval = await sectionsOn(recorded.page);
     const headings = afterApproval.map((s) => s.heading);
     const published = afterApproval.find((s) => s.heading === "Published")?.rows.map((r) => r.title);
-    if (JSON.stringify(headings) !== JSON.stringify(["Your proposals", "Published"])) problems.push(`after the approval the lead sees the sections ${JSON.stringify(headings)}, not Your proposals and Published`);
+    const waiting = afterApproval.find((s) => s.heading === "Needs your approval")?.rows.map((r) => r.title);
+    if (JSON.stringify(headings) !== JSON.stringify(["Needs your approval", "Published"])) problems.push(`after the approval the lead sees the sections ${JSON.stringify(headings)}, not Needs your approval and Published`);
+    if (JSON.stringify(waiting) !== JSON.stringify([EVENTS.quiz.title])) problems.push(`after the approval Needs your approval holds ${JSON.stringify(waiting)}, not the quiz night alone`);
     const wantPublished = [EVENTS.arabic.title, EVENTS.winter.title, EVENTS.spring.title];
     if (JSON.stringify(published) !== JSON.stringify(wantPublished)) problems.push(`after the approval Published holds ${JSON.stringify(published)}, not ${JSON.stringify(wantPublished)}`);
     if (evidence) save("events-lead-after-approval-375.png", await recorded.page.screenshot({ fullPage: true }));

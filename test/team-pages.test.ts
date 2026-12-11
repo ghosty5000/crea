@@ -64,7 +64,7 @@ test("a team's page shows the real team and person names in the top bar, to its 
   // approval list is empty and the member has none.
   for (const [userId, name, needsApproval] of [["user_ana", "Ana Ruiz", []], ["user_sam", "Sam", null]] as const) {
     const given = await team("film-club", await cookieFor(userId, PASSWORD));
-    assert.deepEqual(given.data, { organization: { name: "Film Club", slug: "film-club" }, member: { name }, needsApproval, yours: [], published: [], teamHasNone: true });
+    assert.deepEqual(given.data, { organization: { name: "Film Club", slug: "film-club" }, member: { name }, needsApproval, yours: [], published: [], noneShown: true });
     assert.deepEqual(given.headers.getSetCookie(), [], "a session the current key opened is handed no new cookie");
     const html = await page("routes/team.tsx", given.data);
     const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));

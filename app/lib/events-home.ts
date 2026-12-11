@@ -7,8 +7,10 @@
 // Each event is in one section at most: the first one that takes it. An event another person filed that is not
 // published is in none for a member, and a taken-down one is in none for a lead who did not file it.
 // Inside a section the soonest event comes first, as "What to borrow from Linear" in PLAN-m1.md asks.
+// A published event is shown in the words of its published revision, the ones guests read, never in a newer
+// revision that still waits for a lead.
 import type { Role } from "./rules.ts";
-import type { EventSummary } from "./store.ts";
+import type { EventSummary, Revision } from "./store.ts";
 
 // The statuses PLAN-m1.md names. Any other is shown as not public, never as published.
 export type HomeStatus = "pending_approval" | "published" | "taken_down" | "other";
@@ -21,9 +23,19 @@ export type Sections = {
   needsApproval: HomeEvent[] | null;
   yours: HomeEvent[];
   published: HomeEvent[];
-  // True only when the team has no events at all, so "No events yet." is never said of a team that has some.
-  teamHasNone: boolean;
+  // True when this person is shown no event at all. The page then says "No events yet.", the same as for a team with
+  // none, so a member cannot tell that other members' proposals exist.
+  noneShown: boolean;
 };
+
+// An event as the store lists it, and, when the store's newest revision is not the published one, the published
+// revision itself, which the page reads with eventFor.
+export type ListedEvent = EventSummary & { published?: Revision };
+
+// True when a published event's newest revision is not the one it published, so the page must read that one.
+export function needsPublishedRevision(event: EventSummary): boolean {
+  return event.status === "published" && event.published_revision !== event.latest.number;
+}
 
 export type Viewer = { workos_user_id: string; role: Role };
 
@@ -41,15 +53,23 @@ function soonestFirst(a: HomeEvent, b: HomeEvent): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-export function sectionsFor(events: readonly EventSummary[], viewer: Viewer): Sections {
+// The revision a row shows: the published one for a published event, otherwise the newest. Undefined when a published
+// event's published revision was not given, so the row is left out rather than shown in words no lead approved.
+function shownRevision(event: ListedEvent): Revision | undefined {
+  if (statusOf(event.status) !== "published") return event.latest;
+  if (event.published && event.published.number === event.published_revision) return event.published;
+  return event.latest.number === event.published_revision ? event.latest : undefined;
+}
+
+export function sectionsFor(events: readonly ListedEvent[], viewer: Viewer): Sections {
   const isLead = viewer.role === "lead";
   const needsApproval: HomeEvent[] = [];
   const yours: HomeEvent[] = [];
   const published: HomeEvent[] = [];
   for (const event of events) {
-    // The newest revision's words. Until editing comes (M2) an event has one revision, so this is also the one shown
-    // to guests once it is published.
-    const row: HomeEvent = { id: event.id, title: event.latest.title, starts_at: event.latest.starts_at, time_zone: event.latest.time_zone, status: statusOf(event.status) };
+    const revision = shownRevision(event);
+    if (!revision) continue;
+    const row: HomeEvent = { id: event.id, title: revision.title, starts_at: revision.starts_at, time_zone: revision.time_zone, status: statusOf(event.status) };
     if (isLead && row.status === "pending_approval") needsApproval.push(row);
     else if (row.status === "published") published.push(row);
     else if (event.created_by === viewer.workos_user_id) yours.push(row);
@@ -58,13 +78,14 @@ export function sectionsFor(events: readonly EventSummary[], viewer: Viewer): Se
     needsApproval: isLead ? needsApproval.sort(soonestFirst) : null,
     yours: yours.sort(soonestFirst),
     published: published.sort(soonestFirst),
-    teamHasNone: events.length === 0,
+    noneShown: needsApproval.length + yours.length + published.length === 0,
   };
 }
 
-// The words beside a row's dot. The founder's prototype names the three statuses this way (EventStatus.label).
+// The words beside a row's dot, shown under "Your proposals" only: the other two sections' names already say them.
+// docs/ui.md "Design every state" words the pending state "Sent to a lead".
 export const STATUS_WORDS: Record<HomeStatus, string> = {
-  pending_approval: "Waiting for approval",
+  pending_approval: "Sent to a lead",
   published: "Published",
   taken_down: "Taken down",
   other: "Not public",

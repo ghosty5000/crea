@@ -19,11 +19,13 @@ export const TEAMS = {
 } as const;
 export type TeamKey = keyof typeof TEAMS;
 
-// The four people the plan's live box loads the page as, and one lead of the empty team. Their ids are stand-ins
+// The four people the plan's live box loads the page as, a second Film Society member whose proposal the first must
+// never see, and one lead of the empty team. Their ids are stand-ins
 // that WorkOS never issued. The names are docs/ui.md's awkward fixtures.
 export const PEOPLE = {
   filmLead: { id: "user_events_film_lead", email: "ana@example.com", name: "Ana Ruiz", team: "film", role: "lead" },
   filmMember: { id: "user_events_film_member", email: "zoe@example.com", name: "Zoë Núñez-Ångström", team: "film", role: "member" },
+  filmMember2: { id: "user_events_film_member_2", email: "priya@example.com", name: "Priya Raman", team: "film", role: "member" },
   tokyoLead: { id: "user_events_tokyo_lead", email: "misaki@example.com", name: "佐藤 美咲", team: "tokyo", role: "lead" },
   tokyoMember: { id: "user_events_tokyo_member", email: "kenji@example.com", name: "Kenji", team: "tokyo", role: "member" },
   emptyLead: { id: "user_events_empty_lead", email: "owen@example.com", name: "Owen", team: "empty", role: "lead" },
@@ -38,6 +40,7 @@ export const EVENTS = {
   arabic: { by: "filmMember", title: "عرض أفلام الشتاء", starts_at: "2026-12-19T00:00:00.000Z", outcome: "approved" },
   spring: { by: "filmLead", title: "Spring shorts night", starts_at: "2027-03-12T23:00:00.000Z", outcome: "lead" },
   poster: { by: "filmMember", title: "Poster workshop", starts_at: "2027-01-15T23:30:00.000Z", outcome: "takenDown" },
+  quiz: { by: "filmMember2", title: "Film quiz night", starts_at: "2027-02-05T00:00:00.000Z", outcome: "pending" },
   kintsugi: { by: "tokyoMember", title: "Kintsugi repair evening", starts_at: "2026-12-20T10:00:00.000Z", outcome: "pending" },
   lantern: { by: "tokyoLead", title: "Paper lantern making", starts_at: "2027-01-09T06:00:00.000Z", outcome: "lead" },
 } as const;

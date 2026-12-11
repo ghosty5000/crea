@@ -633,7 +633,7 @@ Unit
 - [x] The page for team A contains no title from team B.
 
 Live
-- [x] `test/live/events-home.ts` seeds two teams and loads the page as each of four people. Pass predicate: each sees only their team's rows, in the section order above.
+- [x] `test/live/events-home.ts` seeds two teams and loads the page as each of four people. Pass predicate: each sees only their team's rows, in the section order above. (A fifth, a second Film Society member, proves a member never sees another member's proposal, in the page or its data.)
 - [x] Design: the Events page, with rows and with the empty sentence, passes the design checks at 375 px and 1280 px.
 - [x] Skill: `features/events-home.md` is added, and `verify.ts drive events-home` passes with its evidence kept after cleanup. (Passed on 11 December 2026 with the placeholder cookie password; 17 evidence files kept after `cleanup`.)
 

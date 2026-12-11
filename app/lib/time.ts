@@ -49,10 +49,31 @@ export function showTime(instant: string, timeZone: string): ShownTime {
   return { instant, date, time: `${clock} ${zone}` };
 }
 
-// The short form for a row in a list, such as "Sun, Dec 20, 2026 · 7:00 PM Eastern Time": the day in the event's zone
-// with the weekday and month cut short, then the same time and zone name as showTime.
-export function showShortTime(instant: string, timeZone: string): { instant: string; text: string } {
-  const { time } = showTime(instant, timeZone);
-  const day = new Intl.DateTimeFormat(LOCALE, { timeZone, weekday: "short", year: "numeric", month: "short", day: "numeric" }).format(new Date(instant));
+// True when the platform knows the IANA zone. The store refuses to save any other, but a row written some other way,
+// such as by hand in SQL, can still hold one.
+function knownZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat(LOCALE, { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The year of a moment in a zone, as digits.
+const yearIn = (at: Date, timeZone: string) => new Intl.DateTimeFormat(LOCALE, { timeZone, year: "numeric" }).format(at);
+
+// The short form for a row in a list, such as "Sun, Dec 20 · 7:00 PM Eastern Time": the day in the event's zone with
+// the weekday and month cut short, then the same time and zone name as showTime. The year is left out when it is the
+// year it is now in that zone, and kept for any other ("Fri, Jan 15, 2027 · 6:30 PM Eastern Time"). A zone the
+// platform does not know never stops a page: the row then shows the moment in UTC and says so ("12:00 AM UTC").
+export function showShortTime(instant: string, timeZone: string, now: Date = new Date()): { instant: string; text: string } {
+  const known = knownZone(timeZone);
+  const zone = known ? timeZone : "UTC";
+  const at = new Date(instant);
+  const shown = showTime(instant, zone);
+  const time = known ? shown.time : `${new Intl.DateTimeFormat(LOCALE, { timeZone: zone, hour: "numeric", minute: "2-digit", hour12: true }).format(at)} UTC`;
+  const sameYear = yearIn(at, zone) === yearIn(now, zone);
+  const day = new Intl.DateTimeFormat(LOCALE, { timeZone: zone, weekday: "short", month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(at);
   return { instant, text: `${day} · ${time}` };
 }
