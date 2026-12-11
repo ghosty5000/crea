@@ -45,10 +45,22 @@ export async function startTwoKeyRunner(previousPassword: string): Promise<TwoKe
     process.env.WORKERS_CI_COMMIT_SHA ??= "a-copy-with-two-cookie-keys";
     process.env.WORKOS_COOKIE_PASSWORD_PREVIOUS = previousPassword;
     const runner = await startRunner("ignore");
+    // This runner was started by the copy of scripts/live.ts, whose list of runners the original's Ctrl-C handler
+    // cannot see: that handler would exit at once and leave this one running. So the runner's process group is
+    // killed here first, synchronously, on a signal and on any exit, ahead of every other handler.
+    const kill = () => {
+      try {
+        process.kill(-runner.pid, "SIGKILL");
+      } catch {}
+    };
+    for (const signal of ["SIGINT", "SIGTERM"] as const) process.prependListener(signal, kill);
+    process.prependListener("exit", kill);
     return {
       url: runner.url,
       stop: async () => {
         await stopRunner(runner);
+        for (const signal of ["SIGINT", "SIGTERM"] as const) process.removeListener(signal, kill);
+        process.removeListener("exit", kill);
         removeCopy();
       },
     };
