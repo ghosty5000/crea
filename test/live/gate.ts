@@ -4,7 +4,7 @@
 // as each of them: a lead and a member of the team get the page with the team's and their own name in the top bar;
 // a lead of another team, a person on no team, a removed member and a made-up team all get one and the same 404;
 // a request with no session, or a garbled one, goes to /sign-in. Then /teams, where a person on several teams
-// lands after sign-in, and the design check on both pages.
+// lands after sign-in, and the design check on both pages and on the 404.
 //
 // The rows go to the database of the runner that serves the pages (test/live/lib/gate-runner.ts says which that is).
 // Nothing here is asked of WorkOS, and the gate itself never asks it anything.
@@ -203,6 +203,8 @@ async function flow(base: string, stateDir: string, password: string): Promise<L
     teamPage: await designChecks(`${base}/o/${slug}`, browserCookie(cookies.lead as string, base)),
     teams: await designChecks(`${base}/teams`, browserCookie(cookies.both as string, base)),
     noTeams: await designChecks(`${base}/teams`, browserCookie(cookies.nobody as string, base)),
+    // The gate's refusal, which the root ErrorBoundary draws: a Film Club lead at Tokyo Makers' address.
+    notFound: await designChecks(`${base}/o/${TOKYO_MAKERS.slug}`, browserCookie(cookies.lead as string, base)),
   };
   for (const [page, failures] of Object.entries(design)) if (failures.length > 0) problems.push(`the design checks failed on ${page}: ${failures.join("; ")}`);
 
