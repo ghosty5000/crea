@@ -51,7 +51,7 @@ If the minute you need is more than 7 days ago, Time Travel cannot reach it. Loa
 
 ## Export a full copy to a file
 
-A copy is a single `.sql` file that holds every table and every row. It holds people's names, so it is kept out of the repository, in a folder called `crea-backups` in your home folder.
+A copy is a single `.sql` file that holds every table and every row. It holds people's names, so it is kept out of the repository, in a folder called `crea-backups` in your home folder. Only you can read the file, and only you can open a folder the command makes for it.
 
 1. Run:
 

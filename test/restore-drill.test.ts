@@ -2,7 +2,7 @@
 // D1 databases. The remote steps, which need Cloudflare, run against the stand-in in test/lib/remote-d1.ts.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -14,7 +14,7 @@ import { dated, exportDatabase, literal, LONGEST_STATEMENT, sqlFile } from "../s
 import { loadExport } from "../scripts/ops/load-export.ts";
 import { checkTime } from "../scripts/ops/time-travel.ts";
 import { migrate, repo } from "../scripts/live.ts";
-import { AT, eventInserts, historyInsert, memberInsert, organizationInsert } from "./lib/database.ts";
+import { AT, eventInserts, freshDatabase, historyInsert, memberInsert, organizationInsert } from "./lib/database.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "crea-restore-drill-test-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -185,6 +185,25 @@ test("export checks its own copy: a copy that would not load back the same is ca
   assert.deepEqual(readdirSync(out), []);
 });
 
+test("export keeps the copy, which holds people's names, readable by its owner only, in folders it makes for the owner only", () => {
+  const old = process.umask(0o022);
+  try {
+    const out = join(folder("exports"), "made", "for-it");
+    const { file } = exportDatabase(local(seeded), out);
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.equal(statSync(out).mode & 0o777, 0o700);
+    assert.equal(statSync(join(out, "..")).mode & 0o777, 0o700);
+    // A file left at the same path by an earlier run that was stopped gets the same mode.
+    const again = folder("exports");
+    const stale = `${join(again, dated(TEST_DATABASE, new Date(AT)))}.partial`;
+    writeFileSync(stale, "old", { mode: 0o644 });
+    const kept = exportDatabase(local(seeded), again, new Date(AT)).file;
+    assert.equal(statSync(kept).mode & 0o777, 0o600);
+  } finally {
+    process.umask(old);
+  }
+});
+
 test("load-export refuses a database that already has tables, and loads nothing", async () => {
   const refused = await run("load-export", [join(scratch, "any.sql"), "--local", "--state", seeded]);
   assert.equal(refused.status, 1);
@@ -254,37 +273,50 @@ test("the snapshot holds every column of every table, sqlite_sequence included, 
   assert.ok(snap.tables.sqlite_sequence.rows.some((r) => r.includes("'history'")));
 });
 
-// The same SQLite as D1, in this process, so that thousands of values can be tried in a second.
-const { DatabaseSync } = await import("node:sqlite");
-
-test("literal writes any value so that SQLite reads back the same type and bytes, as one short expression with no NUL", () => {
-  const db = new DatabaseSync(":memory:");
-  const cell = (sql: string) => (db.prepare(`SELECT quote(v) || ' ' || hex(v) AS cell FROM (SELECT ${sql} AS v)`).get() as { cell: string }).cell;
-  const bytesAsText = (b: Uint8Array) => `CAST(X'${Buffer.from(b).toString("hex")}' AS TEXT)`;
-  const values = fc.oneof(
-    fc.uint8Array({ maxLength: 300 }).map(bytesAsText),
-    fc.array(piece, { maxLength: 300 }).map((parts) => bytesAsText(Buffer.from(parts.join("")))),
-    fc.uint8Array({ maxLength: 50 }).map((b) => `X'${Buffer.from(b).toString("hex")}'`),
-    fc.integer().map(String),
-    fc.double({ noNaN: true, noDefaultInfinity: true }).map((n) => `CAST('${n}' AS REAL)`),
-    fc.constant("NULL"),
-  );
-  fc.assert(
-    fc.property(values, (sql) => {
-      const before = cell(sql);
-      const written = literal(before);
-      assert.ok(!written.includes("\u0000"), written);
-      assert.ok(!written.includes("||"), written);
-      assert.equal(cell(written), before);
-    }),
-    { numRuns: 2000, seed: 23 },
-  );
-  // Plain text stays readable in the file. Text with a NUL, or bytes that are not UTF-8, is written as its bytes.
-  assert.equal(literal("'It''s on' 49742773206F6E"), "'It''s on'");
-  const nuls = Buffer.from("a\u0000".repeat(5000)).toString("hex").toUpperCase();
-  assert.equal(literal(`'a' ${nuls}`), `CAST(X'${nuls}' AS TEXT)`);
-  assert.equal(literal("'A' 41FF42"), "CAST(X'41FF42' AS TEXT)");
-  db.close();
+// The local D1 the runner uses, so a value is read back by the same SQLite as D1. Two thousand values go through it in
+// batches, each value's own statement, so that every one is tried in a few seconds.
+test("literal writes any value so that SQLite reads back the same type and bytes, as one short expression with no NUL", async () => {
+  const { db, dispose } = await freshDatabase();
+  try {
+    const cells = async (sqls: string[]): Promise<string[]> => {
+      const out: string[] = [];
+      for (let i = 0; i < sqls.length; i += 200) {
+        const answers = await db.batch<{ cell: string }>(sqls.slice(i, i + 200).map((sql) => db.prepare(`SELECT quote(v) || ' ' || hex(v) AS cell FROM (SELECT ${sql} AS v)`)));
+        out.push(...answers.map((answer) => answer.results[0].cell));
+      }
+      return out;
+    };
+    const bytesAsText = (b: Uint8Array) => `CAST(X'${Buffer.from(b).toString("hex")}' AS TEXT)`;
+    const values = fc.oneof(
+      fc.uint8Array({ maxLength: 300 }).map(bytesAsText),
+      fc.array(piece, { maxLength: 300 }).map((parts) => bytesAsText(Buffer.from(parts.join("")))),
+      fc.uint8Array({ maxLength: 50 }).map((b) => `X'${Buffer.from(b).toString("hex")}'`),
+      fc.integer().map(String),
+      fc.double({ noNaN: true, noDefaultInfinity: true }).map((n) => `CAST('${n}' AS REAL)`),
+      fc.constant("NULL"),
+    );
+    // The value CI's run of node:sqlite failed on, and the ends of the doubles, every time.
+    const edges = ["-1.6370833066400153e-231", "5e-324", "-0", "2.2250738585072014e-308", "1.7976931348623157e308", "0.1"].map((n) => `CAST('${n}' AS REAL)`);
+    const sqls = [...edges, ...fc.sample(values, { numRuns: 2000, seed: 23 })];
+    const before = await cells(sqls);
+    const written = before.map(literal);
+    const after = await cells(written);
+    const wrong = sqls.flatMap((sql, i) => {
+      const faults = [];
+      if (written[i].includes("\u0000")) faults.push("has a NUL");
+      if (written[i].includes("||")) faults.push("is more than one expression");
+      if (after[i] !== before[i]) faults.push(`reads back as ${after[i]}, not ${before[i]}`);
+      return faults.length > 0 ? [`${sql} written as ${written[i]} ${faults.join(", ")}`] : [];
+    });
+    assert.deepEqual(wrong.slice(0, 5), [], `${wrong.length} of ${sqls.length} values went wrong`);
+    // Plain text stays readable in the file. Text with a NUL, or bytes that are not UTF-8, is written as its bytes.
+    assert.equal(literal("'It''s on' 49742773206F6E"), "'It''s on'");
+    const nuls = Buffer.from("a\u0000".repeat(5000)).toString("hex").toUpperCase();
+    assert.equal(literal(`'a' ${nuls}`), `CAST(X'${nuls}' AS TEXT)`);
+    assert.equal(literal("'A' 41FF42"), "CAST(X'41FF42' AS TEXT)");
+  } finally {
+    await dispose();
+  }
 });
 
 test("sqlFile writes the tables, then every row, then the next ids, then the indexes, triggers and views as the database made them", () => {

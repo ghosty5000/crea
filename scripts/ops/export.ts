@@ -6,7 +6,7 @@
 // requests while an export runs, so run it when the site is quiet. load-export.ts loads the file into an empty
 // database. Before it keeps the file it loads it into a scratch local database and compares every table, column and
 // row with what it read, and it keeps no file that does not load back the same. See docs/runbook.md.
-import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, differences, type Dump, guard, main, parseTarget, read, Refused, runFile, snapshot, snapshotOf, type Target, TEST_DATABASE } from "./d1.ts";
@@ -99,15 +99,18 @@ export function dated(database: string, at: Date): string {
 }
 
 // Reads every row, writes the copy, loads it into a scratch database and compares it with what was read, and only then
-// keeps the file. `write` is sqlFile; a test passes another to show that a wrong copy is caught.
+// keeps the file, readable by its owner only. `write` is sqlFile; a test passes another to show that a wrong copy is caught.
 export function exportDatabase(target: Target, folder: string, at = new Date(), write: (dump: Dump) => string = sqlFile): { file: string; bytes: number; tables: string[] } {
-  mkdirSync(folder, { recursive: true });
+  // The copy holds people's names: every folder made for it, and the file itself, are for their owner only.
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = join(folder, dated(target.database, at));
   const partial = `${file}.partial`;
   const dump = read(target);
   const expected = snapshotOf(dump);
   try {
-    writeFileSync(partial, write(dump));
+    writeFileSync(partial, write(dump), { mode: 0o600 });
+    // A file already at that path keeps its own mode when written over, so it is set again.
+    chmodSync(partial, 0o600);
     checkCopy(partial, expected, describe(target));
     renameSync(partial, file);
   } finally {
