@@ -38,11 +38,15 @@ async function doctor(): Promise<LiveResult> {
   const runner = launched();
   const res = await fetch(`${runner.url}/health`);
   const body = await res.text();
-  let healthy = false;
+  let parsed: { ok?: unknown; database?: unknown } = {};
   try {
-    healthy = res.status === 200 && JSON.parse(body).ok === true;
+    parsed = JSON.parse(body);
   } catch {}
-  if (healthy) return { ok: true, pid: runner.pid, url: runner.url, health: res.status, body };
+  // /health runs one read against the database and says how it went (m1-22a-health-and-logs).
+  if (res.status === 200 && parsed.ok === true && parsed.database === "ok") return { ok: true, pid: runner.pid, url: runner.url, health: res.status, database: parsed.database, body };
+  if (parsed.database !== undefined && parsed.database !== "ok") {
+    return { ok: false, error: `GET /health returned ${res.status}: the database is ${String(parsed.database)}, read ${logFile} and run ${VERIFY} cleanup and then ${VERIFY} launch`, health: res.status, database: parsed.database };
+  }
   return { ok: false, error: `GET /health returned ${res.status} ${body}, read ${logFile}`, health: res.status };
 }
 
@@ -89,7 +93,9 @@ async function driveScripts(feature: string, text: string, evidence: string): Pr
   const runner = launched();
   const results = [];
   for (const script of scripts) {
-    results.push({ script, ...(await runScript(script, runner.url, [], { CREA_EVIDENCE_DIR: evidence })) });
+    // CREA_STATE_DIR is the launched runner's state folder, so a script that writes through the store, such as
+    // test/live/public-page.ts, writes to the database this runner serves.
+    results.push({ script, ...(await runScript(script, runner.url, [], { CREA_EVIDENCE_DIR: evidence, CREA_STATE_DIR: runner.stateDir })) });
   }
   const failed = results.find((result) => !result.ok);
   return failed?.ok === false ? { ok: false, error: failed.error, feature, results } : { ok: true, feature, results };

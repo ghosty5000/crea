@@ -66,6 +66,18 @@ export function memberInsert(db: D1Database, organizationId: string, userId: str
   return db.prepare("INSERT INTO memberships (organization_id, workos_user_id, role, name, created_at) VALUES (?, ?, ?, ?, ?)").bind(organizationId, userId, role, name, AT);
 }
 
+// One membership_changes row, as the operator's commands write them: `added`, `removed` (role NULL) or `invited`.
+export function changeInsert(db: D1Database, organizationId: string, userId: string, action: string, role: string | null = null, at = AT): D1PreparedStatement {
+  return db
+    .prepare("INSERT INTO membership_changes (organization_id, workos_user_id, action, role, actor_kind, actor_id, at) VALUES (?, ?, ?, ?, 'operator', 'test', ?)")
+    .bind(organizationId, userId, action, role, at);
+}
+
+// What removing a member leaves, as `m1-09-operator-commands` will do it: no memberships row, and a `removed` row.
+export function removal(db: D1Database, organizationId: string, userId: string): D1PreparedStatement[] {
+  return [db.prepare("DELETE FROM memberships WHERE organization_id = ? AND workos_user_id = ?").bind(organizationId, userId), changeInsert(db, organizationId, userId, "removed")];
+}
+
 export function revisionInsert(db: D1Database, event: Pick<EventFixture, "id" | "organization_id">, r: RevisionFixture): D1PreparedStatement {
   const decidedBy = r.decided_by === undefined ? (r.state === "accepted" || r.state === "declined" ? "decider" : null) : r.decided_by;
   return db
