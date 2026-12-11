@@ -75,7 +75,7 @@ Same columns as `PLAN-m1.md`'s, so the scope check can read it.
   - `scripts/check-scope.ts` reads the rows of both plans.
   - `AGENTS.md`: the root documents, the prompts and review rules that name `PLAN-m1.md`, and "Words we use" for M2's words: event statuses `declined`, `withdrawn`, `cancelled`; revision state `withdrawn`; change; assistant key; RSVP. The founder approves the words on screen.
   - `README.md` and `verify-publish-rule`, which name `PLAN-m1.md`.
-  - `STACK.md` hard limit 6 and `PLAN-m1.md`'s "never public" line, for the cancelled notice (see 04); `STACK.md`'s Code review section, which still requires up-to-date branches though the founder turned that off on 11 December 2026.
+  - `STACK.md` hard limit 6 for the cancelled notice (see 04), with a `docs/plan-fixes.md` line for `PLAN-m1.md`'s "never public" line, which is frozen; `STACK.md`'s Code review section, which still requires up-to-date branches though the founder turned that off on 11 December 2026.
 - **Tests:** the layout test passes with the new root file; the scope test passes an `m2-` branch inside its row and fails one outside it.
 
 ### m2-01-new-team
@@ -109,7 +109,7 @@ Same columns as `PLAN-m1.md`'s, so the scope check can read it.
   - A lead declines a proposal, with an optional reason, using the key `m1-15-keyboard` keeps free. The proposer sees it.
   - A host cancels a published event. Its public page shows the title, the date and "This event is cancelled".
 - **Data:** a declined first proposal gets the event status `declined`, and its revision the existing `declined` state. Cancelling sets the status `cancelled`. Both lists are checked by the store, so no trigger changes. Migration 0004 adds `history.note` for the reason; it never holds guest data, because history can never be deleted.
-- **Decided (12 Dec, revertible):** the notice shows the title and date, which were public before. 00 rewords hard limit 6 and the "never public" rules in `AGENTS.md` and `PLAN-m1.md` to allow exactly this, and `test/publish-rule.test.ts` covers it. Reverting means the page says "not available".
+- **Decided (12 Dec, revertible):** the notice shows the title and date, which were public before. 00 rewords hard limit 6 and `AGENTS.md`'s "never public" rule to allow exactly this (and logs `PLAN-m1.md`'s for the fold-in), and `test/publish-rule.test.ts` covers it. Reverting means the page says "not available".
 - **Tests:**
   - Unit: a member cannot decline or cancel. A declined revision can never be accepted.
   - Property: no status but `published` (and `cancelled`, if allowed) returns anything from `publicEvent`.
