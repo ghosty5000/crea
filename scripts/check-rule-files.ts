@@ -113,14 +113,14 @@ export function decide(touched: string[], approval: Approval, action: string): D
 // How the check reaches GitHub. Tests pass their own `fetch` that answers from a fixed picture of a PR.
 export type GitHubClient = { token: string; repository: string; fetch: typeof fetch };
 
-async function call(gh: GitHubClient, path: string, init: { method?: string; accept?: string; body?: unknown; missingOk?: boolean } = {}): Promise<Response> {
+async function call(gh: GitHubClient, path: string, init: { method?: string; accept?: string; body?: unknown } = {}): Promise<Response> {
   const response = await gh.fetch(`https://api.github.com/${path}`, {
     method: init.method ?? "GET",
     headers: { authorization: `Bearer ${gh.token}`, accept: init.accept ?? "application/vnd.github+json", "x-github-api-version": "2022-11-28" },
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok && !((init.method === "DELETE" || init.missingOk) && response.status === 404))
+  if (!response.ok && !(init.method === "DELETE" && response.status === 404))
     throw new Error(`rule-files could not read ${path}: GitHub answered ${response.status} ${await response.text()}`);
   return response;
 }
@@ -244,18 +244,23 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
     pushedAt: pushedAt(activity, pr.head.sha),
   };
   // A label older than the latest push still covers it when no protected file changed since the labelled commit.
-  // Each file's Git blob id is compared; a file missing at both commits is the same, missing at one is a change.
+  // Each file's mode and Git blob id are compared; a file missing at both commits is the same, missing at one is a
+  // change.
   const approvedHead = labelledHead(activity, approval.labelledAt);
   if (approval.labelled && approvedHead !== null && approvedHead !== pr.head.sha) {
-    const blob = async (path: string, ref: string) => {
-      const response = await call(gh, `repos/${gh.repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`, { missingOk: true });
-      if (response.status === 404) return null;
-      const body = (await response.json()) as { type?: string; sha?: string };
-      if (body.type !== "file" || !body.sha) throw new Error(`rule-files: ${path} at ${ref} is not a file`);
-      return body.sha;
+    // Each commit's whole tree, so a file's mode is compared with its content: a hook that loses its executable bit
+    // keeps its blob id but stops running (review finding on #30). A tree GitHub cuts short fails the run.
+    const tree = async (ref: string) => {
+      const body = (await (await call(gh, `repos/${gh.repository}/git/trees/${ref}?recursive=1`)).json()) as {
+        truncated?: boolean;
+        tree?: { path: string; mode: string; type: string; sha: string }[];
+      };
+      if (body.truncated || !body.tree) throw new Error(`rule-files: GitHub listed the tree of ${ref} only in part, so its protected files cannot be compared`);
+      return new Map(body.tree.map((entry) => [entry.path, `${entry.mode} ${entry.type} ${entry.sha}`]));
     };
+    const [before, after] = [await tree(approvedHead), await tree(pr.head.sha)];
     let same = true;
-    for (const path of touched) if ((await blob(path, approvedHead)) !== (await blob(path, pr.head.sha))) same = false;
+    for (const path of touched) if ((before.get(path) ?? null) !== (after.get(path) ?? null)) same = false;
     approval.carried = same;
   }
 

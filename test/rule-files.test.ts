@@ -154,8 +154,10 @@ type Picture = {
   labels?: string[];
   labelled?: string[];
   pushes?: { after: string; timestamp: string }[];
-  // Git blob ids by `${ref}:${path}`; a path missing here answers 404, as a file absent at that commit does.
+  // Tree entries by `${ref}:${path}`, as "<blob id>[ <mode>]" (mode 100644 when left out); a path missing here is absent.
   blobs?: Record<string, string>;
+  // Whether GitHub cuts the tree listing short.
+  truncated?: boolean;
   fail?: string;
   // Other open PRs whose head is this PR's head commit.
   sharing?: number[];
@@ -205,9 +207,15 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; stat
     if (path === "/issues/7/events") return paged((picture.labelled ?? []).map((at) => ({ event: "labeled", label: { name: LABEL }, created_at: at })), url, "page");
     if (path === "/activity") return paged(picture.pushes ?? [{ after: "bbbbbbb", timestamp: "2026-12-09T01:00:00Z" }], url, "cursor");
     if (path === `/issues/7/labels/${LABEL}`) return new Response(null, { status: 204 });
-    if (path.startsWith("/contents/")) {
-      const blob = picture.blobs?.[`${url.searchParams.get("ref")}:${decodeURIComponent(path.slice("/contents/".length))}`];
-      return blob ? json({ type: "file", sha: blob }) : new Response("not found", { status: 404 });
+    const treeOf = path.match(/^\/git\/trees\/(\w+)$/);
+    if (treeOf) {
+      const entries = Object.entries(picture.blobs ?? {})
+        .filter(([key]) => key.startsWith(`${treeOf[1]}:`))
+        .map(([key, value]) => {
+          const [sha, mode = "100644"] = value.split(" ");
+          return { path: key.slice(treeOf[1].length + 1), mode, type: "blob", sha };
+        });
+      return json({ sha: treeOf[1], truncated: picture.truncated ?? false, tree: entries });
     }
     if (path.startsWith("/statuses/") && init?.method === "POST") {
       statuses.push({ sha: path.slice("/statuses/".length), ...JSON.parse(String(init.body)) });
@@ -492,7 +500,7 @@ test("on GitHub: every protected file the PR changes is compared, not only the f
 });
 
 test("on GitHub: a failed read of a protected file fails the run and passes nothing", async () => {
-  const { gh, statuses } = fakeGitHub({ ...later, fail: "/contents/", blobs: {} });
+  const { gh, statuses } = fakeGitHub({ ...later, fail: "/git/trees/", blobs: {} });
   await assert.rejects(checkPullRequest(pushEvent, mainAgents, gh), /could not read/);
   assert.ok(!statuses.some((s) => s.state === "success"));
 });
@@ -505,4 +513,16 @@ test("on GitHub: a label from before any listed push covers nothing", async () =
 test("a carried approval needs the label on the PR now", () => {
   assert.equal(approves({ labelled: false, labelledAt: "2026-12-09T02:00:00Z", pushedAt: "2026-12-09T03:00:00Z", carried: true }), false);
   assert.equal(decide(["STACK.md"], { labelled: false, labelledAt: "2026-12-09T02:00:00Z", pushedAt: "2026-12-09T03:00:00Z", carried: true }, "synchronize").ok, false);
+});
+
+test("on GitHub: a protected file whose mode alone changed is a change (review finding on #30)", async () => {
+  const { gh, calls } = fakeGitHub({ ...later, blobs: { "aaaaaaa:STACK.md": "s1 100755", "bbbbbbb:STACK.md": "s1 100644" } });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
+  assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`));
+});
+
+test("on GitHub: a tree GitHub lists only in part fails the run and passes nothing", async () => {
+  const { gh, statuses } = fakeGitHub({ ...later, truncated: true, blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } });
+  await assert.rejects(checkPullRequest(pushEvent, mainAgents, gh), /only in part/);
+  assert.ok(!statuses.some((s) => s.state === "success"));
 });
