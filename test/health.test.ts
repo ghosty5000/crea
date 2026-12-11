@@ -49,7 +49,7 @@ test("with a database whose read fails, /health answers 503 and names the databa
   assert.deepEqual(res.body, { ok: false, release: "test-release", database: "unreachable" });
 });
 
-test("a database read that never answers counts as down once the deadline passes", async () => {
+test("a database read that never answers counts as down once the deadline passes", { timeout: 10_000 }, async () => {
   const hanging = { prepare: () => ({ first: () => new Promise(() => {}) }) } as unknown as D1Database;
   const started = Date.now();
   assert.equal(await health.databaseUp(hanging, 50), false);

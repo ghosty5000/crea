@@ -969,28 +969,28 @@ Operator review
 Split from `m1-22-health-and-logs` on 5 December 2026, so that the health check and the log lines do not wait for the Sentry setup and the privacy filter for alerts gets a review of its own. Error alerts are `m1-22b-sentry-alerts`.
 
 Depends on
-- [ ] `m1-08-membership-gate` merged. Nothing is needed from the founder.
+- [ ] `m1-08-membership-gate` merged. Nothing is needed from the founder. Not yet: built on PR 35's branch, `origin/m1-08-membership-gate`, which is unmerged.
 
 Files
-- [ ] Only the files in the dependency table. Adds no package.
+- [x] Only the files in the dependency table. Adds no package. `SCOPE_BASE=origin/m1-08-membership-gate npm run check-scope` passes; `package.json` is unchanged.
 
 Change
-- [ ] `/health` also runs one read against D1 and reports `database: "ok"` or answers 503. Every request writes one JSON log line through `log.ts`: path with event ids kept and nothing else personal, status, ms taken, organization, member id. Never a cookie, token, email or form text. A failed save logs the reason.
+- [x] `/health` also runs one read against D1 and reports `database: "ok"` or answers 503. Every request writes one JSON log line through `log.ts`: path with event ids kept and nothing else personal, status, ms taken, organization, member id. Never a cookie, token, email or form text. A failed save logs the reason.
 
 Result
-- [ ] With the database unbound, `/health` answers 503. A normal page view leaves exactly one log line.
+- [x] With the database unbound, `/health` answers 503. A normal page view leaves exactly one log line.
 
 Verification
 
 Unit
-- [ ] The log line for a sign-in callback and for a form post contains none of: the cookie value, the code parameter, the email, the title typed.
-- [ ] Health with a failing database read is 503 and names the database.
-- [ ] `test/health.test.ts` expects the `database` field in the `/health` body.
+- [x] The log line for a sign-in callback and for a form post contains none of: the cookie value, the code parameter, the email, the title typed.
+- [x] Health with a failing database read is 503 and names the database.
+- [x] `test/health.test.ts` expects the `database` field in the `/health` body.
 
 Live
-- [ ] `test/live/health.ts` loads three pages and reads three log lines from the local runner's output.
-- [ ] Skill: `features/health.md` gains the database report and the 503 case, and `verify.ts doctor` now fails when the database is unreachable.
-- [ ] On the preview, `wrangler tail` shows one line per request.
+- [x] `test/live/health.ts` loads three pages and reads three log lines from the local runner's output.
+- [x] Skill: `features/health.md` gains the database report and the 503 case, and `verify.ts doctor` now fails when the database is unreachable.
+- [ ] On the preview, `wrangler tail` shows one line per request. Not done: it needs this branch's preview deployment and `wrangler tail` signed in to the founder's Cloudflare account, which the agent does not have.
 
 ### m1-22b-sentry-alerts
 
