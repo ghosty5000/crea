@@ -1,7 +1,8 @@
 // The founder's approval on protected rule files, checked by a machine. The files listed under "Protected rule files" in
 // AGENTS.md decide how every PR is checked, so a PR that changes one passes only while the founder-approved label is on
-// it and was added after the PR's latest commit was pushed. A push also removes the label, so the approval covers the
-// final state.
+// it. The label covers the commit it was added to and later pushes that leave every protected file the PR changes as
+// it was then; a push that changes one removes the label, so the founder approves every version of the rules that can
+// merge.
 //
 // `.github/workflows/rule-files.yml` runs this on GitHub through pull_request_target, so the workflow and this script
 // always come from main, never from the PR: a PR cannot change the code that judges it. The PR's files, its own copy
@@ -53,13 +54,33 @@ export type Approval = {
   labelledAt: string | null;
   // When the PR's latest commit reached its branch, from the repository's activity, or null when it cannot be found.
   pushedAt: string | null;
+  // Whether the label, though older than the latest push, still covers it: every protected file this PR changes is
+  // byte for byte the same at the latest commit as at the commit the founder labelled. So an update from main or a
+  // code-only push keeps the approval, and any change to a protected file needs a new one. Unknown counts as false.
+  carried?: boolean;
 };
 
 // The label counts only when it is on the PR now and was added after the latest commit was pushed. So a label left
 // behind by a failed removal does not cover a later push. The push time comes from GitHub, not from the commit, whose
 // date is whatever its author's clock said (review findings on #25).
 export const approves = (a: Approval) =>
-  a.labelled && a.labelledAt !== null && a.pushedAt !== null && Date.parse(a.labelledAt) > Date.parse(a.pushedAt);
+  a.labelled && a.labelledAt !== null && ((a.pushedAt !== null && Date.parse(a.labelledAt) > Date.parse(a.pushedAt)) || a.carried === true);
+
+// The commit the founder labelled: the branch's head just before the label was last added, from the repository's
+// activity. Null when no push is listed before it.
+export function labelledHead(activity: { after: string; timestamp: string }[], labelledAt: string | null): string | null {
+  if (labelledAt === null) return null;
+  const label = Date.parse(labelledAt);
+  // GitHub gives times to the second, so a push in the label's own second may be the commit labelled, or may not.
+  // Either way no head is known for sure, and none is returned (review finding on #30). The same goes for two
+  // different commits sharing the latest second before the label.
+  if (activity.some((entry) => Date.parse(entry.timestamp) === label)) return null;
+  const before = activity.filter((entry) => Date.parse(entry.timestamp) < label);
+  if (!before.length) return null;
+  const last = Math.max(...before.map((entry) => Date.parse(entry.timestamp)));
+  const heads = new Set(before.filter((entry) => Date.parse(entry.timestamp) === last).map((entry) => entry.after));
+  return heads.size === 1 ? [...heads][0] : null;
+}
 
 // When `sha` last reached the branch: the latest entry in the repository's activity for the branch whose `after` is
 // `sha`, a push, a force push or the branch's creation alike. Null when none is listed.
@@ -74,6 +95,9 @@ export type Decision = { ok: boolean; removeLabel: boolean; message: string };
 export function decide(touched: string[], approval: Approval, action: string): Decision {
   const files = touched.map((file) => `  ${file}\n`).join("");
   if (touched.length === 0) return { ok: true, removeLabel: false, message: "rule-files: this PR changes no protected rule file" };
+  // A push that leaves every protected file as the founder approved it keeps the label (founder's request, 10 Dec 2026).
+  if (action === "synchronize" && approval.carried === true && approval.labelled && approval.labelledAt !== null)
+    return { ok: true, removeLabel: false, message: `rule-files: the founder's approval still covers this PR. Its protected files are unchanged since the label:\n${files}` };
   if (action === "synchronize")
     return {
       ok: false,
@@ -157,7 +181,7 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
   const issue = `repos/${gh.repository}/issues/${event.pull_request.number}`;
 
   // Live reads, so a run that starts late decides on the PR as it is now.
-  type Pull = { head: { sha: string; ref: string } };
+  type Pull = { head: { sha: string; ref: string; repo?: { full_name: string } | null } };
   const pr = (await (await call(gh, pulls)).json()) as Pull;
   const status = (state: "pending" | "success" | "failure", description: string) =>
     call(gh, `repos/${gh.repository}/statuses/${pr.head.sha}`, { method: "POST", body: { state, context: STATUS_CONTEXT, description: description.slice(0, 140) } });
@@ -227,6 +251,31 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
     labelledAt: added.length ? added.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b)) : null,
     pushedAt: pushedAt(activity, pr.head.sha),
   };
+  // A label older than the latest push still covers it when no protected file changed since the labelled commit.
+  // Each file's mode and Git blob id are compared; a file missing at both commits is the same, missing at one is a
+  // change.
+  const approvedHead = labelledHead(activity, approval.labelledAt);
+  // Activity is this repository's, so it says nothing of a fork's branch, even one with the same name: a fork PR's
+  // approval is never carried (review finding on #30).
+  const sameRepo = pr.head.repo?.full_name === gh.repository;
+  // A branch reset back to the labelled commit is that commit: carried with no comparison (review finding on #30).
+  if (sameRepo && approval.labelled && approvedHead !== null && approvedHead === pr.head.sha) approval.carried = true;
+  if (sameRepo && approval.labelled && approvedHead !== null && approvedHead !== pr.head.sha) {
+    // Each commit's whole tree, so a file's mode is compared with its content: a hook that loses its executable bit
+    // keeps its blob id but stops running (review finding on #30). A tree GitHub cuts short fails the run.
+    const tree = async (ref: string) => {
+      const body = (await (await call(gh, `repos/${gh.repository}/git/trees/${ref}?recursive=1`)).json()) as {
+        truncated?: boolean;
+        tree?: { path: string; mode: string; type: string; sha: string }[];
+      };
+      if (body.truncated || !body.tree) throw new Error(`rule-files: GitHub listed the tree of ${ref} only in part, so its protected files cannot be compared`);
+      return new Map(body.tree.map((entry) => [entry.path, `${entry.mode} ${entry.type} ${entry.sha}`]));
+    };
+    const [before, after] = [await tree(approvedHead), await tree(pr.head.sha)];
+    let same = true;
+    for (const path of touched) if ((before.get(path) ?? null) !== (after.get(path) ?? null)) same = false;
+    approval.carried = same;
+  }
 
   // Every read above must describe one PR state. A push during the run changes the head, and that push's own run
   // decides. A label removed during the run withdraws the approval, so the labels are read again last. The workflow

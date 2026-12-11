@@ -5,7 +5,7 @@ import test from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LABEL, MAX_PAGES, RECHECK, STATUS_CONTEXT, approves, checkPullRequest, decide, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, recheckEvent, splitNul } from "../scripts/check-rule-files.ts";
+import { LABEL, MAX_PAGES, RECHECK, STATUS_CONTEXT, approves, checkPullRequest, decide, labelledHead, nextPage, pathsOf, protectedChanges, protectedPaths, pushedAt, recheckEvent, splitNul } from "../scripts/check-rule-files.ts";
 import type { Approval, GitHubClient } from "../scripts/check-rule-files.ts";
 
 const agents = (list: string) => `# Instructions\n\n## Where things live\n\n- \`app/\`\n\n## Protected rule files\n\nIntro.\n\n${list}\n\n## Later section\n\n- \`not/protected.ts\`\n`;
@@ -154,6 +154,11 @@ type Picture = {
   labels?: string[];
   labelled?: string[];
   pushes?: { after: string; timestamp: string }[];
+  // Tree entries by `${ref}:${path}`, as "<blob id>[ <mode>]" (mode 100644 when left out); a path missing here is absent.
+  blobs?: Record<string, string>;
+  // Whether GitHub cuts the tree listing short.
+  truncated?: boolean;
+  headRepo?: string;
   fail?: string;
   // Other open PRs whose head is this PR's head commit.
   sharing?: number[];
@@ -197,12 +202,22 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; stat
       return paged([...open, { number: 9, head: { sha: "fffffff" } }], url, "page");
     }
     if (path === "/pulls/8") return json({ head: { sha: "bbbbbbb", ref: "work" } });
-    if (path === "/pulls/7") return json({ head: { sha: heads.length > 1 ? heads.shift() : heads[0], ref: "work" } });
+    if (path === "/pulls/7") return json({ head: { sha: heads.length > 1 ? heads.shift() : heads[0], ref: "work", repo: { full_name: picture.headRepo ?? "o/r" } } });
     if (path === "/pulls/7/files") return paged(picture.files ?? [{ filename: "STACK.md", status: "modified" }], url, "page");
     if (path === "/issues/7/labels") return paged((picture.labels ?? []).map((name) => ({ name })), url, "page");
     if (path === "/issues/7/events") return paged((picture.labelled ?? []).map((at) => ({ event: "labeled", label: { name: LABEL }, created_at: at })), url, "page");
     if (path === "/activity") return paged(picture.pushes ?? [{ after: "bbbbbbb", timestamp: "2026-12-09T01:00:00Z" }], url, "cursor");
     if (path === `/issues/7/labels/${LABEL}`) return new Response(null, { status: 204 });
+    const treeOf = path.match(/^\/git\/trees\/(\w+)$/);
+    if (treeOf) {
+      const entries = Object.entries(picture.blobs ?? {})
+        .filter(([key]) => key.startsWith(`${treeOf[1]}:`))
+        .map(([key, value]) => {
+          const [sha, mode = "100644"] = value.split(" ");
+          return { path: key.slice(treeOf[1].length + 1), mode, type: "blob", sha };
+        });
+      return json({ sha: treeOf[1], truncated: picture.truncated ?? false, tree: entries });
+    }
     if (path.startsWith("/statuses/") && init?.method === "POST") {
       statuses.push({ sha: path.slice("/statuses/".length), ...JSON.parse(String(init.body)) });
       return json({}, undefined);
@@ -239,7 +254,8 @@ test("on GitHub: a PR whose own AGENTS.md cannot be read fails the run", async (
 });
 
 test("on GitHub: a push removes the label and fails", async () => {
-  const { gh, calls } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  // The new head ccccccc changes STACK.md from the labelled bbbbbbb (a push back to bbbbbbb itself is a reset).
+  const { gh, calls } = fakeGitHub({ heads: ["ccccccc"], labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], blobs: { "bbbbbbb:STACK.md": "s1", "ccccccc:STACK.md": "s2" } });
   const decision = await checkPullRequest({ action: "synchronize", pull_request: { number: 7 } }, mainAgents, gh);
   assert.equal(decision.ok, false);
   assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`), calls.join("\n"));
@@ -439,4 +455,108 @@ test("on GitHub: a re-check keeps a valid approval and never removes the label",
 test("a re-check takes only a plain PR number", () => {
   assert.deepEqual(recheckEvent("27"), { action: RECHECK, pull_request: { number: 27 } });
   for (const bad of ["", "0", "07", "-1", "7 ", "7;x", "1e3", "12345678901"]) assert.throws(() => recheckEvent(bad), /PR_NUMBER/, bad);
+});
+
+// The founder labelled aaaaaaa at 02:00; bbbbbbb was pushed at 03:00 (founder's request of 10 Dec 2026).
+const later = { labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], pushes: [{ after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }, { after: "bbbbbbb", timestamp: "2026-12-09T03:00:00Z" }] };
+const pushEvent = { action: "synchronize", pull_request: { number: 7 } };
+
+test("the labelled commit is the branch's head just before the label", () => {
+  assert.equal(labelledHead(later.pushes, "2026-12-09T02:00:00Z"), "aaaaaaa");
+  assert.equal(labelledHead(later.pushes, "2026-12-09T00:30:00Z"), null);
+  assert.equal(labelledHead(later.pushes, null), null);
+});
+
+test("a push in the label's own second, or two heads in one second, leaves the labelled commit unknown", () => {
+  const tied = [{ after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }, { after: "ccccccc", timestamp: "2026-12-09T02:00:00Z" }];
+  assert.equal(labelledHead(tied, "2026-12-09T02:00:00Z"), null);
+  const twin = [{ after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }, { after: "ccccccc", timestamp: "2026-12-09T01:00:00Z" }];
+  assert.equal(labelledHead(twin, "2026-12-09T02:00:00Z"), null);
+  const same = [{ after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }, { after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }];
+  assert.equal(labelledHead(same, "2026-12-09T02:00:00Z"), "aaaaaaa");
+});
+
+test("on GitHub: a push in the label's own second is not skipped for an older commit", async () => {
+  // aaaaaaa at 01:00, ccccccc at 02:00 and the label at 02:00, then bbbbbbb at 03:00 restores aaaaaaa's files.
+  const pushes = [{ after: "aaaaaaa", timestamp: "2026-12-09T01:00:00Z" }, { after: "ccccccc", timestamp: "2026-12-09T02:00:00Z" }, { after: "bbbbbbb", timestamp: "2026-12-09T03:00:00Z" }];
+  const { gh, calls } = fakeGitHub({ ...later, pushes, blobs: { "aaaaaaa:STACK.md": "s1", "ccccccc:STACK.md": "s2", "bbbbbbb:STACK.md": "s1" } });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
+  assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`), calls.join("\n"));
+});
+
+test("on GitHub: a push that leaves every protected file as labelled keeps the label and passes", async () => {
+  const { gh, calls } = fakeGitHub({ ...later, blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } });
+  const decision = await checkPullRequest(pushEvent, mainAgents, gh);
+  assert.equal(decision.ok, true);
+  assert.ok(!calls.some((c) => c.startsWith("DELETE")), calls.join("\n"));
+  // A later label event, or a re-check, still passes on the same picture.
+  assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub({ ...later, blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } }).gh)).ok, true);
+});
+
+test("on GitHub: a branch reset back to the labelled commit keeps the label and passes", async () => {
+  // bbbbbbb labelled at 02:00, code-only ccccccc at 03:00, then the branch is reset to bbbbbbb at 04:00.
+  const pushes = [{ after: "bbbbbbb", timestamp: "2026-12-09T01:00:00Z" }, { after: "ccccccc", timestamp: "2026-12-09T03:00:00Z" }, { after: "bbbbbbb", timestamp: "2026-12-09T04:00:00Z" }];
+  const { gh, calls } = fakeGitHub({ ...later, pushes });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, true);
+  assert.ok(!calls.some((c) => c.startsWith("DELETE") || c.includes("/git/trees/")), calls.join("\n"));
+});
+
+test("on GitHub: a fork PR's approval is never carried, even with protected files unchanged", async () => {
+  const { gh, calls } = fakeGitHub({ ...later, headRepo: "someone/r", blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
+  assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`), calls.join("\n"));
+  assert.ok(!calls.some((c) => c.includes("/git/trees/")), calls.join("\n"));
+});
+
+test("on GitHub: a push that changes a protected file removes the label and fails", async () => {
+  const { gh, calls } = fakeGitHub({ ...later, blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s2" } });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
+  assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`), calls.join("\n"));
+});
+
+test("on GitHub: a protected file added or deleted since the label is a change", async () => {
+  const cases: Record<string, string>[] = [{ "bbbbbbb:STACK.md": "s1" }, { "aaaaaaa:STACK.md": "s1" }];
+  for (const blobs of cases) {
+    const { gh, calls } = fakeGitHub({ ...later, blobs });
+    assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
+    assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`));
+  }
+});
+
+test("on GitHub: every protected file the PR changes is compared, not only the first", async () => {
+  const rules = mainAgents + "- `docs/pstack.md`\n";
+  const files = [{ filename: "STACK.md", status: "modified" }, { filename: "docs/pstack.md", status: "modified" }];
+  const same = { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1", "aaaaaaa:docs/pstack.md": "p1", "bbbbbbb:docs/pstack.md": "p1" };
+  assert.equal((await checkPullRequest(pushEvent, rules, fakeGitHub({ ...later, files, blobs: same }).gh)).ok, true);
+  const changed = fakeGitHub({ ...later, files, blobs: { ...same, "bbbbbbb:docs/pstack.md": "p2" } });
+  assert.equal((await checkPullRequest(pushEvent, rules, changed.gh)).ok, false);
+  assert.ok(changed.calls.includes(`DELETE /issues/7/labels/${LABEL}`));
+});
+
+test("on GitHub: a failed read of a protected file fails the run and passes nothing", async () => {
+  const { gh, statuses } = fakeGitHub({ ...later, fail: "/git/trees/", blobs: {} });
+  await assert.rejects(checkPullRequest(pushEvent, mainAgents, gh), /could not read/);
+  assert.ok(!statuses.some((s) => s.state === "success"));
+});
+
+test("on GitHub: a label from before any listed push covers nothing", async () => {
+  const { gh } = fakeGitHub({ ...later, labelled: ["2026-12-09T00:30:00Z"], blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
+});
+
+test("a carried approval needs the label on the PR now", () => {
+  assert.equal(approves({ labelled: false, labelledAt: "2026-12-09T02:00:00Z", pushedAt: "2026-12-09T03:00:00Z", carried: true }), false);
+  assert.equal(decide(["STACK.md"], { labelled: false, labelledAt: "2026-12-09T02:00:00Z", pushedAt: "2026-12-09T03:00:00Z", carried: true }, "synchronize").ok, false);
+});
+
+test("on GitHub: a protected file whose mode alone changed is a change (review finding on #30)", async () => {
+  const { gh, calls } = fakeGitHub({ ...later, blobs: { "aaaaaaa:STACK.md": "s1 100755", "bbbbbbb:STACK.md": "s1 100644" } });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
+  assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`));
+});
+
+test("on GitHub: a tree GitHub lists only in part fails the run and passes nothing", async () => {
+  const { gh, statuses } = fakeGitHub({ ...later, truncated: true, blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } });
+  await assert.rejects(checkPullRequest(pushEvent, mainAgents, gh), /only in part/);
+  assert.ok(!statuses.some((s) => s.state === "success"));
 });
