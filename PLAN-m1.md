@@ -674,29 +674,29 @@ Operator review
 ### m1-12-public-page
 
 Depends on
-- [ ] `m1-04-crea-blue-shell` and `m1-07-store-writes` merged.
+- [ ] `m1-04-crea-blue-shell` and `m1-07-store-writes` merged. (04 is merged. 07 is open as #31; this PR is built on its branch and merges after it.)
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table. (`SCOPE_BASE=origin/m1-07-store-writes npm run check-scope` passes.)
 
 Change
-- [ ] `/o/<slug>/e/<id>` needs no session and is designed at 375 px first. It shows, in order: event name, when and where, summary, hosting organization. It reads through the store's `publicEvent` only, so it can show nothing but a published event's published revision. The time is shown in the event's zone with the zone named, by `app/lib/time.ts`, and people's text is rendered through `UserText` (both from the folded 17 and 18). Anything else answers 404 with "This event is not available." It has no host controls.
+- [x] `/o/<slug>/e/<id>` needs no session and is designed at 375 px first. It shows, in order: event name, when and where, summary, hosting organization. It reads through the store's `publicEvent` only, so it can show nothing but a published event's published revision. The time is shown in the event's zone with the zone named, by `app/lib/time.ts`, and people's text is rendered through `UserText` (both from the folded 17 and 18). Anything else answers 404 with "This event is not available." It has no host controls.
 
 Result
-- [ ] A guest with no account opens a published event's link on a phone and sees its name, time and place without scrolling.
+- [x] A guest with no account opens a published event's link on a phone and sees its name, time and place without scrolling. (At 375 x 667 px, with the 90-character title from `docs/ui.md` on five lines, the place ends 313 px down: `test/live/public-page.ts`, `phone.bottoms`.)
 
 Verification
 
 Unit
-- [ ] Published: 200 with the five guest fields. Pending, taken down, unknown status, unknown id, right id under the wrong team: 404, and the body does not contain the title.
-- [ ] A title of `<script>alert(1)</script>` appears escaped.
-- [ ] The page is the same with and without a session cookie. `test/isolation.test.ts` gains this route in its list of guest routes and passes.
-- [ ] A published event with a newer proposed revision still shows the published one.
+- [x] Published: 200 with the five guest fields. Pending, taken down, unknown status, unknown id, right id under the wrong team: 404, and the body does not contain the title. (`test/public-page.test.ts`.)
+- [x] A title of `<script>alert(1)</script>` appears escaped.
+- [ ] The page is the same with and without a session cookie. `test/isolation.test.ts` gains this route in its list of guest routes and passes. (First half done in `test/public-page.test.ts` and `test/live/public-page.ts`. `test/isolation.test.ts` does not exist until `m1-08-membership-gate`, which lists this route; see `docs/plan-fixes.md`.)
+- [x] A published event with a newer proposed revision still shows the published one.
 
 Live
-- [ ] `test/live/public-page.ts` requests a pending event (404), approves it through the store, requests again (200 with the five fields).
-- [ ] Design: the public page and the "not available" page pass the design checks at 375 px and 1280 px.
-- [ ] Skill: `features/public-page.md` is added, and `verify.ts drive public-page` passes with its evidence kept after cleanup.
+- [x] `test/live/public-page.ts` requests a pending event (404), approves it through the store, requests again (200 with the five fields).
+- [x] Design: the public page and the "not available" page pass the design checks at 375 px and 1280 px.
+- [x] Skill: `features/public-page.md` is added, and `verify.ts drive public-page` passes with its evidence kept after cleanup.
 
 Operator review
 - [ ] The operator has opened the page on a phone, in the sitting for its step.
@@ -827,7 +827,7 @@ Not a PR since 9 December 2026. The number in brackets on each box is the PR tha
 
 Change
 - [x] (05) Every start time is saved as an exact moment in UTC with the event's zone beside it, and the store refuses a zone the platform does not know.
-- [ ] (12) `time.ts` shows a moment in the event's zone with the zone named, for example "7:00 PM Eastern Time" (R17), using the platform's `Intl` and no package.
+- [x] (12) `time.ts` shows a moment in the event's zone with the zone named, for example "7:00 PM Eastern Time" (R17), using the platform's `Intl` and no package.
 - [ ] (11) `time.ts` turns a typed local date and time plus the team's zone into an instant. A local time that does not exist (clocks go forward) or happens twice (clocks go back) returns the form with a message. The New event form names the zone beside the field.
 - [ ] (10) The Events page shows times the same way.
 
@@ -852,7 +852,7 @@ Not a PR since 9 December 2026. The number in brackets on each box is the PR tha
 
 Change
 - [ ] (11) Limits counted in characters as a person sees them: title 200, place 200, summary 5,000 (R11). Over a field limit: the form returns with everything typed and a message on that field. Over 64 KB for the whole request: a styled page saying the form was too long.
-- [ ] (12) People's text is rendered through `UserText`, which sets `dir="auto"` so right-to-left scripts display correctly (R17). The type stack falls back to the device's fonts.
+- [x] (12) People's text is rendered through `UserText`, which sets `dir="auto"` so right-to-left scripts display correctly (R17). The type stack falls back to the device's fonts.
 
 Result
 - [ ] (11) An event titled "冬の上映会", one titled "Зимний показ" and one titled "عرض الشتاء" each save and show correctly, the Arabic one right to left.
