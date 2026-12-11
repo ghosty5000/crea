@@ -29,6 +29,6 @@ Preconditions:
 
 - `release` is the commit that was checked out when the runner started. A commit made after `launch` does not change it, so relaunch to see the new one. Uncommitted edits are served but `release` does not show them.
 - `npm run dev` keeps its state in `.wrangler/state` and opens the debugger port 9229. A second `npm run dev` beside it prints `Default inspector port 9229 not available, using 9230 instead` and serves on the next free port, such as 5174, so check which address it printed. `launch` and `npm run live` use a fresh temporary state folder and no debugger port, so they never share local state with `npm run dev` or with each other.
-- `/health` does not check the database yet. `m1-22-health-and-logs` adds that.
+- `/health` does not check the database yet. `m1-22a-health-and-logs` adds that.
 - A browser never shows the 301 on a `workers.dev` address: every `.dev` name is on the browsers' HSTS preload list, so the browser switches to `https://` before it sends anything. Use `curl -sI http://<address>/health` to see the redirect.
 - A production build served on this laptop (`npm run build`, then `npx vite preview`) is not a development build, so it redirects `http://localhost:<port>/health` to `https://localhost/health`, where nothing answers. To look at it anyway, send the header the local runner reads as HTTPS: `curl -sS -H 'X-Forwarded-Proto: https' http://localhost:<port>/health` answers 200 with the HSTS header.
