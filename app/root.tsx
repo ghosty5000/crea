@@ -2,13 +2,15 @@ import { Links, Meta, Scripts, ScrollRestoration, useOutlet } from "react-router
 import { Shell } from "./components/Shell.tsx";
 import "./app.css";
 
+// The tab title of every page that names none of its own. A page that does, such as the public event page, replaces it.
+export const meta = () => [{ title: "Crea" }];
+
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Crea</title>
         <Meta />
         <Links />
       </head>

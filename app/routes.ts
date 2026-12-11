@@ -8,4 +8,5 @@ export default [
   route("sign-out", "routes/sign-out.ts"),
   route("teams", "routes/teams.tsx"),
   route("o/:slug", "routes/team.tsx"),
+  route("o/:slug/e/:id", "routes/public-event.tsx"),
 ] satisfies RouteConfig;
