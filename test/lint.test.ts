@@ -139,3 +139,60 @@ test("oxlint sees a database through a TypeScript assertion and a non-null mark"
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+run("no-operator-access", {
+  valid: [
+    "import { accessFor, eventsFor } from '../lib/store.ts';",
+    "import { accessFor } from '~/lib/store';",
+    // Another module of that name elsewhere is not the store, and a whole-module import of another file is fine.
+    "import * as rules from '../lib/rules.ts';",
+    "import * as storefront from './storefront.ts';",
+    "const access = await accessFor(env.DB, userId, slug);",
+    "const operator = 'the person who runs Crea';",
+    "const build = await import('virtual:react-router/server-build');",
+  ],
+  invalid: [
+    { code: "import { operatorAccess } from '../lib/store.ts';", errors: 2 },
+    { code: "import { operatorAccess as op } from '~/lib/store';", errors: 1 },
+    { code: "const op = await operatorAccess(env.DB, slug);", errors: 1 },
+    { code: "const op = await store.operatorAccess(env.DB, slug);", errors: 1 },
+    { code: "const op = await store['operatorAccess'](env.DB, slug);", errors: 1 },
+    { code: "const op = await store[`operatorAccess`](env.DB, slug);", errors: 1 },
+    { code: "const { operatorAccess: op } = await import('./other.ts');", errors: 1 },
+    { code: "export { operatorAccess } from '../lib/store.ts';", errors: 2 },
+    // Ways to reach an export by a name worked out when the code runs.
+    { code: "import * as store from '../lib/store.ts';", errors: 1 },
+    { code: "import * as store from '~/lib/store';", errors: 1 },
+    { code: "import * as store from './store.js';", errors: 1 },
+    { code: "const store = await import('../lib/store.ts');", errors: 1 },
+    { code: "const store = await import(path);", errors: 1 },
+    { code: "const store = await import(`../lib/${name}.ts`);", errors: 1 },
+    { code: "export * from '../lib/store.ts';", errors: 1 },
+    { code: "export * as store from '../lib/store.ts';", errors: 1 },
+  ],
+});
+
+// The rule bites only where .oxlintrc.json turns it on. This runs the real oxlint with the real config on a copy of
+// the layout: operatorAccess in a route, a nested route, app/lib and workers/ is an error; the store that defines it,
+// the operator's scripts and the tests are left alone.
+test("oxlint applies no-operator-access to app/ and workers/, and not to the store, scripts/ops/ or test/", () => {
+  const repo = join(import.meta.dirname, "..");
+  const dir = mkdtempSync(join(tmpdir(), "crea-lint-"));
+  try {
+    cpSync(join(repo, ".oxlintrc.json"), join(dir, ".oxlintrc.json"));
+    cpSync(join(repo, "scripts/lint"), join(dir, "scripts/lint"), { recursive: true });
+    const use = "import { operatorAccess } from '../lib/store.ts';\nexport const op = operatorAccess;\n";
+    const files = ["app/routes/page.tsx", "app/routes/o/nested/page.ts", "app/lib/gate.ts", "workers/app.ts", "app/lib/store.ts", "scripts/ops/take-down.ts", "test/operator.test.ts"];
+    for (const file of files) {
+      mkdirSync(join(dir, file, ".."), { recursive: true });
+      writeFileSync(join(dir, file), use);
+    }
+    const lint = spawnSync(join(repo, "node_modules/.bin/oxlint"), ["-c", ".oxlintrc.json", "--format", "json", "app", "workers", "scripts/ops", "test"], { cwd: dir, encoding: "utf8" });
+    const report: { diagnostics: { code: string; filename: string }[] } = JSON.parse(lint.stdout);
+    const flagged = [...new Set(report.diagnostics.filter((d) => d.code.includes("no-operator-access")).map((d) => d.filename))].sort();
+    assert.deepEqual(flagged, ["app/lib/gate.ts", "app/routes/o/nested/page.ts", "app/routes/page.tsx", "workers/app.ts"], lint.stdout + lint.stderr);
+    assert.equal(lint.status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

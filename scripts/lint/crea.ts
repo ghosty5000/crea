@@ -21,6 +21,8 @@ type Node = {
   right?: Node;
   expression?: Node;
   argument?: Node;
+  source?: Node;
+  specifiers?: Node[];
 };
 type Context = { report(problem: { node: Node; message: string }): void };
 
@@ -129,4 +131,44 @@ const dbOnlyInStore = {
   },
 };
 
-export default { meta: { name: "crea" }, rules: { "fetch-needs-deadline": fetchNeedsDeadline, "db-only-in-store": dbOnlyInStore } };
+// The operator's writes (take a page down, remove a member) take an OperatorAccess, which only operatorAccess in
+// app/lib/store.ts makes. They are for the commands in scripts/ops/, which the operator runs by hand, so no page or
+// request may reach them. A store export is reached by naming it in an import, by importing the whole module, or by
+// re-exporting it; each is refused here, and so is the name written as text, as in store["operatorAccess"].
+const OPERATOR = "operatorAccess";
+const OPERATOR_MESSAGE =
+  "operatorAccess is for the operator's commands in scripts/ops/ only. A page or request that holds one can take down " +
+  "any team's events and remove any team's members, without a membership check (STACK.md hard limit 5). Use accessFor " +
+  "for a signed-in page, or add the action to scripts/ops/.";
+const STORE_MESSAGE =
+  "Import what you use from the store by name. A whole-module import or re-export of app/lib/store.ts lets code reach " +
+  "operatorAccess by a name worked out when it runs, which the rule that keeps it out of app/ and workers/ cannot see.";
+// The store, by any relative path or extension: ./store.ts, ../lib/store, ~/lib/store.js.
+const isStore = (source: Node | undefined) => typeof source?.value === "string" && /(^|\/)store(\.[cm]?[jt]sx?)?$/.test(source.value);
+const mentionsOperator = (text: unknown) => typeof text === "string" && text.includes(OPERATOR);
+
+const noOperatorAccess = {
+  create: (context: Context) => ({
+    Identifier(node: Node) {
+      if (node.name === OPERATOR) context.report({ node, message: OPERATOR_MESSAGE });
+    },
+    Literal(node: Node) {
+      if (mentionsOperator(node.value)) context.report({ node, message: OPERATOR_MESSAGE });
+    },
+    TemplateLiteral(node: Node) {
+      if ((node.quasis ?? []).some((q) => mentionsOperator(q.value?.cooked))) context.report({ node, message: OPERATOR_MESSAGE });
+    },
+    ImportDeclaration(node: Node) {
+      if (isStore(node.source) && (node.specifiers ?? []).some((s) => s.type === "ImportNamespaceSpecifier")) context.report({ node, message: STORE_MESSAGE });
+    },
+    // import("./store.ts"), whose result holds every export. A source worked out when the code runs could be the store.
+    ImportExpression(node: Node) {
+      if (node.source?.type !== "Literal" || isStore(node.source)) context.report({ node, message: STORE_MESSAGE });
+    },
+    ExportAllDeclaration(node: Node) {
+      if (isStore(node.source)) context.report({ node, message: STORE_MESSAGE });
+    },
+  }),
+};
+
+export default { meta: { name: "crea" }, rules: { "fetch-needs-deadline": fetchNeedsDeadline, "db-only-in-store": dbOnlyInStore, "no-operator-access": noOperatorAccess } };

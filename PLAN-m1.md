@@ -569,7 +569,7 @@ Files
 - [ ] Only the files in the dependency table.
 
 Change
-- [ ] Four scripts under `scripts/ops/`, each run as `npm run ops -- <command>`: `create-team <name> <slug> <time zone>` creates the WorkOS organization and the D1 row; `invite <slug> <email> <role>` sends a WorkOS invitation, which WorkOS emails and which expires in 7 days, and for a person removed before it writes an `invited` row in `membership_changes`, which is what lets the callback add them again; `remove-member <slug> <email>` deletes the D1 row first, then the WorkOS membership; `take-down <slug> <event id>` sets `taken_down` with a history row. Each prints what it did and is safe to run twice.
+- [x] Four scripts under `scripts/ops/`, each run as `npm run ops -- <command>`: `create-team <name> <slug> <time zone>` creates the WorkOS organization and the D1 row; `invite <slug> <email> <role>` sends a WorkOS invitation, which WorkOS emails and which expires in 7 days, and for a person removed before it writes an `invited` row in `membership_changes`, which is what lets the callback add them again; `remove-member <slug> <email>` deletes the D1 row first, then the WorkOS membership; `take-down <slug> <event id>` sets `taken_down` with a history row. Each prints what it did and is safe to run twice. Built on 11 December 2026 and proven against a stand-in for WorkOS's API (`test/lib/workos-stand-in.ts`), never against WorkOS itself; `docs/plan-fixes.md` holds what the plan left open (the new team's policy, removal by email, the left-behind WorkOS membership, `--local` and `--remote`). `--remote` has not been run.
 
 Result
 - [ ] The operator runs two commands and a new person receives an invite, sets a password on WorkOS's page, and lands on their team's empty Events page.
@@ -577,14 +577,14 @@ Result
 Verification
 
 Unit
-- [ ] Each command run twice ends in the same state as once.
-- [ ] `remove-member` leaves no `memberships` row even when the WorkOS call fails, and says the WorkOS step needs a retry. Until that retry the person can still sign in to WorkOS, and the callback does not add them back: their latest `membership_changes` row is `removed`.
-- [ ] `take-down` makes `isPublic` false and writes one history row.
+- [x] Each command run twice ends in the same state as once. `test/operator-commands.test.ts` compares every D1 row and the stand-in's state after one run and after two, for each command and as a fast-check property over random sequences of all four.
+- [x] `remove-member` leaves no `memberships` row even when the WorkOS call fails, and says the WorkOS step needs a retry. Until that retry the person can still sign in to WorkOS, and the callback does not add them back: their latest `membership_changes` row is `removed`.
+- [x] `take-down` makes `isPublic` false and writes one history row.
 
 Live
-- [ ] `test/live/operator-commands.ts` runs all four against a fresh local database with WorkOS calls pointed at staging, then checks the gate refuses the removed member.
-- [ ] By hand on staging: a real invite email arrives and the link works once.
-- [ ] Skill: `features/operator-commands.md` is added, and `verify.ts drive operator-commands` passes with its evidence kept after cleanup.
+- [ ] `test/live/operator-commands.ts` runs all four against a fresh local database with WorkOS calls pointed at staging, then checks the gate refuses the removed member. Not ticked: no check here holds the staging key, so the script points the WorkOS calls at the stand-in. Against the stand-in it runs all four, twice each, and the gate refuses the removed member (passed on 11 December 2026). Pointing it at staging needs `CREA_WORKOS_URL` unset and the `stg` key, and a staging person who can accept the invitation.
+- [ ] By hand on staging: a real invite email arrives and the link works once. Not done: it needs the founder, the staging key and a mailbox.
+- [x] Skill: `features/operator-commands.md` is added, and `verify.ts drive operator-commands` passes with its evidence kept after cleanup. Passed on 11 December 2026 with the placeholder cookie password and the WorkOS stand-in; 18 evidence files were still there after `cleanup`.
 
 ## Chunk 4: the host loop
 

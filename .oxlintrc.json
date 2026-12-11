@@ -12,11 +12,15 @@
     },
     {
       "files": ["app/**", "workers/**"],
-      "rules": { "crea/db-only-in-store": "error" }
+      "rules": { "crea/db-only-in-store": "error", "crea/no-operator-access": "error" }
     },
     {
       "files": ["app/lib/store.ts", "app/lib/db.ts"],
       "rules": { "crea/db-only-in-store": "off" }
+    },
+    {
+      "files": ["app/lib/store.ts"],
+      "rules": { "crea/no-operator-access": "off" }
     }
   ]
 }

@@ -1,0 +1,162 @@
+// npm run ops -- <command> <arguments> [--local <state folder> | --remote]
+//
+//   create-team <name> <slug> <time zone>      makes the team in D1 and its WorkOS organization
+//   invite <slug> <email> <lead|member>         WorkOS emails an invitation that expires in 7 days
+//   remove-member <slug> <email | user id>      deletes the D1 row first, then the WorkOS membership
+//   take-down <slug> <event id>                 sets the event taken_down, with one history row
+//
+// Each prints a line for each thing it did, then one JSON line with ok. Each is safe to run twice. A failure prints
+// ok: false, what went wrong and the next command to run, and exits 1.
+//
+// Which database:
+//   --local [folder]  a local D1 in that state folder; with no folder, the one `npm run dev` uses (.wrangler/state).
+//                     Migrations are applied first. This is the default.
+//   --remote          the D1 database named in wrangler.jsonc, on Cloudflare. It needs `wrangler login` on this
+//                     machine, and never applies migrations.
+// WorkOS: the key is WORKOS_API_KEY, so run the commands that ask WorkOS under `doppler run -p crea -c <config> --`.
+// CREA_WORKOS_URL points them at another address than https://api.workos.com, as the tests do with a stand-in.
+// The rows these commands write name the operator as `operator`, or as CREA_OPERATOR when it is set.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { getPlatformProxy, unstable_readConfig } from "wrangler";
+import { migrate, repo } from "../live.ts";
+import { type Done, type Ops, Usage } from "./command.ts";
+import { createTeam } from "./create-team.ts";
+import { invite } from "./invite.ts";
+import { removeMember } from "./remove-member.ts";
+import { takeDown } from "./take-down.ts";
+import { WORKOS, workos } from "./workos.ts";
+
+export const COMMANDS: Record<string, (ops: Ops, args: string[]) => Promise<Done>> = {
+  "create-team": createTeam,
+  invite,
+  "remove-member": removeMember,
+  "take-down": takeDown,
+};
+
+const USAGE = `usage: npm run ops -- <${Object.keys(COMMANDS).join(" | ")}> <arguments> [--local <state folder> | --remote]`;
+
+export type Target = { kind: "local"; stateDir: string } | { kind: "remote" };
+
+// Splits the database flags off the command's own arguments.
+export function parse(argv: string[]): { command: string | undefined; args: string[]; target: Target } {
+  const rest: string[] = [];
+  let target: Target = { kind: "local", stateDir: join(repo, ".wrangler/state") };
+  let chosen = 0;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--remote") {
+      target = { kind: "remote" };
+      chosen++;
+    } else if (argv[i] === "--local") {
+      const next = argv[i + 1];
+      if (next !== undefined && !next.startsWith("--")) {
+        target = { kind: "local", stateDir: next };
+        i++;
+      }
+      chosen++;
+    } else if (argv[i].startsWith("--")) throw new Usage(`${argv[i]} is not a flag these commands take`);
+    else rest.push(argv[i]);
+  }
+  if (chosen > 1) throw new Usage("give --local or --remote once");
+  const [command, ...args] = rest;
+  return { command, args, target };
+}
+
+// The wrangler config for --remote: the D1 binding of wrangler.jsonc, marked remote, so the platform proxy sends
+// queries to the database on Cloudflare. Nothing else of the Worker is needed.
+export function remoteConfig(): Record<string, unknown> {
+  const config = unstable_readConfig({ config: join(repo, "wrangler.jsonc") });
+  const d1 = config.d1_databases.find((binding) => binding.binding === "DB");
+  if (!d1?.database_id) throw new Error("wrangler.jsonc has no D1 binding named DB with a database_id");
+  return {
+    name: `${config.name}-ops`,
+    compatibility_date: config.compatibility_date,
+    d1_databases: [{ binding: "DB", database_name: d1.database_name, database_id: d1.database_id, remote: true }],
+  };
+}
+
+export async function openDatabase(target: Target): Promise<{ db: D1Database; close: () => Promise<void>; where: string }> {
+  if (target.kind === "local") {
+    await migrate(target.stateDir);
+    const proxy = await getPlatformProxy<Env>({ persist: { path: join(target.stateDir, "v3") }, remoteBindings: false });
+    return { db: proxy.env.DB, close: () => proxy.dispose(), where: `the local database in ${target.stateDir}` };
+  }
+  const dir = mkdtempSync(join(tmpdir(), "crea-ops-"));
+  try {
+    const config = remoteConfig();
+    const configPath = join(dir, "wrangler.json");
+    writeFileSync(configPath, JSON.stringify(config));
+    const proxy = await getPlatformProxy<Env>({ configPath, persist: false, remoteBindings: true });
+    const d1 = (config.d1_databases as { database_name: string }[])[0];
+    return {
+      db: proxy.env.DB,
+      close: async () => {
+        try {
+          await proxy.dispose();
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      },
+      where: `the remote database ${d1.database_name} on Cloudflare`,
+    };
+  } catch (err) {
+    rmSync(dir, { recursive: true, force: true });
+    throw err;
+  }
+}
+
+// The WorkOS client, from the environment. A placeholder key is refused before WorkOS is asked anything.
+export function workosFromEnv(env: Record<string, string | undefined>): () => ReturnType<typeof workos> {
+  return () => {
+    const key = env.WORKOS_API_KEY;
+    if (!key) throw new Usage("WORKOS_API_KEY is not set; run this under doppler run -p crea -c <config> --");
+    const base = env.CREA_WORKOS_URL || WORKOS;
+    if (base === WORKOS && key.toLowerCase().includes("placeholder")) throw new Usage("WORKOS_API_KEY is a placeholder; run this under doppler run -p crea -c <config> --");
+    return workos(key, base);
+  };
+}
+
+export async function main(argv: string[], env: Record<string, string | undefined>, print: (line: string) => void): Promise<Done> {
+  let parsed;
+  try {
+    parsed = parse(argv);
+  } catch (err) {
+    return { ok: false, error: (err as Error).message, next: USAGE, facts: {} };
+  }
+  const { command, args, target } = parsed;
+  const handler = command !== undefined && Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
+  if (!handler) return { ok: false, error: command ? `there is no command ${command}` : "no command was given", next: USAGE, facts: {} };
+  const opened = await openDatabase(target);
+  print(`using ${opened.where}`);
+  try {
+    let made: ReturnType<typeof workos> | undefined;
+    const fromEnv = workosFromEnv(env);
+    const ops: Ops = { db: opened.db, workos: () => (made ??= fromEnv()), actor: env.CREA_OPERATOR || "operator", now: () => new Date(), say: print };
+    return await handler(ops, args);
+  } catch (err) {
+    if (err instanceof Usage) {
+      // A handler's Usage is the shape of its arguments, which starts with its name. Any other is a missing key.
+      const shape = err.message.startsWith(`${command} `);
+      return shape
+        ? { ok: false, error: `${command} takes ${err.message.slice(String(command).length + 1)}`, next: `npm run ops -- ${err.message}`, facts: {} }
+        : { ok: false, error: err.message, next: `doppler run -p crea -c stg -- npm run ops -- ${argv.join(" ")}`, facts: {} };
+    }
+    throw err;
+  } finally {
+    await opened.close();
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  let done: Done;
+  try {
+    done = await main(process.argv.slice(2), process.env, (line) => console.log(line));
+  } catch (err) {
+    done = { ok: false, error: (err as Error).message, next: `npm run ops -- ${process.argv.slice(2).join(" ")}`, facts: {} };
+  }
+  if (!done.ok) console.log(`ok: false. ${done.error}\nnext: ${done.next}`);
+  console.log(JSON.stringify(done));
+  if (!done.ok) process.exitCode = 1;
+}
