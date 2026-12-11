@@ -13,8 +13,9 @@
 // team page, the list and the 404 at 375 px and at 1280 px.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "@playwright/test";
+import { type Browser, chromium } from "@playwright/test";
 import type { LiveResult } from "../../scripts/live.ts";
+import { checkThenCleanUp } from "./lib/cleanup.ts";
 import { designChecks } from "./lib/design-checks.ts";
 import type { Got } from "./lib/gate-runner.ts";
 import { ask, browserCookie, cookieFor, served, store } from "./lib/gate-runner.ts";
@@ -65,7 +66,7 @@ function refusal(got: Got, path: string): string {
   return JSON.stringify({ status: got.status, location: got.location, cookies: got.cookies, cacheControl: got.cacheControl, body });
 }
 
-async function flow(base: string, stateDir: string, password: string): Promise<LiveResult> {
+async function flow(base: string, stateDir: string, password: string, browser: Browser): Promise<LiveResult> {
   const problems: string[] = [];
   await store(stateDir, "seed");
 
@@ -157,45 +158,40 @@ async function flow(base: string, stateDir: string, password: string): Promise<L
   // What the plan's Result says, in a real browser: a Film Club lead opens their team, then types Tokyo Makers'
   // address and sees "not found"; the person on both teams picks a team from the list.
   const seen: Record<string, unknown> = {};
-  const browser = await chromium.launch();
-  try {
-    for (const width of WIDTHS) {
-      const shot = async (page: { screenshot: (options: { fullPage: boolean }) => Promise<Buffer> }, file: string) => {
-        if (!evidence) return;
-        mkdirSync(evidence, { recursive: true });
-        writeFileSync(join(evidence, file), await page.screenshot({ fullPage: true }));
-      };
-      const asLead = await browser.newContext({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
-      await asLead.addCookies(browserCookie(cookies.lead as string, base));
-      const tab = await asLead.newPage();
-      const own = await tab.goto(`${base}/o/${FILM_CLUB.slug}`, { waitUntil: "networkidle" });
-      await tab.evaluate(() => document.fonts.ready.then(() => undefined));
-      const bar = (await tab.locator("header").first().innerText()).replace(/\s+/g, " ").trim();
-      if (own?.status() !== 200 || !bar.includes(FILM_CLUB.name) || !bar.includes(PEOPLE.lead.name) || !bar.includes("Sign out")) problems.push(`at ${width} px the lead's team page answered ${own?.status()} with the top bar "${bar}", not ${FILM_CLUB.name}, ${PEOPLE.lead.name} and Sign out`);
-      await shot(tab, `gate-team-page-${width}.png`);
-      const other = await tab.goto(`${base}/o/${TOKYO_MAKERS.slug}`, { waitUntil: "networkidle" });
-      const words = (await tab.locator("body").innerText()).replace(/\s+/g, " ").trim();
-      if (other?.status() !== 404 || !/not found/i.test(words) || words.includes(TOKYO_MAKERS.name)) problems.push(`at ${width} px the lead at the other team's address got ${other?.status()} and the words "${words.slice(0, 80)}", not a 404 that says "not found" and names no team`);
-      await shot(tab, `gate-not-found-${width}.png`);
-      seen[`${width}`] = { topBar: bar, otherTeam: words.slice(0, 40) };
-      await asLead.close();
+  for (const width of WIDTHS) {
+    const shot = async (page: { screenshot: (options: { fullPage: boolean }) => Promise<Buffer> }, file: string) => {
+      if (!evidence) return;
+      mkdirSync(evidence, { recursive: true });
+      writeFileSync(join(evidence, file), await page.screenshot({ fullPage: true }));
+    };
+    const asLead = await browser.newContext({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
+    await asLead.addCookies(browserCookie(cookies.lead as string, base));
+    const tab = await asLead.newPage();
+    const own = await tab.goto(`${base}/o/${FILM_CLUB.slug}`, { waitUntil: "networkidle" });
+    await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+    const bar = (await tab.locator("header").first().innerText()).replace(/\s+/g, " ").trim();
+    if (own?.status() !== 200 || !bar.includes(FILM_CLUB.name) || !bar.includes(PEOPLE.lead.name) || !bar.includes("Sign out")) problems.push(`at ${width} px the lead's team page answered ${own?.status()} with the top bar "${bar}", not ${FILM_CLUB.name}, ${PEOPLE.lead.name} and Sign out`);
+    await shot(tab, `gate-team-page-${width}.png`);
+    const other = await tab.goto(`${base}/o/${TOKYO_MAKERS.slug}`, { waitUntil: "networkidle" });
+    const words = (await tab.locator("body").innerText()).replace(/\s+/g, " ").trim();
+    if (other?.status() !== 404 || !/not found/i.test(words) || words.includes(TOKYO_MAKERS.name)) problems.push(`at ${width} px the lead at the other team's address got ${other?.status()} and the words "${words.slice(0, 80)}", not a 404 that says "not found" and names no team`);
+    await shot(tab, `gate-not-found-${width}.png`);
+    seen[`${width}`] = { topBar: bar, otherTeam: words.slice(0, 40) };
+    await asLead.close();
 
-      const asBoth = await browser.newContext({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
-      await asBoth.addCookies(browserCookie(cookies.both as string, base));
-      const listTab = await asBoth.newPage();
-      await listTab.goto(`${base}/teams`, { waitUntil: "networkidle" });
-      await listTab.evaluate(() => document.fonts.ready.then(() => undefined));
-      await shot(listTab, `gate-teams-${width}.png`);
-      await listTab.getByRole("link", { name: TOKYO_MAKERS.name }).click();
-      await listTab.waitForURL(`${base}/o/${TOKYO_MAKERS.slug}`);
-      // The page's script changes the address first and draws the team's page when its data arrives.
-      await listTab.locator("header", { hasText: TOKYO_MAKERS.name }).waitFor({ timeout: 30_000 }).catch(() => {});
-      const picked = (await listTab.locator("header").first().innerText()).replace(/\s+/g, " ").trim();
-      if (!picked.includes(TOKYO_MAKERS.name) || !picked.includes(PEOPLE.both.name)) problems.push(`at ${width} px the team picked from the list shows the top bar "${picked}", not ${TOKYO_MAKERS.name} and ${PEOPLE.both.name}`);
-      await asBoth.close();
-    }
-  } finally {
-    await browser.close();
+    const asBoth = await browser.newContext({ viewport: { width, height: 800 }, deviceScaleFactor: 2 });
+    await asBoth.addCookies(browserCookie(cookies.both as string, base));
+    const listTab = await asBoth.newPage();
+    await listTab.goto(`${base}/teams`, { waitUntil: "networkidle" });
+    await listTab.evaluate(() => document.fonts.ready.then(() => undefined));
+    await shot(listTab, `gate-teams-${width}.png`);
+    await listTab.getByRole("link", { name: TOKYO_MAKERS.name }).click();
+    await listTab.waitForURL(`${base}/o/${TOKYO_MAKERS.slug}`);
+    // The page's script changes the address first and draws the team's page when its data arrives.
+    await listTab.locator("header", { hasText: TOKYO_MAKERS.name }).waitFor({ timeout: 30_000 }).catch(() => {});
+    const picked = (await listTab.locator("header").first().innerText()).replace(/\s+/g, " ").trim();
+    if (!picked.includes(TOKYO_MAKERS.name) || !picked.includes(PEOPLE.both.name)) problems.push(`at ${width} px the team picked from the list shows the top bar "${picked}", not ${TOKYO_MAKERS.name} and ${PEOPLE.both.name}`);
+    await asBoth.close();
   }
 
   const slug = FILM_CLUB.slug;
@@ -216,11 +212,20 @@ async function main(): Promise<LiveResult> {
   if (!given) return { ok: false, error: `CREA_URL is not set, run ${NEXT}` };
   if (!cookiePassword) return { ok: false, error: `WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed, run doppler run -p crea -c dev -- ${NEXT}` };
   const runner = await served(given);
-  try {
-    return { ...(await flow(runner.base, runner.stateDir, cookiePassword)), runner: runner.own ? "own" : "given" };
-  } finally {
-    await runner.stop();
-  }
+  let browser: Browser | undefined;
+  // The browser is closed and the runner stopped whatever the checks did, each on its own, and the checks' error
+  // comes before either's (test/live/lib/cleanup.ts).
+  return checkThenCleanUp(
+    async () => {
+      browser = await chromium.launch();
+      return { ...(await flow(runner.base, runner.stateDir, cookiePassword, browser)), runner: runner.own ? "own" : "given" };
+    },
+    [
+      ["closing the browser", () => browser?.close()],
+      ["stopping the runner", () => runner.stop()],
+    ],
+    NEXT,
+  );
 }
 
 let result: LiveResult;

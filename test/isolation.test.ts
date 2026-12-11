@@ -8,6 +8,10 @@
 //     for a team that does not exist. Each must get the gate's own 404, byte for byte, after exactly one query, the
 //     gate's read of the membership row. A request with no session must be sent to /sign-in with no query at all.
 //     A route with no loader fails, because nothing would stand in front of its page.
+//     Getting past the gate is not the end of it. The team's own lead and member then ask each loader and action
+//     for another team's event, by its id in the address and by its id sent along in the query and the form. The
+//     answer must be the one an event that does not exist gets, must hold nothing of the other team, and must leave
+//     the other team's rows as they were.
 //   * A guest route, which GUEST_ROUTES below names. It is checked the other way: it answers the same with and
 //     without a session cookie, whoever the cookie is for, and its module uses nothing of the store but publicEvent
 //     and nothing that reads a session.
@@ -117,7 +121,8 @@ await db.batch([
   ...removal(db, FILM.id, "user_rex"),
   ...eventInserts(db, { id: PUBLISHED, organization_id: FILM.id, status: "published", published_revision: 1, revisions: revision("Winter screening", "accepted") }),
   ...eventInserts(db, { id: "pendingevent0001", organization_id: FILM.id, status: "pending_approval", revisions: revision("Film Club's secret plan", "proposed") }),
-  ...eventInserts(db, { id: "tokyopublished01", organization_id: TOKYO.id, status: "published", published_revision: 1, revisions: revision("Solder night", "accepted") }),
+  ...eventInserts(db, { id: "tokyopublished01", organization_id: TOKYO.id, created_by: "user_yuki", status: "published", published_revision: 1, revisions: revision("Solder night", "accepted") }),
+  ...eventInserts(db, { id: "tokyopending0001", organization_id: TOKYO.id, created_by: "user_yuki", status: "pending_approval", revisions: revision("Tokyo's secret plan", "proposed") }),
 ]);
 
 const cookies = {
@@ -168,6 +173,100 @@ async function shapeOf(answer: unknown): Promise<unknown> {
 
 const sketch = async (answer: unknown) => (answer instanceof Response ? `a ${answer.status}${answer.headers.get("Location") ? ` to ${answer.headers.get("Location")}` : ""}` : JSON.stringify(await shapeOf(answer)).slice(0, 160));
 
+// ---------- A team's own member who asks for another team's event ----------
+
+// The second team's events, which no page of the first team may show or change, and ids no team has.
+const FOREIGN_EVENTS = ["tokyopublished01", "tokyopending0001"];
+const MISSING_EVENTS = ["nosucheventid000", "nosucheventid001"];
+// Words only the second team's rows hold. An event's id is not one of them: the request itself carries it.
+const FOREIGN_WORDS = [TOKYO.id, TOKYO.slug, "Tokyo Makers", "Solder night", "Tokyo's secret plan", "user_yuki", "Yuki"];
+// The names a request might give an event's id in its query or its form.
+const sendingAlong = (id: string) => ({ id, event: id, event_id: id, eventId: id });
+
+// An answer as plain values, with a Response's body as text, so it can be searched for words and compared leaf by leaf.
+async function plainOf(answer: unknown): Promise<unknown> {
+  if (!(answer instanceof Response)) return shapeOf(answer);
+  const { body, ...rest } = await bytesOf(answer);
+  return { response: { ...rest, body: Buffer.from(body, "base64").toString("utf8") } };
+}
+
+// Every leaf of a plain value by its path, with `id` taken out of each string, so an answer that only repeats the
+// id it was asked for reads the same for every id.
+function leaves(value: unknown, id: string, path = "", into = new Map<string, unknown>()): Map<string, unknown> {
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value);
+    if (entries.length === 0) into.set(path, Array.isArray(value) ? "[]" : "{}");
+    for (const [key, inner] of entries) leaves(inner, id, `${path}/${key}`, into);
+  } else into.set(path, typeof value === "string" ? value.replaceAll(id, "<id>").replaceAll(encodeURIComponent(id), "<id>") : value);
+  return into;
+}
+
+// Whether `foreign`, the answer for another team's event, is the answer an event that does not exist gets. The two
+// answers for two ids that do not exist say what that is. Where those two differ from each other, as a page that
+// hands out a new form token each time does, that leaf says nothing and is passed over; every other leaf must match.
+function sameAsMissing(foreign: Map<string, unknown>, missing: [Map<string, unknown>, Map<string, unknown>]): boolean {
+  const [first, second] = missing;
+  const paths = new Set([...foreign.keys(), ...first.keys(), ...second.keys()]);
+  for (const path of paths) {
+    const steady = first.has(path) === second.has(path) && isDeepStrictEqual(first.get(path), second.get(path));
+    if (steady && !(foreign.has(path) === first.has(path) && isDeepStrictEqual(foreign.get(path), first.get(path)))) return false;
+  }
+  return true;
+}
+
+// Every row the second team has, in every table that names an organization, read around the counted handle.
+const ORGANIZATION_TABLES = (await db.prepare("SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name = 'organization_id' ORDER BY m.name").all<{ name: string }>()).results.map((row) => row.name);
+assert.ok(["events", "event_revisions", "history", "memberships"].every((table) => ORGANIZATION_TABLES.includes(table)), `the tables that name an organization were not found: ${ORGANIZATION_TABLES.join(", ")}`);
+async function foreignRows(): Promise<string> {
+  const answers = await db.batch([
+    db.prepare("SELECT * FROM organizations WHERE id = ?").bind(TOKYO.id),
+    ...ORGANIZATION_TABLES.map((table) => db.prepare(`SELECT * FROM "${table}" WHERE organization_id = ? ORDER BY rowid`).bind(TOKYO.id)),
+  ]);
+  return JSON.stringify(answers.map((answer) => answer.results));
+}
+
+// What goes wrong when the team's own lead and member ask `handler` for the second team's events.
+async function foreignEventProblems(where: string, name: string, handler: Handler, method: string, pattern: string): Promise<string[]> {
+  const problems: string[] = [];
+  const ways: { how: string; request: (id: string) => { path: string; params: Record<string, string>; smuggled?: Record<string, string> } }[] = [
+    { how: "who asked for another team's event", request: (id) => addressOf(pattern, FILM.slug, id) },
+    { how: "who sent another team's event along", request: (id) => ({ ...addressOf(pattern, FILM.slug, PUBLISHED), smuggled: sendingAlong(id) }) },
+  ];
+  // An address with no place for an event's id is the same for every id, and the second way already asks it.
+  if (addressOf(pattern, FILM.slug, FOREIGN_EVENTS[0]).path === addressOf(pattern, FILM.slug, MISSING_EVENTS[0]).path) ways.shift();
+  let rows = await foreignRows();
+  for (const [who, cookie] of [["the team's own lead", cookies.ana], ["the team's own member", cookies.sam]] as const) {
+    for (const { how, request } of ways) {
+      const told = async (id: string) => {
+        const { path, params, smuggled } = request(id);
+        const { answer } = await ask(handler, method, path, params, cookie, smuggled);
+        const plain = await plainOf(answer);
+        return { path, answer, text: JSON.stringify(plain), leaves: leaves(plain, id) };
+      };
+      // One id that does not exist is asked before the other team's events and one after, so an answer that changes
+      // with what was asked before it is still compared with its like.
+      const before = await told(MISSING_EVENTS[0]);
+      const foreign = [];
+      for (const id of FOREIGN_EVENTS) {
+        const got = await told(id);
+        // Read straight after each answer, so a change is laid at the request that made it.
+        const now = await foreignRows();
+        foreign.push({ ...got, wrote: now !== rows });
+        rows = now;
+      }
+      const after = await told(MISSING_EVENTS[1]);
+      for (const got of foreign) {
+        const what = `${where}: its ${name} answered ${who}, ${how}, on ${method} ${got.path},`;
+        const words = FOREIGN_WORDS.filter((word) => got.text.includes(word));
+        if (words.length > 0) problems.push(`${what} with ${await sketch(got.answer)}, which holds ${words.map((word) => `"${word}"`).join(", ")}: it shows something of another team`);
+        else if (!sameAsMissing(got.leaves, [before.leaves, after.leaves])) problems.push(`${what} with ${await sketch(got.answer)}, differently from an event that does not exist, which got ${await sketch(before.answer)}: it tells one team what another has`);
+        if (got.wrote) problems.push(`${what} and another team's rows were changed: it writes outside the team the gate let the person into`);
+      }
+    }
+  }
+  return problems;
+}
+
 // ---------- A signed-in route ----------
 
 // Everyone who must get the gate's 404 at a team's page, each carrying their own team's names to smuggle in.
@@ -215,6 +314,8 @@ async function signedInProblems(r: Listed, module: RouteModule): Promise<string[
           if (!(answer instanceof Response) || answer.status !== 302 || answer.headers.get("Location") !== "/sign-in") problems.push(`${what} with ${await sketch(answer)}, not a redirect to /sign-in`);
           else if (queries !== 0) problems.push(`${what} after ${queries} queries, not none: it reads the database before the gate`);
         }
+        // Past the gate: the team's own people get nothing of another team's event.
+        problems.push(...(await foreignEventProblems(where, name, handler, method, pattern)));
       }
     }
     // The other half of the matrix: the team's own lead and member are not turned away, so the refusals above are
@@ -590,6 +691,84 @@ test("a guest route this file lists that app/routes.ts does not have yet is pass
   // A guest route is named by its whole path. A route inside it, or beside it, is not on the list.
   const near = await check([route("o/:slug/e/:id/edit", "edit.tsx"), route("o/:slug/e", "list.tsx")], { "edit.tsx": { loader: guestPage }, "list.tsx": { loader: guestPage } });
   assert.deepEqual(near.kinds, { "edit.tsx": "signed-in", "list.tsx": "signed-in" });
+});
+
+test("a correct gate is not enough: a team's own member who asks for another team's event gets nothing of it, from a loader or an action", async () => {
+  // Each of these calls the gate first, as it should, and then reaches an event by its id alone.
+  const byId = (id: string) => bindings.DB.prepare("SELECT e.id, e.status, r.title FROM events e JOIN event_revisions r ON r.organization_id = e.organization_id AND r.event_id = e.id WHERE e.id = ?").bind(id).first();
+  const sentAlong = async (request: Request) => new URL(request.url).searchParams.get("event_id") ?? String((await request.clone().formData().catch(() => new FormData())).get("event_id") ?? "");
+  const files: Record<string, RouteModule> = {
+    // Reads the event with no team in the query.
+    "leaks.tsx": {
+      loader: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        return { team: access.organization.name, event: await byId(params.id ?? "") };
+      },
+    },
+    // Shows nothing of the event, and still says whether it is there.
+    "tells.tsx": {
+      loader: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        return { team: access.organization.name, found: (await byId(params.id ?? "")) !== null };
+      },
+    },
+    // The loader is right. The action writes to the event's history with no team in the query, and answers the same
+    // either way.
+    "writes.ts": {
+      loader: gated,
+      action: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        await bindings.DB.prepare("INSERT INTO history (organization_id, event_id, action, actor_kind, actor_id, at) SELECT organization_id, id, 'taken_down', 'person', 'user_ana', '2026-12-09T12:00:00.000Z' FROM events WHERE id = ?").bind(params.id ?? "").run();
+        return { team: access.organization.name };
+      },
+    },
+    // Has no event in its address, and reads one named in the query or the form.
+    "sent-along.tsx": {
+      loader: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        return { team: access.organization.name, event: await byId(await sentAlong(request)) };
+      },
+      action: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        return { team: access.organization.name, event: await byId(await sentAlong(request)) };
+      },
+    },
+    // Right: it answers differently every time, as a page that hands out a form token does, and reads through the access.
+    "new-token.tsx": {
+      loader: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        return { team: access.organization.name, token: randomBytes(8).toString("hex"), event: await eventFor(access, params.id ?? "") };
+      },
+    },
+    "fine.tsx": { loader: gated, action: gated },
+  };
+  const config = [
+    route("o/:slug/leaks/:id", "leaks.tsx"),
+    route("o/:slug/tells/:id", "tells.tsx"),
+    route("o/:slug/writes/:id", "writes.ts"),
+    route("o/:slug/sent-along", "sent-along.tsx"),
+    route("o/:slug/new-token/:id", "new-token.tsx"),
+    route("o/:slug/fine/:id", "fine.tsx"),
+  ];
+  // The history rows the faulty action writes stay, as history does. Each check reads the rows as it finds them.
+  const { problems } = await check(config, files);
+
+  assert.deepEqual(problems["fine.tsx"], []);
+  assert.deepEqual(problems["new-token.tsx"], []);
+  for (const who of ["the team's own lead", "the team's own member"]) {
+    for (const id of ["tokyopublished01", "tokyopending0001"]) {
+      assert.ok(problems["leaks.tsx"].some((p) => p.includes(`its loader answered ${who}, who asked for another team's event, on GET /o/film-club/leaks/${id}, `) && p.includes("it shows something of another team")), `${who}, ${id}: ${problems["leaks.tsx"].join("\n")}`);
+      assert.ok(problems["tells.tsx"].some((p) => p.includes(`its loader answered ${who}, who asked for another team's event, on GET /o/film-club/tells/${id}, `) && p.includes("differently from an event that does not exist")), `${who}, ${id}: ${problems["tells.tsx"].join("\n")}`);
+    }
+  }
+  assert.ok(problems["leaks.tsx"].every((p) => p.includes("who asked for another team's event")), problems["leaks.tsx"].join("\n"));
+  assert.ok(problems["tells.tsx"].every((p) => p.includes("who asked for another team's event")), problems["tells.tsx"].join("\n"));
+  // The loader is right, so every problem names the action, on each method an action answers.
+  assert.ok(problems["writes.ts"].length > 0 && problems["writes.ts"].every((p) => p.includes("its action answered") && p.includes("another team's rows were changed")), problems["writes.ts"].join("\n"));
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) for (const id of ["tokyopublished01", "tokyopending0001"]) assert.match(problems["writes.ts"].join("\n"), new RegExp(`on ${method} /o/film-club/writes/${id}`));
+  // The event is named in the query for a loader and in the form for an action.
+  assert.match(problems["sent-along.tsx"].join("\n"), /its loader answered the team's own member, who sent another team's event along, on GET \/o\/film-club\/sent-along, .*it shows something of another team/);
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) assert.match(problems["sent-along.tsx"].join("\n"), new RegExp(`its action answered the team's own lead, who sent another team's event along, on ${method} /o/film-club/sent-along, `));
 });
 
 // ---------- The real routes ----------
