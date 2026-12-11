@@ -181,7 +181,7 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
   const issue = `repos/${gh.repository}/issues/${event.pull_request.number}`;
 
   // Live reads, so a run that starts late decides on the PR as it is now.
-  type Pull = { head: { sha: string; ref: string } };
+  type Pull = { head: { sha: string; ref: string; repo?: { full_name: string } | null } };
   const pr = (await (await call(gh, pulls)).json()) as Pull;
   const status = (state: "pending" | "success" | "failure", description: string) =>
     call(gh, `repos/${gh.repository}/statuses/${pr.head.sha}`, { method: "POST", body: { state, context: STATUS_CONTEXT, description: description.slice(0, 140) } });
@@ -255,7 +255,10 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
   // Each file's mode and Git blob id are compared; a file missing at both commits is the same, missing at one is a
   // change.
   const approvedHead = labelledHead(activity, approval.labelledAt);
-  if (approval.labelled && approvedHead !== null && approvedHead !== pr.head.sha) {
+  // Activity is this repository's, so it says nothing of a fork's branch, even one with the same name: a fork PR's
+  // approval is never carried (review finding on #30).
+  const sameRepo = pr.head.repo?.full_name === gh.repository;
+  if (sameRepo && approval.labelled && approvedHead !== null && approvedHead !== pr.head.sha) {
     // Each commit's whole tree, so a file's mode is compared with its content: a hook that loses its executable bit
     // keeps its blob id but stops running (review finding on #30). A tree GitHub cuts short fails the run.
     const tree = async (ref: string) => {

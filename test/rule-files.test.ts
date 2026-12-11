@@ -158,6 +158,7 @@ type Picture = {
   blobs?: Record<string, string>;
   // Whether GitHub cuts the tree listing short.
   truncated?: boolean;
+  headRepo?: string;
   fail?: string;
   // Other open PRs whose head is this PR's head commit.
   sharing?: number[];
@@ -201,7 +202,7 @@ function fakeGitHub(picture: Picture): { gh: GitHubClient; calls: string[]; stat
       return paged([...open, { number: 9, head: { sha: "fffffff" } }], url, "page");
     }
     if (path === "/pulls/8") return json({ head: { sha: "bbbbbbb", ref: "work" } });
-    if (path === "/pulls/7") return json({ head: { sha: heads.length > 1 ? heads.shift() : heads[0], ref: "work" } });
+    if (path === "/pulls/7") return json({ head: { sha: heads.length > 1 ? heads.shift() : heads[0], ref: "work", repo: { full_name: picture.headRepo ?? "o/r" } } });
     if (path === "/pulls/7/files") return paged(picture.files ?? [{ filename: "STACK.md", status: "modified" }], url, "page");
     if (path === "/issues/7/labels") return paged((picture.labels ?? []).map((name) => ({ name })), url, "page");
     if (path === "/issues/7/events") return paged((picture.labelled ?? []).map((at) => ({ event: "labeled", label: { name: LABEL }, created_at: at })), url, "page");
@@ -489,6 +490,13 @@ test("on GitHub: a push that leaves every protected file as labelled keeps the l
   assert.ok(!calls.some((c) => c.startsWith("DELETE")), calls.join("\n"));
   // A later label event, or a re-check, still passes on the same picture.
   assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub({ ...later, blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } }).gh)).ok, true);
+});
+
+test("on GitHub: a fork PR's approval is never carried, even with protected files unchanged", async () => {
+  const { gh, calls } = fakeGitHub({ ...later, headRepo: "someone/r", blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, false);
+  assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`), calls.join("\n"));
+  assert.ok(!calls.some((c) => c.includes("/git/trees/")), calls.join("\n"));
 });
 
 test("on GitHub: a push that changes a protected file removes the label and fails", async () => {
