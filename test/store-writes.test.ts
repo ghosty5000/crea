@@ -205,7 +205,8 @@ test("fields that are missing, too long, of the wrong type, or a time that is no
     { starts_at: "2026-02-30T00:00:00.000Z" },
     { starts_at: "tomorrow" },
     { place: "x".repeat(201) },
-    { summary: "x".repeat(2001) },
+    { summary: "x".repeat(5001) },
+    { title: "\u0000\u0007\t" },
     { summary: undefined },
     { time_zone: "EST" },
     { time_zone: "Mars/Olympus" },
@@ -214,7 +215,7 @@ test("fields that are missing, too long, of the wrong type, or a time that is no
   for (const change of bad) await assert.rejects(fileEvent(sam, { ...input, ...change } as NewEvent, token, NOW), Refusal, JSON.stringify(change));
   assert.equal(await count(db, "events"), before);
   // Text at the limits is kept whole, counted in characters, not bytes.
-  const filed = await fileEvent(sam, { ...input, title: "é".repeat(200), place: "", summary: "", time_zone: "Asia/Tokyo" }, token, NOW);
+  const filed = await fileEvent(sam, { ...input, title: "é".repeat(200), place: "", summary: "語".repeat(5000), time_zone: "Asia/Tokyo" }, token, NOW);
   assert.ok(filed.ok);
   const saved = (await eventFor(sam, filed.id))?.revisions[0];
   assert.deepEqual([saved?.title, saved?.time_zone], ["é".repeat(200), "Asia/Tokyo"]);
