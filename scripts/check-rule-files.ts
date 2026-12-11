@@ -258,6 +258,8 @@ export async function checkPullRequest(event: { action?: string; pull_request: {
   // Activity is this repository's, so it says nothing of a fork's branch, even one with the same name: a fork PR's
   // approval is never carried (review finding on #30).
   const sameRepo = pr.head.repo?.full_name === gh.repository;
+  // A branch reset back to the labelled commit is that commit: carried with no comparison (review finding on #30).
+  if (sameRepo && approval.labelled && approvedHead !== null && approvedHead === pr.head.sha) approval.carried = true;
   if (sameRepo && approval.labelled && approvedHead !== null && approvedHead !== pr.head.sha) {
     // Each commit's whole tree, so a file's mode is compared with its content: a hook that loses its executable bit
     // keeps its blob id but stops running (review finding on #30). A tree GitHub cuts short fails the run.

@@ -254,7 +254,8 @@ test("on GitHub: a PR whose own AGENTS.md cannot be read fails the run", async (
 });
 
 test("on GitHub: a push removes the label and fails", async () => {
-  const { gh, calls } = fakeGitHub({ labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"] });
+  // The new head ccccccc changes STACK.md from the labelled bbbbbbb (a push back to bbbbbbb itself is a reset).
+  const { gh, calls } = fakeGitHub({ heads: ["ccccccc"], labels: [LABEL], labelled: ["2026-12-09T02:00:00Z"], blobs: { "bbbbbbb:STACK.md": "s1", "ccccccc:STACK.md": "s2" } });
   const decision = await checkPullRequest({ action: "synchronize", pull_request: { number: 7 } }, mainAgents, gh);
   assert.equal(decision.ok, false);
   assert.ok(calls.includes(`DELETE /issues/7/labels/${LABEL}`), calls.join("\n"));
@@ -490,6 +491,14 @@ test("on GitHub: a push that leaves every protected file as labelled keeps the l
   assert.ok(!calls.some((c) => c.startsWith("DELETE")), calls.join("\n"));
   // A later label event, or a re-check, still passes on the same picture.
   assert.equal((await checkPullRequest(labeled(), mainAgents, fakeGitHub({ ...later, blobs: { "aaaaaaa:STACK.md": "s1", "bbbbbbb:STACK.md": "s1" } }).gh)).ok, true);
+});
+
+test("on GitHub: a branch reset back to the labelled commit keeps the label and passes", async () => {
+  // bbbbbbb labelled at 02:00, code-only ccccccc at 03:00, then the branch is reset to bbbbbbb at 04:00.
+  const pushes = [{ after: "bbbbbbb", timestamp: "2026-12-09T01:00:00Z" }, { after: "ccccccc", timestamp: "2026-12-09T03:00:00Z" }, { after: "bbbbbbb", timestamp: "2026-12-09T04:00:00Z" }];
+  const { gh, calls } = fakeGitHub({ ...later, pushes });
+  assert.equal((await checkPullRequest(pushEvent, mainAgents, gh)).ok, true);
+  assert.ok(!calls.some((c) => c.startsWith("DELETE") || c.includes("/git/trees/")), calls.join("\n"));
 });
 
 test("on GitHub: a fork PR's approval is never carried, even with protected files unchanged", async () => {
