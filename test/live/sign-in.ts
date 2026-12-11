@@ -408,7 +408,12 @@ if (!base) {
     result = { ok: false, error: `${(err as Error).message} for ${base}, run ${NEXT}` };
   }
   // The first error is the one to report; a runner that did not stop is printed beside it.
-  await runner?.stop().catch((err) => console.error(`sign-in: the script's own runner did not stop (${(err as Error).message})`));
+  // A runner that did not stop fails a run that otherwise passed, so the leftover is never missed.
+  await runner?.stop().catch((err) => {
+    const stopped = `the script's own runner did not stop (${(err as Error).message})`;
+    if (result.ok) result = { ok: false, error: `${stopped}, stop it and run ${NEXT}` };
+    else console.error(`sign-in: ${stopped}`);
+  });
 }
 console.log(JSON.stringify(result));
 if (!result.ok) process.exitCode = 1;

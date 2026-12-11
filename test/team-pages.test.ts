@@ -132,7 +132,8 @@ test("/teams lists a person's own teams when they are on several, by name, each 
   assert.deepEqual(given.data, { teams: [{ slug: "film-club", name: "Film Club" }, { slug: "zine-circle", name: "Zine Circle" }], email: "user_kai@example.com" });
   const html = await page("routes/teams.tsx", given.data);
   assert.match(html, /<h1[^>]*>Your teams<\/h1>/);
-  const links = [...html.matchAll(/<a[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
+  // Each name is people's text, in its own dir="auto" span (AGENTS.md: people's text goes through UserText).
+  const links = [...html.matchAll(/<a[^>]*href="([^"]+)"[^>]*><span dir="auto">([^<]+)<\/span><\/a>/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(links, [["/o/film-club", "Film Club"], ["/o/zine-circle", "Zine Circle"]]);
   // Nothing of a team the person is not on, and a way to sign out.
   assert.ok(!html.includes("Tokyo Makers") && !html.includes("tokyo-makers"));
