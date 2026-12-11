@@ -132,9 +132,9 @@ async function flow(base: string, stateDir: string, password: string): Promise<L
   }
   if (refusals.length < 6) problems.push(`only ${refusals.length} refusals were compared`);
 
-  // /teams, where sign-in sends a person who is not on exactly one team.
+  // /teams, where sign-in sends a person who is not on exactly one team. Each name sits in its own dir="auto" span.
   const list = await ask(base, "/teams", "both", cookies.both, evidence, "gate-teams-both.txt");
-  const links = [...list.body.matchAll(/<a[^>]*href="(\/o\/[^"]+)"[^>]*>([^<]*)<\/a>/g)].map((m) => `${m[1]} ${m[2]}`);
+  const links = [...list.body.matchAll(/<a[^>]*href="(\/o\/[^"]+)"[^>]*><span dir="auto">([^<]*)<\/span><\/a>/g)].map((m) => `${m[1]} ${m[2]}`);
   const wantLinks = [`/o/${FILM_CLUB.slug} ${FILM_CLUB.name}`, `/o/${TOKYO_MAKERS.slug} ${TOKYO_MAKERS.name}`];
   if (list.status !== 200 || JSON.stringify(links) !== JSON.stringify(wantLinks)) problems.push(`/teams for a person on both teams answered ${list.status} with the links ${JSON.stringify(links)}, not ${JSON.stringify(wantLinks)}`);
   const oneTeam = await ask(base, "/teams", "lead", cookies.lead, evidence, "gate-teams-lead.txt");
