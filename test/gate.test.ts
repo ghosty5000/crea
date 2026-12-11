@@ -109,10 +109,14 @@ test("the gate makes no call to WorkOS, or to anything else", async (t) => {
   const changed = await outcome(gate(asking("/o/film-club", old), "film-club", { ...env, WORKOS_COOKIE_PASSWORD_PREVIOUS: PREVIOUS }, DEPLOYED));
   assert.equal(changed.kind, "through");
   assert.equal(asked.mock.callCount(), 0);
-  // And the file has no way to: it imports the session reader and the store, and names no fetch.
+  // And the file has no way to: it imports the session reader, the store and the log line's note (m1-22a), and names
+  // no fetch. The log file imports only React Router's context and names no fetch either.
   const source = readFileSync(new URL("../app/lib/gate.ts", import.meta.url), "utf8");
-  assert.deepEqual([...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort(), ["./auth.ts", "./store.ts", "./store.ts"]);
+  assert.deepEqual([...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort(), ["./auth.ts", "./log.ts", "./store.ts", "./store.ts"]);
   assert.doesNotMatch(source.replace(/^\s*\/\/.*$/gm, ""), /fetch|workos\.com/i);
+  const log = readFileSync(new URL("../app/lib/log.ts", import.meta.url), "utf8");
+  assert.deepEqual([...log.matchAll(/from "([^"]+)"/g)].map((m) => m[1]), ["react-router"]);
+  assert.doesNotMatch(log.replace(/^\s*\/\/.*$/gm, ""), /fetch|workos\.com/i);
 });
 
 test("a request with no session, or one that does not open, goes to /sign-in before the database is asked anything", async () => {

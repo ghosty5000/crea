@@ -9,8 +9,8 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 
 // A team's own page, /o/<slug>. The gate comes first: it lets a member of this team through and answers everyone
 // else itself. `m1-10-events-home` fills the page with the team's events.
-export async function loader({ request, params }: Route.LoaderArgs) {
-  const { access, headers } = await gate(request, params.slug, env, import.meta.env.DEV);
+export async function loader({ request, params, context }: Route.LoaderArgs) {
+  const { access, headers } = await gate(request, params.slug, env, import.meta.env.DEV, context);
   // React Router adds a loader's Set-Cookie to the page's answer beside what headers() returns.
   return data({ organization: { name: access.organization.name, slug: access.organization.slug }, member: { name: access.member.name } }, { headers });
 }

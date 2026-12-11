@@ -38,11 +38,15 @@ async function doctor(): Promise<LiveResult> {
   const runner = launched();
   const res = await fetch(`${runner.url}/health`);
   const body = await res.text();
-  let healthy = false;
+  let parsed: { ok?: unknown; database?: unknown } = {};
   try {
-    healthy = res.status === 200 && JSON.parse(body).ok === true;
+    parsed = JSON.parse(body);
   } catch {}
-  if (healthy) return { ok: true, pid: runner.pid, url: runner.url, health: res.status, body };
+  // /health runs one read against the database and says how it went (m1-22a-health-and-logs).
+  if (res.status === 200 && parsed.ok === true && parsed.database === "ok") return { ok: true, pid: runner.pid, url: runner.url, health: res.status, database: parsed.database, body };
+  if (parsed.database !== undefined && parsed.database !== "ok") {
+    return { ok: false, error: `GET /health returned ${res.status}: the database is ${String(parsed.database)}, read ${logFile} and run ${VERIFY} cleanup and then ${VERIFY} launch`, health: res.status, database: parsed.database };
+  }
   return { ok: false, error: `GET /health returned ${res.status} ${body}, read ${logFile}`, health: res.status };
 }
 

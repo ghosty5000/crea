@@ -9,6 +9,7 @@
 // The routes hand in the Worker's bindings from `cloudflare:workers` and devBuild from Vite's import.meta.env.DEV,
 // as they do for auth.ts, which keeps this file loadable by the unit tests.
 import { openSession } from "./auth.ts";
+import { noteAccess } from "./log.ts";
 import { accessFor } from "./store.ts";
 import type { OrgAccess } from "./store.ts";
 
@@ -27,11 +28,16 @@ const NO_STORE = "private, no-store";
 //   * no session cookie, or one that does not open: a redirect to /sign-in, before the database is asked anything;
 //   * a session, but no membership row for this person in this team: a 404. The same 404, byte for byte, answers a
 //     team that does not exist, another team's member and a removed member, so nothing tells them the team exists.
-export async function gate(request: Request, slug: string | undefined, env: GateEnv, devBuild: boolean): Promise<Gated> {
+//
+// `context` is the React Router context the loader or action was handed. When the gate lets a member through, it
+// notes the organization's id and the member's id there for the request's log line (app/lib/log.ts). Every route
+// passes it; test/log.test.ts checks that.
+export async function gate(request: Request, slug: string | undefined, env: GateEnv, devBuild: boolean, context?: unknown): Promise<Gated> {
   const opened = await openSession(request, env.WORKOS_COOKIE_PASSWORD, env.WORKOS_COOKIE_PASSWORD_PREVIOUS, devBuild);
   if (!opened) throw new Response(null, { status: 302, headers: { Location: "/sign-in", "Cache-Control": NO_STORE } });
   const access = typeof slug === "string" ? await accessFor(env.DB, opened.session.userId, slug) : null;
   if (!access) throw new Response(null, { status: 404, statusText: "Not Found", headers: { "Cache-Control": NO_STORE } });
+  noteAccess(context, access);
   const headers = new Headers();
   if (opened.resealed) headers.append("Set-Cookie", opened.resealed);
   return { access, headers };

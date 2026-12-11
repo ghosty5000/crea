@@ -1,4 +1,4 @@
-import { Links, Meta, Scripts, ScrollRestoration, useOutlet } from "react-router";
+import { isRouteErrorResponse, Links, Meta, Scripts, ScrollRestoration, useOutlet } from "react-router";
 import { Shell } from "./components/Shell.tsx";
 import "./app.css";
 
@@ -39,4 +39,12 @@ export default function App() {
 export function headers({ errorHeaders }: { errorHeaders?: Headers }) {
   const cacheControl = errorHeaders?.get("Cache-Control");
   return cacheControl ? { "Cache-Control": cacheControl } : {};
+}
+
+// A page a loader refused or failed draws this, with the words React Router's own fallback shows. That fallback also
+// prints the whole error on the server, a second log line beside the request's own that can hold the address asked
+// for and the error's full text. This one prints nothing: the request's line (app/lib/log.ts) carries the status and
+// a cut-down reason. `m1-19-closing-pages` gives these pages their real design.
+export function ErrorBoundary({ error }: { error: unknown }) {
+  return <h1>{isRouteErrorResponse(error) ? `${error.status} ${error.statusText}` : "Application Error"}</h1>;
 }
