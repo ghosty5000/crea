@@ -20,7 +20,8 @@ export class Usage extends Error {}
 
 // The command line to run next. An argument with a space or a shell character is quoted; a placeholder such as
 // <slug> is left for the operator to fill in.
-export const run = (args: string[]) => `npm run ops -- ${args.map((a) => (/^[\w@.:/+-]+$|^<[^<>]+>$/.test(a) ? a : JSON.stringify(a))).join(" ")}`;
+export const quote = (arg: string) => (/^[\w@.:/+-]+$|^<[^<>]+>$/.test(arg) ? arg : JSON.stringify(arg));
+export const run = (args: string[]) => `npm run ops -- ${args.map(quote).join(" ")}`;
 
 // A plain email address: one @, something on each side, no spaces, at most 254 characters.
 export const isEmail = (value: string) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);

@@ -28,6 +28,8 @@ export type Workos = {
   memberships(userId: string, organizationId: string): Promise<WorkosMembership[]>;
   setRole(membershipId: string, role: Role): Promise<void>;
   deleteMembership(membershipId: string): Promise<void>;
+  // Invitations of this email to the organization, in every state: pending, accepted, revoked or expired.
+  invitations(email: string, organizationId: string): Promise<WorkosInvitation[]>;
   // Invitations of this email to the organization that are still pending.
   pendingInvitations(email: string, organizationId: string): Promise<WorkosInvitation[]>;
   // WorkOS emails the invitation. It expires in 7 days.
@@ -103,6 +105,15 @@ export function workos(apiKey: string, base = WORKOS): Workos {
     expires_at: text(item.expires_at) ? item.expires_at : "",
   });
 
+  async function invitations(email: string, organizationId: string): Promise<WorkosInvitation[]> {
+    const what = `list the invitations of ${email} to ${organizationId}`;
+    const items = await list(what, "/user_management/invitations", new URLSearchParams({ email, organization_id: organizationId }));
+    return items
+      .filter((item) => item.organization_id === organizationId && text(item.email) && item.email.toLowerCase() === email.toLowerCase())
+      .map(invitation)
+      .filter((item) => item.id !== "");
+  }
+
   return {
     async organizationByExternalId(externalId) {
       const what = `find the organization with external id ${externalId}`;
@@ -138,13 +149,9 @@ export function workos(apiKey: string, base = WORKOS): Workos {
       // A membership already deleted is the state this call wants.
       await call(`delete membership ${membershipId}`, "DELETE", `/user_management/organization_memberships/${encodeURIComponent(membershipId)}`, undefined, 404);
     },
+    invitations,
     async pendingInvitations(email, organizationId) {
-      const what = `list the invitations of ${email} to ${organizationId}`;
-      const items = await list(what, "/user_management/invitations", new URLSearchParams({ email, organization_id: organizationId }));
-      return items
-        .filter((item) => item.organization_id === organizationId && text(item.email) && item.email.toLowerCase() === email.toLowerCase())
-        .map(invitation)
-        .filter((item) => item.id !== "" && item.state === "pending");
+      return (await invitations(email, organizationId)).filter((item) => item.state === "pending");
     },
     async sendInvitation(email, organizationId, role) {
       const what = `invite ${email} to ${organizationId} as ${role}`;

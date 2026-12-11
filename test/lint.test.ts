@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, test } from "node:test";
 import { RuleTester } from "oxlint/plugins-dev";
-import crea from "../scripts/lint/crea.ts";
+import crea, { refusedDirectives } from "../scripts/lint/crea.ts";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -150,6 +150,9 @@ run("no-operator-access", {
     "const access = await accessFor(env.DB, userId, slug);",
     "const operator = 'the person who runs Crea';",
     "const build = await import('virtual:react-router/server-build');",
+    "const here = new URL('./icon.svg', import.meta.url);",
+    "import { transcript } from './transcripts.ts';",
+    "import { accessFor } from '../lib/store.ts'; export { accessFor };",
   ],
   invalid: [
     { code: "import { operatorAccess } from '../lib/store.ts';", errors: 2 },
@@ -169,6 +172,20 @@ run("no-operator-access", {
     { code: "const store = await import(`../lib/${name}.ts`);", errors: 1 },
     { code: "export * from '../lib/store.ts';", errors: 1 },
     { code: "export * as store from '../lib/store.ts';", errors: 1 },
+    // Ways round the rule the independent evaluator found: a glob, a query on the store's path, a CommonJS require,
+    // and the operator's own command modules, which hold operatorAccess without a page naming it.
+    { code: "const modules = import.meta.glob('../sto*.ts');", errors: 1 },
+    { code: "const modules = import.meta.glob('../lib/*.ts', { eager: true });", errors: 1 },
+    { code: "import * as s from '../store.ts?x';", errors: 1 },
+    { code: "import * as s from '~/lib/store#x';", errors: 1 },
+    { code: "const s = await import('../lib/store.ts?raw');", errors: 1 },
+    { code: "import { createRequire } from 'node:module'; const s = createRequire(import.meta.url)('../store.ts');", errors: 2 },
+    { code: "const s = module.createRequire(import.meta.url)('../store.ts');", errors: 1 },
+    { code: "const s = require('../lib/store.ts');", errors: 1 },
+    { code: "import { takeDown } from '../../../scripts/ops/take-down.ts';", errors: 1 },
+    { code: "import { COMMANDS } from '/repo/scripts/ops/ops.ts';", errors: 1 },
+    { code: "export { takeDown } from '../../scripts/ops/take-down.ts';", errors: 1 },
+    { code: "const ops = await import('../../scripts/ops/ops.ts');", errors: 1 },
   ],
 });
 
@@ -192,6 +209,56 @@ test("oxlint applies no-operator-access to app/ and workers/, and not to the sto
     const flagged = [...new Set(report.diagnostics.filter((d) => d.code.includes("no-operator-access")).map((d) => d.filename))].sort();
     assert.deepEqual(flagged, ["app/lib/gate.ts", "app/routes/o/nested/page.ts", "app/routes/page.tsx", "workers/app.ts"], lint.stdout + lint.stderr);
     assert.equal(lint.status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+// A disable comment turns a rule off for a line or a file, and oxlint has no setting that ignores them. So the lint
+// command runs scripts/lint/crea.ts as well, which refuses, in app/ and workers/, a disable comment that names one of
+// Crea's rules and one that names no rule at all (independent evaluator of m1-09).
+test("refusedDirectives finds disable comments that name a Crea rule or no rule, and leaves others alone", () => {
+  const refused = (code: string) => refusedDirectives(code).length;
+  assert.equal(refused("// oxlint-disable-next-line crea/no-operator-access\nimport { operatorAccess } from '../store.ts';\n"), 1);
+  assert.equal(refused("/* eslint-disable */\nexport const a = 1;\n"), 1);
+  assert.equal(refused("/* oxlint-disable */\n"), 1);
+  assert.equal(refused("// eslint-disable-line\n"), 1);
+  assert.equal(refused("// oxlint-disable-next-line -- the reason\n"), 1);
+  assert.equal(refused("/* eslint-disable no-console, crea/db-only-in-store */\n"), 1);
+  assert.equal(refused("// oxlint-disable-next-line no-operator-access\n"), 1);
+  assert.equal(refused("/*eslint-disable-next-line crea/fetch-needs-deadline*/\n"), 1);
+  assert.equal(refused("// oxlint-disable-next-line no-console\nconsole.log(1);\n"), 0);
+  assert.equal(refused("/* eslint-disable-next-line no-unused-vars -- kept for the type */\n"), 0);
+  assert.equal(refused("const words = 'disable the button';\n"), 0);
+});
+
+test("npm run lint refuses a disable comment for a Crea rule, a blanket one, and the other ways round no-operator-access, in app/ and workers/", () => {
+  const repo = join(import.meta.dirname, "..");
+  const dir = mkdtempSync(join(tmpdir(), "crea-lint-"));
+  try {
+    cpSync(join(repo, ".oxlintrc.json"), join(dir, ".oxlintrc.json"));
+    cpSync(join(repo, "scripts/lint"), join(dir, "scripts/lint"), { recursive: true });
+    const files: Record<string, string> = {
+      "app/lib/next-line.ts": "// oxlint-disable-next-line crea/no-operator-access\nimport { operatorAccess } from './store.ts';\n// oxlint-disable-next-line crea/no-operator-access\nexport const op = operatorAccess;\n",
+      "workers/blanket.ts": "/* eslint-disable */\nimport { operatorAccess } from '../app/lib/store.ts';\nexport const op = operatorAccess;\n",
+      "app/lib/glob.ts": "export const modules = import.meta.glob('./sto*.ts');\n",
+      "app/lib/query.ts": "import * as s from './store.ts?x';\nexport const all = s;\n",
+      "app/lib/required.ts": "import { createRequire } from 'node:module';\nexport const s = createRequire(import.meta.url)('./store.ts');\n",
+      "app/routes/via-scripts.ts": "import { takeDown } from '../../scripts/ops/take-down.ts';\nexport const t = takeDown;\n",
+      "app/routes/clean.ts": "import { accessFor } from '../lib/store.ts';\nexport const a = accessFor;\n",
+    };
+    for (const [file, code] of Object.entries(files)) {
+      mkdirSync(join(dir, file, ".."), { recursive: true });
+      writeFileSync(join(dir, file), code);
+    }
+    // The lint script exactly as package.json writes it, run in the copy, with the repository's tools on the path.
+    const script: string = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")).scripts.lint;
+    const lint = spawnSync("sh", ["-c", script], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${join(repo, "node_modules/.bin")}:${process.env.PATH}` } });
+    const out = lint.stdout + lint.stderr;
+    assert.notEqual(lint.status, 0, out);
+    for (const file of Object.keys(files).filter((f) => f !== "app/routes/clean.ts")) assert.ok(out.includes(file), `${file} passed npm run lint:\n${out}`);
+    assert.ok(!out.includes("app/routes/clean.ts"), out);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

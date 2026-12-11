@@ -7,6 +7,11 @@
 //
 // The email is looked up at WorkOS to find the person's id. If WorkOS cannot be asked, nothing is removed, and the
 // command names the way round it: give the WorkOS user id (user_…), which needs no lookup for the database step.
+//
+// A person invited who has not signed up yet has no WorkOS user, so there is no id to write a `removed` row under:
+// revoking their pending invitation is what keeps them out. If that fails, the command says the invitation is still
+// open and they can still accept it, and asks for a retry. An email that matches no WorkOS user and no invitation to
+// the team, as a mistyped one, is answered ok: false, so the operator does not take the person for gone.
 import { operatorAccess, removeMember as removeFromTeam } from "../../app/lib/store.ts";
 import { type Done, isEmail, type Ops, run, Usage } from "./command.ts";
 
@@ -30,16 +35,12 @@ export async function removeMember(ops: Ops, args: string[]): Promise<Done> {
     userId = found;
   }
 
-  if (userId === null) {
-    ops.say(`WorkOS knows nobody with email ${who}, so no team row can name them`);
-    facts.database = "nobody";
-  } else {
-    const { deleted, recorded } = await removeFromTeam(access, userId, ops.actor, ops.now());
-    facts.database = deleted ? "removed" : recorded ? "recorded" : "already_removed";
-    if (deleted) ops.say(`removed ${who} from team ${slug} in the database; their next request is refused`);
-    else if (recorded) ops.say(`${who} had no membership row in team ${slug}; recorded the removal, so signing in cannot add them`);
-    else ops.say(`${who} was already removed from team ${slug} in the database; nothing changed there`);
-  }
+  if (userId === null) return removeInvited(ops, slug, who, workosOrg, again, facts);
+  const { deleted, recorded } = await removeFromTeam(access, userId, ops.actor, ops.now());
+  facts.database = deleted ? "removed" : recorded ? "recorded" : "already_removed";
+  if (deleted) ops.say(`removed ${who} from team ${slug} in the database; their next request is refused`);
+  else if (recorded) ops.say(`${who} had no membership row in team ${slug}; recorded the removal, so signing in cannot add them`);
+  else ops.say(`${who} was already removed from team ${slug} in the database; nothing changed there`);
 
   if (workosOrg === null) {
     ops.say(`team ${slug} has no WorkOS organization, so there is nothing to remove at WorkOS`);
@@ -54,15 +55,13 @@ export async function removeMember(ops: Ops, args: string[]): Promise<Done> {
     facts,
   });
   let deletedAtWorkos = 0;
-  if (userId !== null) {
-    const held = await workos.memberships(userId, workosOrg).catch((err: Error) => err);
-    if (held instanceof Error) return retry(held);
-    for (const membership of held) {
-      const gone = await workos.deleteMembership(membership.id).then(() => null, (err: Error) => err);
-      if (gone) return retry(gone);
-      deletedAtWorkos++;
-      ops.say(`deleted ${who}'s WorkOS membership ${membership.id}`);
-    }
+  const held = await workos.memberships(userId, workosOrg).catch((err: Error) => err);
+  if (held instanceof Error) return retry(held);
+  for (const membership of held) {
+    const gone = await workos.deleteMembership(membership.id).then(() => null, (err: Error) => err);
+    if (gone) return retry(gone);
+    deletedAtWorkos++;
+    ops.say(`deleted ${who}'s WorkOS membership ${membership.id}`);
   }
   let revoked = 0;
   if (!byId) {
@@ -78,4 +77,40 @@ export async function removeMember(ops: Ops, args: string[]): Promise<Done> {
   if (byId) ops.say("a WorkOS user id was given, not an email, so pending invitations were not looked for; run it with the email to revoke them");
   if (deletedAtWorkos === 0 && revoked === 0) ops.say(`${who} has no membership or pending invitation in team ${slug} at WorkOS; nothing changed there`);
   return { ok: true, facts: { ...facts, workosMembershipsDeleted: deletedAtWorkos, invitationsRevoked: revoked } };
+}
+
+// remove-member for an email WorkOS has no user for: only an invitation can let them in, so it is revoked. Nothing is
+// written to D1, which keys its rows by WorkOS user id.
+async function removeInvited(ops: Ops, slug: string, email: string, workosOrg: string | null, again: string, facts: Record<string, unknown>): Promise<Done> {
+  const nobody: Done = {
+    ok: false,
+    error: `nobody by that email in this team: WorkOS has no account for ${email} and no invitation of it to team ${slug}, so nothing was changed. Check the spelling`,
+    next: run(["remove-member", slug, "<email>"]),
+    facts: { ...facts, database: "nobody" },
+  };
+  if (workosOrg === null) return nobody;
+  const all = await ops.workos().invitations(email, workosOrg).catch((err: Error) => err);
+  if (all instanceof Error) return { ok: false, error: `${all.message}, so nothing was changed`, next: again, retry: true, facts };
+  if (all.length === 0) return nobody;
+  ops.say(`WorkOS has no account for ${email} yet, so the database holds nothing for them; only their invitation can let them in`);
+  facts.database = "no_account";
+  let revoked = 0;
+  for (const invitation of all.filter((i) => i.state === "pending")) {
+    const failed = await ops.workos().revokeInvitation(invitation.id).then(() => null, (err: Error) => err);
+    if (failed) {
+      return {
+        ok: false,
+        error:
+          `${failed.message}. ${email}'s invitation is still open, so they can still accept it and get into team ${slug}: ` +
+          "nothing in the database can stop them, because WorkOS has no account for them yet. Run this again until it prints ok: true",
+        next: again,
+        retry: true,
+        facts: { ...facts, invitationsRevoked: revoked },
+      };
+    }
+    revoked++;
+    ops.say(`revoked ${email}'s pending invitation ${invitation.id}`);
+  }
+  if (revoked === 0) ops.say(`${email} has no pending invitation to team ${slug}; nothing changed`);
+  return { ok: true, facts: { ...facts, workosMembershipsDeleted: 0, invitationsRevoked: revoked } };
 }

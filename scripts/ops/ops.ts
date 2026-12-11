@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getPlatformProxy, unstable_readConfig } from "wrangler";
 import { migrate, repo } from "../live.ts";
-import { type Done, type Ops, Usage } from "./command.ts";
+import { type Done, type Ops, quote, run, Usage } from "./command.ts";
 import { createTeam } from "./create-team.ts";
 import { invite } from "./invite.ts";
 import { removeMember } from "./remove-member.ts";
@@ -62,6 +62,27 @@ export function parse(argv: string[]): { command: string | undefined; args: stri
   if (chosen > 1) throw new Usage("give --local or --remote once");
   const [command, ...args] = rest;
   return { command, args, target };
+}
+
+// The database flags as they were given, so a command printed to run next goes to the same database: a retry after a
+// failure with --remote must not run on the local database.
+export function databaseFlags(argv: string[]): string[] {
+  const flags: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--remote") flags.push("--remote");
+    else if (argv[i] === "--local") {
+      flags.push("--local");
+      const next = argv[i + 1];
+      if (next !== undefined && !next.startsWith("--")) flags.push(argv[++i]);
+    }
+  }
+  return flags;
+}
+
+// `next` with the database flags of `argv` after it, when it is an npm run ops line.
+export function withFlags(next: string, argv: string[]): string {
+  const flags = databaseFlags(argv);
+  return next.startsWith("npm run ops -- ") && flags.length > 0 ? `${next} ${flags.map(quote).join(" ")}` : next;
 }
 
 // The wrangler config for --remote: the D1 binding of wrangler.jsonc, marked remote, so the platform proxy sends
@@ -107,11 +128,16 @@ export async function openDatabase(target: Target): Promise<{ db: D1Database; cl
   }
 }
 
-// The WorkOS client, from the environment. A placeholder key is refused before WorkOS is asked anything.
-export function workosFromEnv(env: Record<string, string | undefined>): () => ReturnType<typeof workos> {
+// The WorkOS client, from the environment. A placeholder key is refused before WorkOS is asked anything, and so is a
+// production key (WorkOS's start sk_live_, from Doppler's `prd` config) unless the database is --remote: the live
+// site's people at WorkOS go with the database on Cloudflare, never with a local one.
+export function workosFromEnv(env: Record<string, string | undefined>, target: Target = { kind: "local", stateDir: "" }): () => ReturnType<typeof workos> {
   return () => {
     const key = env.WORKOS_API_KEY;
     if (!key) throw new Usage("WORKOS_API_KEY is not set; run this under doppler run -p crea -c <config> --");
+    if (target.kind !== "remote" && key.toLowerCase().startsWith("sk_live_")) {
+      throw new Usage("WORKOS_API_KEY is a production key (sk_live_) but the database is local; give --remote for the live site, or use the stg config for a local database");
+    }
     const base = env.CREA_WORKOS_URL || WORKOS;
     if (base === WORKOS && key.toLowerCase().includes("placeholder")) throw new Usage("WORKOS_API_KEY is a placeholder; run this under doppler run -p crea -c <config> --");
     return workos(key, base);
@@ -132,16 +158,17 @@ export async function main(argv: string[], env: Record<string, string | undefine
   print(`using ${opened.where}`);
   try {
     let made: ReturnType<typeof workos> | undefined;
-    const fromEnv = workosFromEnv(env);
+    const fromEnv = workosFromEnv(env, target);
     const ops: Ops = { db: opened.db, workos: () => (made ??= fromEnv()), actor: env.CREA_OPERATOR || "operator", now: () => new Date(), say: print };
-    return await handler(ops, args);
+    const done = await handler(ops, args);
+    return done.ok ? done : { ...done, next: withFlags(done.next, argv) };
   } catch (err) {
     if (err instanceof Usage) {
       // A handler's Usage is the shape of its arguments, which starts with its name. Any other is a missing key.
       const shape = err.message.startsWith(`${command} `);
       return shape
-        ? { ok: false, error: `${command} takes ${err.message.slice(String(command).length + 1)}`, next: `npm run ops -- ${err.message}`, facts: {} }
-        : { ok: false, error: err.message, next: `doppler run -p crea -c stg -- npm run ops -- ${argv.join(" ")}`, facts: {} };
+        ? { ok: false, error: `${command} takes ${err.message.slice(String(command).length + 1)}`, next: withFlags(`npm run ops -- ${err.message}`, argv), facts: {} }
+        : { ok: false, error: err.message, next: `doppler run -p crea -c stg -- ${withFlags(run([String(command), ...args]), argv)}`, facts: {} };
     }
     throw err;
   } finally {
@@ -154,7 +181,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     done = await main(process.argv.slice(2), process.env, (line) => console.log(line));
   } catch (err) {
-    done = { ok: false, error: (err as Error).message, next: `npm run ops -- ${process.argv.slice(2).join(" ")}`, facts: {} };
+    done = { ok: false, error: (err as Error).message, next: `npm run ops -- ${process.argv.slice(2).map(quote).join(" ")}`, facts: {} };
   }
   if (!done.ok) console.log(`ok: false. ${done.error}\nnext: ${done.next}`);
   console.log(JSON.stringify(done));

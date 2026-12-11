@@ -184,14 +184,29 @@ test("remove-member deletes the D1 row first, then the WorkOS membership, and re
   // A second invitation, still pending, which a removal must not leave open.
   await ops_("invite", club.slug, "rex2@example.com", "member");
   standIn.requests.length = 0;
-  const done = await ops_("remove-member", club.slug, "rex@example.com");
+  // A WorkOS client that, at each call that changes something at WorkOS, notes what D1 holds for Rex at that moment.
+  const seen: string[] = [];
+  const d1 = async () => `${await count(db, "memberships", "organization_id = ? AND workos_user_id = ?", club.id, userId)} rows, latest ${(await changes(club.id, userId)).at(-1)?.action}`;
+  const watching: Ops = {
+    ...ops,
+    workos: () => {
+      const real = workos(standIn.key, standIn.url);
+      return {
+        ...real,
+        deleteMembership: async (id) => (seen.push(`delete membership: ${await d1()}`), real.deleteMembership(id)),
+        revokeInvitation: async (id) => (seen.push(`revoke invitation: ${await d1()}`), real.revokeInvitation(id)),
+      };
+    },
+  };
+  const done = await COMMANDS["remove-member"](watching, [club.slug, "rex@example.com"]);
   assert.equal(done.ok, true, JSON.stringify(done));
   assert.equal(await accessFor(db, userId, club.slug), null);
   assert.deepEqual((await changes(club.id, userId)).map((c) => c.action), ["added", "removed"]);
   assert.equal(standIn.memberships.filter((m) => m.user_id === userId).length, 0);
   assert.ok(standIn.requests.some((r) => r.startsWith("DELETE /user_management/organization_memberships/")));
-  // The D1 step came before any WorkOS step that changes something.
-  assert.ok(standIn.requests.findIndex((r) => r.startsWith("DELETE")) > 0);
+  // The D1 step came before any WorkOS step that changes something: when WorkOS was asked to delete the membership, D1
+  // already held no row for Rex and a `removed` row.
+  assert.deepEqual(seen, ["delete membership: 0 rows, latest removed"]);
   const before = await everything();
   const again = await ops_("remove-member", club.slug, "rex@example.com");
   assert.equal(again.ok, true);
@@ -224,6 +239,44 @@ test("remove-member leaves no row when WorkOS fails, says the WorkOS step needs 
   const retried = await ops_("remove-member", club.slug, "sam@example.com");
   assert.equal(retried.ok, true);
   assert.equal(standIn.memberships.filter((m) => m.user_id === userId).length, 0);
+});
+
+// A person invited who has not signed up yet has no WorkOS user, so D1 has no id to write a `removed` row under: only
+// revoking the invitation keeps them out. When that fails, the command must not say they cannot get in (independent
+// evaluator of m1-09): it says the invitation is still open, asks for a retry and exits 1.
+test("remove-member of a person only invited, whose revoke fails, says they can still get in and needs a retry", async () => {
+  const club = await team();
+  await ops_("invite", club.slug, "ivy@example.com", "lead");
+  standIn.failing.add("POST /user_management/invitations/");
+  const failed = await ops_("remove-member", club.slug, "ivy@example.com");
+  standIn.failing.clear();
+  assert.ok(!failed.ok && failed.retry && failed.next === `npm run ops -- remove-member ${club.slug} ivy@example.com`, JSON.stringify(failed));
+  assert.doesNotMatch(failed.error, /cannot get in|database step is saved/);
+  assert.match(failed.error, /invitation is still open/);
+  assert.match(failed.error, /can still accept it/);
+  assert.deepEqual(standIn.invitations.filter((i) => i.email === "ivy@example.com").map((i) => i.state), ["pending"]);
+  const retried = await ops_("remove-member", club.slug, "ivy@example.com");
+  assert.equal(retried.ok, true, JSON.stringify(retried));
+  assert.deepEqual(standIn.invitations.filter((i) => i.email === "ivy@example.com").map((i) => i.state), ["revoked"]);
+  // Run once more, it finds the revoked invitation and changes nothing.
+  const before = await everything();
+  const again = await ops_("remove-member", club.slug, "ivy@example.com");
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.equal(await everything(), before);
+});
+
+// A mistyped email matches nobody: no WorkOS user, no invitation to this team. Answering ok would leave the operator
+// thinking the person is gone while they keep their access (independent evaluator of m1-09).
+test("remove-member with an email that matches nobody in the team answers ok: false and changes nothing", async () => {
+  const club = await team();
+  const bob = standIn.addUser("bob@example.com");
+  await addMember(db, club.id, { workos_user_id: bob, role: "lead", name: "Bob" }, { kind: "operator", id: "test" }, NOW);
+  const before = await everything();
+  const done = await ops_("remove-member", club.slug, "bob@exmaple.com");
+  assert.ok(!done.ok && /nobody by that email in this team/.test(done.error), JSON.stringify(done));
+  assert.ok(!done.ok && !done.retry && done.next === `npm run ops -- remove-member ${club.slug} <email>`, JSON.stringify(done));
+  assert.equal(await everything(), before);
+  assert.ok(await accessFor(db, bob, club.slug));
 });
 
 test("remove-member removes nothing when WorkOS cannot say who the email is, and takes the WorkOS user id instead", async () => {
