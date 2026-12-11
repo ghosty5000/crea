@@ -56,3 +56,20 @@ test("a database read that never answers counts as down once the deadline passes
   assert.ok(Date.now() - started < 2_000);
   assert.equal(await health.databaseUp(db, 5_000), true);
 });
+
+test("a database with none of Crea's tables is down: the read is of a real table, not SELECT 1", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { getPlatformProxy } = await import("wrangler");
+  const stateDir = mkdtempSync(join(tmpdir(), "crea-test-empty-db-"));
+  const proxy = await getPlatformProxy<Env>({ persist: { path: join(stateDir, "v3") } });
+  try {
+    const res = await ask(proxy.env.DB);
+    assert.equal(res.status, 503);
+    assert.deepEqual(res.body, { ok: false, release: "test-release", database: "unreachable" });
+  } finally {
+    await proxy.dispose();
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+});

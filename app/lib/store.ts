@@ -238,11 +238,11 @@ export async function publicEvent(db: D1Database, slug: string, eventId: string)
   };
 }
 
-// Whether the database answers a query, for the health address. It reads no table, and a failure is an answer,
-// not an error: the caller reports "down" and still responds.
+// Whether the database answers a read of one of Crea's own tables, for the health address, so a database whose
+// migrations never ran is down. A failure is an answer, not an error: the caller reports "down" and still responds.
 export async function databaseAnswers(db: D1Database): Promise<boolean> {
   try {
-    return (await db.prepare("SELECT 1 AS up").first<number>("up")) === 1;
+    return typeof (await db.prepare("SELECT COUNT(*) AS up FROM organizations").first<number>("up")) === "number";
   } catch {
     return false;
   }

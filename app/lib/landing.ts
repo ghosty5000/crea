@@ -7,6 +7,7 @@
 import type { SignedIn } from "./auth.ts";
 import { addMemberFromWorkos, teamsFor } from "./store.ts";
 import type { Role } from "./rules.ts";
+import type { Reason } from "./log.ts";
 
 const WORKOS = "https://api.workos.com";
 // WorkOS gives at most 100 memberships a page. Five pages is far more teams than one person is on, and a list that
@@ -63,21 +64,22 @@ async function workosMemberships(userId: string, apiKey: string): Promise<{ work
 // change in that team is a removal. Then it answers with the address to land on, read from memberships as they now
 // are.
 //
-// If WorkOS cannot list the memberships, the failure is logged and the person still lands, on what memberships
+// If WorkOS cannot list the memberships, `note` hears the fixed reason "workos_memberships_failed" for the request's
+// log line (app/lib/log.ts; none of WorkOS's text is kept) and the person still lands, on what memberships
 // already holds: someone who was on a team yesterday is not locked out by an outage, and a new member lands on the
 // empty list until they sign in again. A failure of the database is not caught, and ends the sign-in.
-export async function arrive(env: LandingEnv, person: SignedIn): Promise<string> {
+export async function arrive(env: LandingEnv, person: SignedIn, note: (reason: Reason) => void = () => {}): Promise<string> {
   const userId = person.session.userId;
   let held: { workosOrgId: string; role: string }[] = [];
   try {
     held = await workosMemberships(userId, env.WORKOS_API_KEY);
-  } catch (err) {
-    console.error(`sign-in: WorkOS could not list the person's memberships, so none were copied (${err instanceof Error ? `${err.name}: ${err.message}` : "not an Error"})`);
+  } catch {
+    note("workos_memberships_failed");
   }
   for (const { workosOrgId, role } of held) {
     const known = Object.hasOwn(ROLES, role) ? ROLES[role] : undefined;
     if (!known) {
-      console.error("sign-in: a WorkOS membership has a role that is neither lead nor member, so it was not copied");
+      note("workos_role_unknown");
       continue;
     }
     await addMemberFromWorkos(env.DB, workosOrgId, { workos_user_id: userId, role: known, name: memberName(person) });

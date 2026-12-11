@@ -49,14 +49,17 @@ function workos(t: test.TestContext, person: Person, held: Held[], list?: (url: 
   return calls;
 }
 
-// One whole sign-in, as a browser makes it. Answers with where it landed and the session cookie it was given.
-async function signIn(): Promise<{ status: number; location: string | null; cookie: string | undefined }> {
+// One whole sign-in, as a browser makes it. Answers with where it landed, the session cookie it was given, and the
+// fixed reasons the sign-in gave for its log line (app/lib/log.ts).
+async function signIn(): Promise<{ status: number; location: string | null; cookie: string | undefined; heard: string[] }> {
+  const heard: string[] = [];
+  const note = (reason: string) => void heard.push(reason);
   const begun = await startSignIn(new Request(`${ORIGIN}/sign-in`), keys, DEPLOYED);
   const state = new URL(begun.headers.get("Location") ?? "").searchParams.get("state");
   const request = new Request(`${ORIGIN}/callback?code=the-code&state=${state}`, { headers: { Cookie: pair(begun.headers.get("Set-Cookie") ?? "") } });
-  const res = await finishSignIn(request, keys, DEPLOYED, (person) => arrive(env, person));
+  const res = await finishSignIn(request, keys, DEPLOYED, (person) => arrive(env, person, note), note);
   const session = res.headers.getSetCookie().find((c) => c.startsWith("crea-session=v1."));
-  return { status: res.status, location: res.headers.get("Location"), cookie: session ? pair(session) : undefined };
+  return { status: res.status, location: res.headers.get("Location"), cookie: session ? pair(session) : undefined, heard };
 }
 
 const rowsOf = async (userId: string) =>
@@ -160,12 +163,10 @@ test("only an active membership of this person, in a team Crea holds, with the r
   assert.deepEqual(await changesOf("user_odd"), []);
   assert.equal(landed.location, "/teams");
   assert.equal((await atTeam(FILM.slug, landed.cookie)).kind, "not-found");
-  // The four roles that are text but not Crea's are each reported, without the person's id or email.
-  assert.equal(logged.mock.callCount(), 4);
-  for (const call of logged.mock.calls) {
-    assert.match(String(call.arguments[0]), /role that is neither lead nor member/);
-    assert.doesNotMatch(call.arguments.join(" "), /user_odd|odd@example\.com/);
-  }
+  // The four roles that are text but not Crea's are each reported, as a fixed reason for the request's log line,
+  // and nothing is printed.
+  assert.deepEqual(landed.heard, Array(4).fill("workos_role_unknown"));
+  assert.equal(logged.mock.callCount(), 0);
 
   // The control: the same person with one good membership among the bad ones gets that one.
   workos(t, { id: "user_odd", email: "odd@example.com" }, [...held, { organization_id: TOKYO.workos, role: "lead" }]);
@@ -212,6 +213,7 @@ test("a long list of memberships is read page by page", async (t) => {
 test("when WorkOS cannot list the memberships the person still signs in, on the rows Crea already holds, and the failure is logged", async (t) => {
   await db.batch([memberInsert(db, TOKYO.id, "user_yuki", "lead", "Yuki")]);
   const yuki = { id: "user_yuki", email: "yuki@example.com", first_name: "Yuki" };
+  // The third column is the message each failure throws inside workosMemberships, which never reaches the log.
   const failures: [string, () => Response | Promise<Response>, RegExp][] = [
     ["a 500", () => new Response("<html>bad gateway</html>", { status: 502 }), /WorkOS answered 502/],
     ["a refusal of the key", () => Response.json({ message: "Unauthorized" }, { status: 401 }), /WorkOS answered 401/],
@@ -222,7 +224,7 @@ test("when WorkOS cannot list the memberships the person still signs in, on the 
     // Six pages that each name a next one: more than the five the callback will read.
     ["a list that never ends", () => Response.json({ data: [item("user_yuki", { organization_id: FILM.workos, role: "lead" })], list_metadata: { after: "om_again" } }), /more than 500 memberships/],
   ];
-  for (const [what, list, message] of failures) {
+  for (const [what, list] of failures) {
     const logged = t.mock.method(console, "error", () => {});
     const calls = workos(t, yuki, [], list);
     const landed = await signIn();
@@ -230,11 +232,10 @@ test("when WorkOS cannot list the memberships the person still signs in, on the 
     assert.equal(landed.location, "/o/tokyo-makers", what);
     assert.equal((await readSession(asking("/o/tokyo-makers", landed.cookie), keys.WORKOS_COOKIE_PASSWORD, DEPLOYED))?.userId, "user_yuki", what);
     assert.deepEqual(await rowsOf("user_yuki"), [{ organization_id: TOKYO.id, role: "lead", name: "Yuki" }], `${what}: nothing is copied from a list that failed part-way`);
-    assert.equal(logged.mock.callCount(), 1, what);
-    const line = logged.mock.calls[0].arguments.join(" ");
-    assert.match(line, message, what);
-    assert.match(line, /could not list the person's memberships/, what);
-    for (const secret of [keys.WORKOS_API_KEY, "user_yuki", "yuki@example.com", "the-code"]) assert.ok(!line.includes(secret), `${what}: the log line holds ${secret}`);
+    // The failure reaches the request's log line as one fixed reason, holding none of what WorkOS said, and nothing
+    // is printed beside it. The message each failure throws stays in workosMemberships, never in the log.
+    assert.deepEqual(landed.heard, ["workos_memberships_failed"], what);
+    assert.equal(logged.mock.callCount(), 0, what);
     assert.ok(calls.length <= 6, `${what}: WorkOS was asked ${calls.length} times`);
     t.mock.restoreAll();
   }
@@ -261,7 +262,8 @@ test("the request for the memberships carries a 10 s deadline, and a WorkOS that
   deadlines[1].abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
   const landed = await landing;
   assert.equal(landed.location, "/o/film-club");
-  assert.match(logged.mock.calls[0].arguments.join(" "), /TimeoutError/);
+  assert.deepEqual(landed.heard, ["workos_memberships_failed"]);
+  assert.equal(logged.mock.callCount(), 0);
 });
 
 test("a sign-in is an error and sets no session when the database cannot be read or written", async (t) => {

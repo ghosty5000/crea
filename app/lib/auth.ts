@@ -8,6 +8,8 @@
 // WORKOS_COOKIE_PASSWORD seals every session. WORKOS_COOKIE_PASSWORD_PREVIOUS, when it is set, only opens: a
 // session it opens is handed back sealed with the current key, so nobody is signed out by the change.
 
+import type { Reason } from "./log.ts";
+
 const WORKOS = "https://api.workos.com";
 const SESSION_COOKIE = "crea-session";
 const SIGN_IN_COOKIE = "crea-sign-in";
@@ -216,7 +218,14 @@ async function personFrom(answer: Response): Promise<SignedIn | null> {
 // `arrive` is the caller's part, run once WorkOS has said who signed in: it copies the person's WorkOS memberships
 // and answers with the address on this site to land on (app/lib/landing.ts). It is never run for a refused
 // sign-in. If it throws, the sign-in is an error and no session is set.
-export async function finishSignIn(request: Request, keys: Keys, devBuild: boolean, arrive: (person: SignedIn) => Promise<string>): Promise<Response> {
+// `note` hears a fixed reason when WorkOS fails (app/lib/log.ts), for the request's one log line; nothing is printed.
+export async function finishSignIn(
+  request: Request,
+  keys: Keys,
+  devBuild: boolean,
+  arrive: (person: SignedIn) => Promise<string>,
+  note: (reason: Reason) => void = () => {},
+): Promise<Response> {
   // Checked before WorkOS is asked anything, so a bad key never uses up the person's one-time code.
   await checkKeys(keys, devBuild);
   const address = new URL(request.url);
@@ -241,14 +250,14 @@ export async function finishSignIn(request: Request, keys: Keys, devBuild: boole
       // at the page to try again. The signal also ends a stalled read of the answer's body in personFrom.
       signal: AbortSignal.timeout(10_000),
     });
-  } catch (err) {
+  } catch {
     // Not sent again: WorkOS may have used the code before the connection failed or the deadline passed.
-    console.error(`sign-in: WorkOS could not be reached with the code (${err instanceof Error ? `${err.name}: ${err.message}` : "not an Error"})`);
+    note("workos_unreachable");
     return refused(address);
   }
   const person = await personFrom(answer);
   if (!person) {
-    console.error(`sign-in: WorkOS answered the code with ${answer.status} and no person with a session id`);
+    note("workos_no_person");
     return refused(address);
   }
   const headers = new Headers({ Location: await arrive(person), "Cache-Control": "no-store" });

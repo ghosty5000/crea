@@ -1,12 +1,12 @@
-// React Router's own server entry for web runtimes (entry.server.web.tsx in @react-router/dev 8.5.3), with one
-// change: handleError. React Router calls it for every error a loader or action throws, in place of its default,
+// React Router's own server entry for web runtimes (entry.server.web.tsx in @react-router/dev 8.5.3), with two
+// changes: handleError, and onError noting a failure part-way through the stream on the request's line. React Router calls it for every error a loader or action throws, in place of its default,
 // which prints the whole error, stack and all, as a second line beside the request's own. Here the error's reason,
 // cut down so it carries nothing personal (errorReason in app/lib/log.ts), goes on the request's one log line.
-import type { EntryContext, HandleErrorFunction } from "react-router";
+import type { EntryContext, HandleErrorFunction, RouterContextProvider } from "react-router";
 import { isRouteErrorResponse, ServerRouter } from "react-router";
 import { isbot } from "isbot";
 import { renderToReadableStream } from "react-dom/server";
-import { errorReason, noteFailure } from "./lib/log.ts";
+import { noteFailure } from "./lib/log.ts";
 
 export const streamTimeout = 5_000;
 
@@ -22,6 +22,7 @@ export default async function handleRequest(
   responseStatusCode: number,
   responseHeaders: Headers,
   routerContext: EntryContext,
+  loadContext: RouterContextProvider,
 ) {
   // https://httpwg.org/specs/rfc9110.html#HEAD
   if (request.method.toUpperCase() === "HEAD") {
@@ -35,10 +36,9 @@ export default async function handleRequest(
     signal: AbortSignal.timeout(streamTimeout + 1000),
     onError(error: unknown) {
       responseStatusCode = 500;
-      // An error while the page streams on after its first part has been sent comes after the request's line was
-      // written, so it gets a line of its own, with the same cut-down reason. Errors before that reject and reach
-      // handleError.
-      if (shellRendered) console.error(JSON.stringify({ kind: "render", error: errorReason(error) }));
+      // An error while the page streams on after its first part has been sent goes on the request's own line, which
+      // logged (app/lib/log.ts) writes only once the body has ended. Errors before that reject and reach handleError.
+      if (shellRendered) noteFailure(loadContext, error);
     },
   });
   shellRendered = true;

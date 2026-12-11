@@ -12,7 +12,7 @@ import { join } from "node:path";
 import test from "node:test";
 import fc from "fast-check";
 import ts from "typescript";
-import { errorReason, logged, logPath, noteFailure, requestFacts } from "../app/lib/log.ts";
+import { errorReason, logged, logPath, newFacts, noteEvent, noteFailure, requestFacts, requestLine } from "../app/lib/log.ts";
 import type { Facts, LogLine } from "../app/lib/log.ts";
 import { freshDatabase, memberInsert, organizationInsert } from "./lib/database.ts";
 import { cookieFor, pair } from "./lib/people.ts";
@@ -146,7 +146,7 @@ test("a failed save logs its reason, and the reason holds neither the email nor 
     const { callback } = await signInThroughWorker(t, person, code);
     const line = onlyLine(callback.printed);
     assert.equal(line.status, 500);
-    assert.equal(line.error, "Error: D1_ERROR: UNIQUE constraint failed: memberships.workos_user_id saving <quoted> for <email> with <redacted>");
+    assert.equal(line.error, "Error (database)");
     holdsNone(callback.printed, [title, person.email, token, code]);
   } finally {
     bindings.DB = db;
@@ -207,17 +207,17 @@ test("a request over plain http to a public address leaves one line for its redi
 
 // ---------- logPath and errorReason ----------
 
-test("logPath keeps the app's own words and event ids, and replaces the team and everything else", () => {
+test("logPath keeps the app's own words, and replaces the team, the event id and everything else", () => {
   const cases: [string, string][] = [
     ["/", "/"],
     ["/health", "/health"],
     ["/callback?code=abc&state=def", "/callback"],
     ["/o/film-club", "/o/:slug"],
-    ["/o/film-club/e/a1b2c3d4e5f6g7h8", "/o/:slug/e/a1b2c3d4e5f6g7h8"],
-    ["/o/film-club/e/not-an-event-id", "/o/:slug/e/*"],
-    ["/o/film-club/e/A1B2C3D4E5F6G7H8", "/o/:slug/e/*"],
+    ["/o/film-club/e/a1b2c3d4e5f6g7h8", "/o/:slug/e/:id"],
+    ["/o/film-club/e/not-an-event-id", "/o/:slug/e/:id"],
+    ["/o/film-club/e/A1B2C3D4E5F6G7H8", "/o/:slug/e/:id"],
     ["/o/e/a1b2c3d4e5f6g7h8", "/o/:slug/*"],
-    ["/o/film-club/e/a1b2c3d4e5f6g7h8/edit", "/o/:slug/e/a1b2c3d4e5f6g7h8/*"],
+    ["/o/film-club/e/a1b2c3d4e5f6g7h8/edit", "/o/:slug/e/:id/*"],
     ["/x/y/e/a1b2c3d4e5f6g7h8", "/*/*/e/*"],
     ["/o/film-club.data", "/o/:slug.data"],
     ["/_root.data", "/_root.data"],
@@ -229,14 +229,13 @@ test("logPath keeps the app's own words and event ids, and replaces the team and
   for (const [given, want] of cases) assert.equal(logPath(new URL(`${LOCAL}${given}`)), want, given);
 });
 
-test("errorReason keeps a reason readable and drops what a person typed, an email and a token", () => {
-  assert.equal(errorReason(new TypeError("D1_ERROR: no such table: memberships")), "TypeError: D1_ERROR: no such table: memberships");
-  assert.equal(errorReason(new Error("WORKOS_COOKIE_PASSWORD must be set to at least 32 characters")), "Error: WORKOS_COOKIE_PASSWORD must be set to at least 32 characters");
-  assert.equal(errorReason(new Error('time_zone "Mars/Olympus" is not an IANA time zone name')), "Error: time_zone <quoted> is not an IANA time zone name");
-  assert.equal(errorReason(new Error("no person for kai@example.com")), "Error: no person for <email>");
-  assert.equal(errorReason(new Error("bad cookie crea-session=v1.abcdefghijklmnopqrstuvwxyz0123")), "Error: bad cookie crea-session=v1.<redacted>");
-  assert.equal(errorReason("a string"), "a thrown value that is not an Error");
-  assert.equal([...errorReason(new Error("a b ".repeat(200)))].length, 200);
+test("errorReason keeps the error's class and a category, and none of its message", () => {
+  assert.equal(errorReason(new TypeError("D1_ERROR: no such table: memberships")), "TypeError (database)");
+  assert.equal(errorReason(new Error("WORKOS_COOKIE_PASSWORD must be set to at least 32 characters")), "Error (unexpected)");
+  assert.equal(errorReason(new Error('time_zone "Mars/Olympus" is not an IANA time zone name')), "Error (unexpected)");
+  assert.equal(errorReason(new Error("no person for kai@example.com")), "Error (unexpected)");
+  assert.equal(errorReason(new RangeError("bad cookie crea-session=v1.abcdefghijklmnopqrstuvwxyz0123")), "RangeError (unexpected)");
+  assert.equal(errorReason("a string"), "NotAnError (unexpected)");
 });
 
 // ---------- The property: nothing secret, from anywhere in a request, reaches the line ----------
@@ -274,7 +273,7 @@ test("property: no cookie, header, query, form text, email or token in a request
         const facts = new Map<unknown, unknown>();
         const context = { set: (k: typeof requestFacts, v: Facts) => void facts.set(k, v), get: (k: unknown) => facts.get(k) };
         try {
-          await logged(
+          const answered = await logged(
             request,
             context,
             async (_req, ctx) => {
@@ -284,11 +283,15 @@ test("property: no cookie, header, query, form text, email or token in a request
             },
             (text) => void printed.push(text),
           );
+          assert.equal(await answered.text(), `${title} ${email}`);
         } catch (err) {
           assert.equal(ending, "throw");
           assert.equal((err as Error).message, message);
         }
         assert.equal(printed.length, 1);
+        const { error } = JSON.parse(printed[0]) as LogLine;
+        if (ending === "answer") assert.equal(error, undefined);
+        else assert.equal(error, "Error (unexpected)");
         for (const value of [key, cookie, email, title, encodeURIComponent(key), encodeURIComponent(email), encodeURIComponent(title)]) {
           assert.ok(!printed[0].includes(value), `the line holds ${JSON.stringify(value)}: ${printed[0]}`);
         }
@@ -335,4 +338,164 @@ test("every route that calls the gate hands it the context, so a member's reques
   const files = readdirSync(routes, { recursive: true, encoding: "utf8" }).filter((f) => /\.(ts|tsx)$/.test(f));
   assert.ok(files.length > 0);
   for (const file of files) assert.equal(gateCallsWithoutContext(readFileSync(join(routes, file), "utf8")), 0, `app/routes/${file}`);
+});
+
+// ---------- Review fixes (the independent evaluator's findings on m1-22a) ----------
+
+// What `errorReason` may answer: an error class's name from a fixed list, and a fixed category. No other text.
+const REASON = /^(Error|TypeError|RangeError|SyntaxError|ReferenceError|EvalError|URIError|AggregateError|AbortError|TimeoutError|DOMException|NotAnError) \((database|timeout|unexpected)\)$/;
+
+test("a sign-in whose WorkOS calls fail leaves one line, with a fixed reason and nothing WorkOS said", async (t) => {
+  const person = { id: "user_lee", email: "lee.park@example.com", first_name: "Lee", last_name: "Park" };
+  const claims = Buffer.from(JSON.stringify({ sub: person.id, sid: "session_lee" })).toString("base64url");
+  // The memberships list answers with text that is not JSON and names the person.
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/user_management/authenticate") {
+      return Response.json({ user: { object: "user", ...person }, access_token: `eyJhbGciOiJSUzI1NiJ9.${claims}.a-signature`, refresh_token: "a-refresh-token" });
+    }
+    return new Response(`user ${person.email} (Lee Park) rate limited`, { status: 200 });
+  });
+  const begun = await send(t, new Request(`${LOCAL}/sign-in`));
+  const state = new URL(begun.response.headers.get("Location") ?? "").searchParams.get("state") ?? "";
+  const cookie = pair(begun.response.headers.get("Set-Cookie") ?? "");
+  const listed = await send(t, new Request(`${LOCAL}/callback?code=c_${"z".repeat(30)}&state=${state}`, { headers: { Cookie: cookie } }));
+  assert.equal(listed.response.status, 302);
+  assert.equal(onlyLine(listed.printed).error, "workos_memberships_failed");
+  holdsNone(listed.printed, [person.email, "Lee Park", "rate limited"]);
+  t.mock.restoreAll();
+
+  // The code cannot be swapped at all: WorkOS's connection fails with a message that names the person.
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError(`fetch failed for ${person.email}`);
+  });
+  const again = await send(t, new Request(`${LOCAL}/sign-in`));
+  const state2 = new URL(again.response.headers.get("Location") ?? "").searchParams.get("state") ?? "";
+  const unreached = await send(t, new Request(`${LOCAL}/callback?code=c_${"y".repeat(30)}&state=${state2}`, { headers: { Cookie: pair(again.response.headers.get("Set-Cookie") ?? "") } }));
+  assert.equal(unreached.response.status, 400);
+  assert.equal(onlyLine(unreached.printed).error, "workos_unreachable");
+  holdsNone(unreached.printed, [person.email, "fetch failed"]);
+});
+
+// Every call to console.* in `source` that is not inside `if (import.meta.main ...)`, the block a file runs only when
+// Node is asked to run that file itself, never in the Worker.
+function consoleCalls(source: string, name: string): string[] {
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isIfStatement(node) && /import\.meta\b[^)]*\)\s*\.main/.test(node.expression.getText(file))) return;
+    if (ts.isPropertyAccessExpression(node) && node.expression.getText(file) === "console") found.push(`${name}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`);
+    if (ts.isElementAccessExpression(node) && node.expression.getText(file) === "console") found.push(`${name}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+test("the check for console calls finds one anywhere but a file's own command-line block", () => {
+  assert.equal(consoleCalls('console.error("x");', "a.ts").length, 1);
+  assert.equal(consoleCalls('function f() { if (x) console["log"]("y"); }', "a.ts").length, 1);
+  assert.equal(consoleCalls('if ((import.meta as { main?: boolean }).main && y) { console.log("z"); }', "a.ts").length, 0);
+});
+
+test("app/ and workers/ print only through app/lib/log.ts, so every request writes its one line and no other", () => {
+  const found: string[] = [];
+  for (const folder of ["app", "workers"]) {
+    for (const file of readdirSync(join(repo, folder), { recursive: true, encoding: "utf8" })) {
+      if (!/\.(ts|tsx)$/.test(file) || join(folder, file) === join("app", "lib", "log.ts")) continue;
+      found.push(...consoleCalls(readFileSync(join(repo, folder, file), "utf8"), `${folder}/${file}`));
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test("errorReason gives an error's class and a fixed category, and no text from its message", () => {
+  const cases: unknown[] = [
+    new Error("bad key hunter2 for WORKOS"),
+    new Error("password=s3cr3tPw! rejected"),
+    new Error("connect to https://admin:Pa55w0rd@db.example.com failed"),
+    new Error("lookup alice%40example.com failed"),
+    new Error("user alice＠example.com"),
+    new Error("title “Secret birthday for Maria” refused"),
+    new Error("title «Party at Sam's» refused"),
+    new Error("Bearer abc.def.ghi-jkl_mno"),
+    new Error("value 4111 1111 1111 1111"),
+    new Error("José García typed Surprise party for Ana"),
+    Object.assign(new Error("x"), { name: "Leak-hunter2" }),
+    { message: "plain object a@b.c" },
+    "a thrown string a@b.c",
+  ];
+  for (const c of cases) assert.match(errorReason(c), REASON, String(c));
+  assert.equal(errorReason(new Error("bad key hunter2 for WORKOS")), "Error (unexpected)");
+  assert.equal(errorReason(Object.assign(new Error("x"), { name: "Leak-hunter2" })), "Error (unexpected)");
+  assert.equal(errorReason(new Error("D1_ERROR: UNIQUE constraint failed: memberships.name for a@b.c")), "Error (database)");
+  assert.equal(errorReason(new TypeError("D1_ERROR: no such table: memberships")), "TypeError (database)");
+  assert.equal(errorReason(new DOMException("The operation was aborted due to timeout", "TimeoutError")), "TimeoutError (timeout)");
+  assert.equal(errorReason("a string"), "NotAnError (unexpected)");
+});
+
+test("property: errorReason answers only a fixed class and category, whatever the error says", () => {
+  fc.assert(
+    fc.property(fc.string(), fc.string(), fc.boolean(), (name, message, asError) => {
+      const value = asError ? Object.assign(new Error(message), { name }) : { name, message };
+      assert.match(errorReason(value), REASON);
+    }),
+    { numRuns: 1000 },
+  );
+});
+
+test("logPath puts :id for an event id, so a visitor cannot choose text for the line; the page notes a real event's id", () => {
+  assert.equal(logPath(new URL(`${LOCAL}/o/film-club/e/alicesmith123456`)), "/o/:slug/e/:id");
+  assert.equal(logPath(new URL(`${LOCAL}/o/film-club/e/alicesmith123456.data`)), "/o/:slug/e/:id.data");
+  assert.equal(logPath(new URL(`${LOCAL}/o/film-club/e/not-an-id/edit`)), "/o/:slug/e/:id/*");
+  const facts = newFacts();
+  const context = { get: (k: unknown) => (k === requestFacts ? facts : null) };
+  noteEvent(context, "a1b2c3d4e5f6g7h8");
+  const line = requestLine(new Request(`${LOCAL}/o/film-club/e/a1b2c3d4e5f6g7h8`), 200, 3, facts);
+  assert.equal(line.path, "/o/:slug/e/:id");
+  assert.equal(line.event, "a1b2c3d4e5f6g7h8");
+  assert.equal(requestLine(new Request(`${LOCAL}/health`), 200, 3, newFacts()).event, undefined);
+});
+
+test("a page that fails part-way through its stream still leaves one line, written when the body ends, with the reason", async () => {
+  const printed: string[] = [];
+  const store = new Map<unknown, unknown>();
+  const context = { set: (k: typeof requestFacts, v: Facts) => void store.set(k, v), get: (k: unknown) => store.get(k) };
+  const response = await logged(
+    new Request(`${LOCAL}/o/film-club`),
+    context,
+    async (_req, ctx) => {
+      const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          controller.enqueue(new TextEncoder().encode("<html>"));
+          noteFailure(ctx, new Error("render failed for a@b.c"));
+          controller.close();
+        },
+      });
+      return new Response(body, { status: 200 });
+    },
+    (text) => void printed.push(text),
+  );
+  assert.equal(printed.length, 0, "the line waits for the body to end");
+  assert.equal(await response.text(), "<html>");
+  assert.equal(printed.length, 1);
+  const line = JSON.parse(printed[0]) as LogLine;
+  assert.equal(line.status, 200);
+  assert.equal(line.error, "Error (unexpected)");
+});
+
+test("a body the reader gives up on still leaves its one line", async () => {
+  const printed: string[] = [];
+  const store = new Map<unknown, unknown>();
+  const context = { set: (k: typeof requestFacts, v: Facts) => void store.set(k, v), get: (k: unknown) => store.get(k) };
+  const response = await logged(
+    new Request(`${LOCAL}/o/film-club`),
+    context,
+    async () => new Response(new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new Uint8Array([60])) }), { status: 200 }),
+    (text) => void printed.push(text),
+  );
+  const reader = response.body!.getReader();
+  await reader.read();
+  await reader.cancel();
+  assert.equal(printed.length, 1);
 });
