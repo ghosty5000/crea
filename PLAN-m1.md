@@ -502,32 +502,32 @@ Live
 ### m1-07-store-writes
 
 Depends on
-- [ ] `m1-05-schema` and `m1-06-rules` merged.
+- [x] `m1-05-schema` and `m1-06-rules` merged.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table.
 
 Change
-- [ ] `rules.ts` is brought in line with the schema: `file` returns the first revision's state (`accepted` for a lead or under a null policy, otherwise `proposed`), and `approve` decides on one revision. Every test in `test/rules.test.ts` keeps its meaning.
-- [ ] `fileEvent(access, input, token)` writes the event, revision 1, its history rows and the used form token in one batch. For a member under the `"lead"` policy the revision is `proposed` and the event is `pending_approval`. For a lead, or under a null policy, the revision is `accepted`, the event is `published` and points at it. History holds one row for each thing a person did: a member's filing writes one `proposed` row, and a filing that publishes at once writes one `published` row and nothing else.
-- [ ] `approveEvent(access, eventId, revisionNumber)` marks that revision `accepted` with who decided and when, points the event at it, sets the event's status to `published` (which is what changes on a first proposal, where the event was `pending_approval`), marks the revision it replaces `replaced`, and writes one `accepted` history row, in one batch. It refuses when the event is `taken_down`, so approving never puts back a page the operator took down. It refuses a revision that is not `proposed`, and one whose `based_on` is no longer the event's published revision, which is how a stale page is caught.
-- [ ] A form token is made for one person in one organization and lasts one hour. One that was already used returns the event it made the first time. One that is expired, or another person's, is refused.
-- [ ] `scripts/dev-seed.ts` files its events through `fileEvent`.
+- [x] `rules.ts` is brought in line with the schema: `file` returns the first revision's state (`accepted` for a lead or under a null policy, otherwise `proposed`), and `approve` decides on one revision. Every test in `test/rules.test.ts` keeps its meaning.
+- [x] `fileEvent(access, input, token)` writes the event, revision 1, its history rows and the used form token in one batch. For a member under the `"lead"` policy the revision is `proposed` and the event is `pending_approval`. For a lead, or under a null policy, the revision is `accepted`, the event is `published` and points at it. History holds one row for each thing a person did: a member's filing writes one `proposed` row, and a filing that publishes at once writes one `published` row and nothing else.
+- [x] `approveEvent(access, eventId, revisionNumber)` marks that revision `accepted` with who decided and when, points the event at it, sets the event's status to `published` (which is what changes on a first proposal, where the event was `pending_approval`), marks the revision it replaces `replaced`, and writes one `accepted` history row, in one batch. It refuses when the event is `taken_down`, so approving never puts back a page the operator took down. It refuses a revision that is not `proposed`, and one whose `based_on` is no longer the event's published revision, which is how a stale page is caught.
+- [x] A form token is made for one person in one organization and lasts one hour. One that was already used returns the event it made the first time. One that is expired, or another person's, is refused.
+- [x] `scripts/dev-seed.ts` files its events through `fileEvent`.
 
 Result
-- [ ] After a filing that fails on its last statement, the database has no event, no revision and no history row.
+- [x] After a filing that fails on its last statement, the database has no event, no revision and no history row.
 
 Verification
 
 Unit
-- [ ] A filing writes exactly one event, one revision and one history row, with `created_by` set (H1). An approval writes exactly one more history row.
-- [ ] A batch forced to fail on the history insert leaves zero rows in all three.
-- [ ] The same form token submitted twice yields one event. An expired token and another person's token are refused.
-- [ ] Approving a revision that is not `proposed`, or one written from an older published revision, is refused.
-- [ ] Property test: after any generated sequence of filings and approvals by generated people, every `published` event points at an `accepted` revision of its own, no organization's rows name another organization, and `publicEvent` returns exactly that revision.
+- [x] A filing writes exactly one event, one revision and one history row, with `created_by` set (H1). An approval writes exactly one more history row.
+- [x] A batch forced to fail on the history insert leaves zero rows in all three.
+- [x] The same form token submitted twice yields one event. An expired token and another person's token are refused.
+- [x] Approving a revision that is not `proposed`, or one written from an older published revision, is refused.
+- [x] Property test: after any generated sequence of filings and approvals by generated people, every `published` event points at an `accepted` revision of its own, no organization's rows name another organization, and `publicEvent` returns exactly that revision.
 
 Live
-- [ ] `test/live/store-writes.ts` files, kills the local runner, restarts, and finds one whole event. It then repeats with the runner killed mid-request 20 times and never finds a revision without its event.
+- [x] `test/live/store-writes.ts` files, kills the local runner, restarts, and finds one whole event. It then repeats with the runner killed mid-request 20 times and never finds a revision without its event. Result on 11 December 2026: 21 kills, 91 filings reported saved, 92 events on disk with 92 revisions, 92 history rows and 92 used tokens, nothing half-saved.
 
 ## Chunk 3: people
 

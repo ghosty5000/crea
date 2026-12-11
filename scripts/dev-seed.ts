@@ -8,8 +8,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getPlatformProxy } from "wrangler";
-import { batch } from "../app/lib/db.ts";
-import { accessFor, addMember, createOrganization, eventsFor, newId } from "../app/lib/store.ts";
+import { accessFor, addMember, createOrganization, eventsFor, fileEvent, newFormToken } from "../app/lib/store.ts";
 import type { NewMember, NewOrganization } from "../app/lib/store.ts";
 import { migrate, repo } from "./live.ts";
 
@@ -59,20 +58,11 @@ export async function seed(db: D1Database): Promise<Seeded> {
     const access = await accessFor(db, lead.workos_user_id, organization.slug);
     if (!access) throw new Error(`the seed's lead has no access to ${organization.slug}`);
     if ((await eventsFor(access)).length === 0) {
-      // shortcut: plain SQL, because the store's fileEvent arrives in m1-07-store-writes, which switches this to it.
-      const [id, at] = [newId(), new Date().toISOString()];
-      await batch(db, [
-        db.prepare("INSERT INTO events (id, organization_id, created_by, status, created_at) VALUES (?, ?, ?, 'pending_approval', ?)").bind(id, organization.id, member.workos_user_id, at),
-        db
-          .prepare(
-            `INSERT INTO event_revisions (organization_id, event_id, number, state, title, starts_at, time_zone, place, summary, created_by, created_at)
-             VALUES (?, ?, 1, 'proposed', ?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .bind(organization.id, id, team.event.title, team.event.starts_at, organization.time_zone, team.event.place, team.event.summary, member.workos_user_id, at),
-        db
-          .prepare("INSERT INTO history (organization_id, event_id, revision_number, action, actor_kind, actor_id, at) VALUES (?, ?, 1, 'proposed', 'person', ?, ?)")
-          .bind(organization.id, id, member.workos_user_id, at),
-      ]);
+      // Filed by the member, through the same store write a page uses, so it waits for the lead.
+      const filer = await accessFor(db, member.workos_user_id, organization.slug);
+      if (!filer) throw new Error(`the seed's member has no access to ${organization.slug}`);
+      const filed = await fileEvent(filer, team.event, await newFormToken(filer));
+      if (!filed.ok) throw new Error(`the seed's event for ${organization.slug} was refused: ${filed.reason}`);
     }
     const members = [];
     for (const person of team.members) {

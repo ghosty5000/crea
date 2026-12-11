@@ -10,10 +10,11 @@ export type Organization = { id: string; who_must_approve: ApprovalPolicy };
 export type Membership = { workos_user_id: string; organization_id: string; role: Role };
 export type EventInput = { title: string; starts_at: string; place: string; summary: string };
 
-// The status and the approver are decided together, so "published with no approver" has no shape.
+// What a filing decides, for the event and for its first revision together, so "published with a
+// revision nobody accepted" has no shape. decided_by is the revision's column of that name.
 type Decision =
-  | { status: "published"; approved_by: string }
-  | { status: "pending_approval"; approved_by: null };
+  | { status: "published"; state: "accepted"; decided_by: string }
+  | { status: "pending_approval"; state: "proposed"; decided_by: null };
 
 export type Status = Decision["status"] | "taken_down";
 // A refusal shares no property with a decision, so it cannot be stored as one by mistake: reading
@@ -22,12 +23,15 @@ export type Refused = { refused: true };
 export type Filing =
   | (EventInput & Decision & { organization_id: string; created_by: string })
   | Refused;
-export type Approval = Extract<Decision, { status: "published" }> | Refused;
+// An approval decides one revision. replay is true when that revision is already the accepted one
+// the event shows, as after a second click: the answer is the same and nothing new is written.
+export type Approval = Extract<Decision, { status: "published" }> & { replay: boolean } | Refused;
 
-// An event row with approved_by taken from one of its revisions: the latest revision for approve,
-// the latest approved revision (null when there is none) for isPublic. status is the stored text,
-// which a newer release may have written, so it is not narrowed to Status.
-export type EventState = { organization_id: string; status: string; approved_by: string | null };
+// The event as approve and isPublic need it. status is the stored text, which a newer release may
+// have written, so it is not narrowed to Status.
+export type EventState = { organization_id: string; status: string; published_revision: number | null };
+// One revision of that event, as the database holds it. state is the stored text, for the same reason.
+export type RevisionState = { number: number; state: string; based_on: number | null; decided_by: string | null };
 
 // Two rows that both lack an organization id must not match each other, so the id has to be there
 // as well as equal. A membership that names nobody is no membership: its user id is what gets
@@ -43,6 +47,9 @@ function isMemberOf(member: Membership | null, organization_id: string): member 
   );
 }
 
+const isPerson = (value: unknown): value is string => typeof value === "string" && value !== "";
+const isNumber = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
+
 export function file(
   organization: Organization,
   filer: Membership | null,
@@ -51,8 +58,8 @@ export function file(
   if (!isMemberOf(filer, organization.id)) return { refused: true };
   const decision: Decision =
     organization.who_must_approve === null || filer.role === "lead"
-      ? { status: "published", approved_by: filer.workos_user_id }
-      : { status: "pending_approval", approved_by: null };
+      ? { status: "published", state: "accepted", decided_by: filer.workos_user_id }
+      : { status: "pending_approval", state: "proposed", decided_by: null };
   // Fields are copied by name: whatever else the form sent must not reach the record.
   return {
     organization_id: organization.id,
@@ -65,25 +72,41 @@ export function file(
   };
 }
 
-export function approve(event: EventState, approver: Membership | null): Approval {
+// A lead of the event's organization accepts one revision of it. Refused when the approver is not
+// that lead, when the event is taken down or has a status this release does not know (an allow-list,
+// so approving never brings back a page the operator took down), when the revision is not proposed,
+// and when it was written from a revision that is no longer the published one, which is how a lead
+// looking at a stale page is caught. The one revision that is not proposed and is not refused is
+// the one the event already shows: approving it again gives the same answer, naming the lead who
+// first accepted it.
+export function approve(event: EventState, revision: RevisionState, approver: Membership | null): Approval {
   if (!isMemberOf(approver, event.organization_id) || approver.role !== "lead") {
     return { refused: true };
   }
-  // An allow-list: a lead's approval must not bring back a taken-down event.
   if (event.status !== "pending_approval" && event.status !== "published") {
     return { refused: true };
   }
-  // Only a non-empty string names the first approver. Anything else is not kept.
-  const { approved_by } = event;
-  return {
-    status: "published",
-    approved_by: typeof approved_by === "string" && approved_by !== "" ? approved_by : approver.workos_user_id,
-  };
+  if (!isNumber(revision?.number)) return { refused: true };
+  if (revision.state === "accepted" && event.status === "published" && event.published_revision === revision.number && isPerson(revision.decided_by)) {
+    return { status: "published", state: "accepted", decided_by: revision.decided_by, replay: true };
+  }
+  if (revision.state !== "proposed") return { refused: true };
+  // Both null on an event's first proposal. Otherwise the revision must build on what guests see now.
+  const published = event.published_revision ?? null;
+  if ((revision.based_on ?? null) !== published) return { refused: true };
+  return { status: "published", state: "accepted", decided_by: approver.workos_user_id, replay: false };
 }
 
-export function isPublic(event: Pick<EventState, "status" | "approved_by">): boolean {
-  const { status, approved_by } = event;
-  return status === "published" && typeof approved_by === "string" && approved_by !== "";
+// The allow-list for what a guest may see: the status is exactly published, and the revision the
+// event points at is accepted and names who accepted it.
+export function isPublic(event: Pick<EventState, "status" | "published_revision">, shown: Pick<RevisionState, "number" | "state" | "decided_by"> | null): boolean {
+  return (
+    event.status === "published" &&
+    isNumber(event.published_revision) &&
+    shown?.number === event.published_revision &&
+    shown.state === "accepted" &&
+    isPerson(shown.decided_by)
+  );
 }
 
 // `node app/lib/rules.ts` prints the three filing outcomes. Node sets import.meta.main on the file
@@ -93,7 +116,7 @@ export function isPublic(event: Pick<EventState, "status" | "approved_by">): boo
 if ((import.meta as { main?: boolean }).main && import.meta.url.endsWith("/app/lib/rules.ts")) {
   const input = {
     title: "Winter screening",
-    starts_at: "2026-12-20T19:00:00-05:00",
+    starts_at: "2026-12-21T00:00:00.000Z",
     place: "Room 1",
     summary: "A film.",
   };
