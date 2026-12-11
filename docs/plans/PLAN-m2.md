@@ -75,7 +75,7 @@ Same columns as `PLAN-m1.md`'s, so the scope check can read it.
   - `scripts/check-scope.ts` reads the rows of both plans.
   - `AGENTS.md`: the root documents, the prompts and review rules that name `PLAN-m1.md`, and "Words we use" for M2's words: event statuses `declined`, `withdrawn`, `cancelled`; revision state `withdrawn`; change; assistant key; RSVP. The founder approves the words on screen.
   - `README.md` and `verify-publish-rule`, which name `PLAN-m1.md`.
-  - `STACK.md` hard limit 6, if the founder allows the cancelled notice (see 04).
+  - `STACK.md` hard limit 6, for the cancelled notice (see 04).
 - **Tests:** the layout test passes with the new root file; the scope test passes an `m2-` branch inside its row and fails one outside it.
 
 ### m2-01-new-team
@@ -109,7 +109,7 @@ Same columns as `PLAN-m1.md`'s, so the scope check can read it.
   - A lead declines a proposal, with an optional reason, using the key `m1-15-keyboard` keeps free. The proposer sees it.
   - A host cancels a published event. Its public page shows the title, the date and "This event is cancelled".
 - **Data:** a declined first proposal gets the event status `declined`, and its revision the existing `declined` state. Cancelling sets the status `cancelled`. Both lists are checked by the store, so no trigger changes. Migration 0004 adds `history.note` for the reason; it never holds guest data, because history can never be deleted.
-- **Founder decision, before 00:** the cancelled notice shows a title for an event that is not `published`. That breaks hard limit 6 as worded, and the "never public" rules in `AGENTS.md` and `test/publish-rule.test.ts`. Either those rules change, or the page says "not available".
+- **Decided (12 Dec, revertible):** the notice shows the title and date, which were public before. 00 rewords hard limit 6 and `AGENTS.md`'s "never public" rule to allow exactly this, and `test/publish-rule.test.ts` covers it. Reverting means the page says "not available".
 - **Tests:**
   - Unit: a member cannot decline or cancel. A declined revision can never be accepted.
   - Property: no status but `published` (and `cancelled`, if allowed) returns anything from `publicEvent`.
@@ -207,7 +207,7 @@ From the iOS screen designs or the founders' notes, waiting for a later plan:
 
 | When | What |
 | --- | --- |
-| Before M2 | Approve this plan, payment last, and the cancelled-notice rule (04) |
+| Before M2 | Approve this plan |
 | Every PR but 05, 06 | Add the label once Codex's review is done |
 | Before 05 | A Resend account with Crea's domain. Its free plan has a daily cap that RSVPs may outgrow |
 | Before 09 | An R2 bucket. It may ask for a card even on the free plan |
