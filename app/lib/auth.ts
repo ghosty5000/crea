@@ -72,6 +72,12 @@ async function previousKey(previousPassword: string | undefined, devBuild: boole
   return previousPassword === undefined ? null : sealingKey(previousPassword, devBuild, "WORKOS_COOKIE_PASSWORD_PREVIOUS");
 }
 
+// Both cookie keys, checked as a request that seals or opens a session would check them. Throws for a bad one.
+async function checkKeys(keys: Keys, devBuild: boolean): Promise<void> {
+  await sealingKey(keys.WORKOS_COOKIE_PASSWORD, devBuild);
+  await previousKey(keys.WORKOS_COOKIE_PASSWORD_PREVIOUS, devBuild);
+}
+
 function cookieFlags(address: URL, maxAge: number): string {
   return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${address.protocol === "https:" ? "; Secure" : ""}`;
 }
@@ -151,7 +157,10 @@ export async function readSession(request: Request, cookiePassword: string, devB
 // GET /sign-in. Sends the browser to WorkOS's hosted page, which sends it back to /callback on the
 // address this request came in on, so one Worker serves the local runner, every preview and the live site.
 // Every answer of /sign-in and /callback carries one browser's cookies, so each tells caches to keep nothing.
-export async function startSignIn(request: Request, keys: Keys): Promise<Response> {
+// A bad cookie key, current or previous, stops sign-in here, before the browser is sent to WorkOS, so nobody signs in
+// at WorkOS only to be refused when they come back.
+export async function startSignIn(request: Request, keys: Keys, devBuild: boolean): Promise<Response> {
+  await checkKeys(keys, devBuild);
   const address = new URL(request.url);
   const state = randomToken();
   const verifier = randomToken();
@@ -200,6 +209,8 @@ async function personFrom(answer: Response): Promise<Session | null> {
 // GET /callback. WorkOS sends the browser here with a one-time code. The code is accepted only with the
 // state this browser was given at /sign-in, then swapped at WorkOS for the person, once.
 export async function finishSignIn(request: Request, keys: Keys, devBuild: boolean): Promise<Response> {
+  // Checked before WorkOS is asked anything, so a bad key never uses up the person's one-time code.
+  await checkKeys(keys, devBuild);
   const address = new URL(request.url);
   const code = address.searchParams.get("code");
   const state = address.searchParams.get("state");
@@ -232,9 +243,6 @@ export async function finishSignIn(request: Request, keys: Keys, devBuild: boole
     console.error(`sign-in: WorkOS answered the code with ${answer.status} and no person with a session id`);
     return refused(address);
   }
-  // A bad previous key stops sign-in here, as a bad current key does on the line after: every page would
-  // refuse the session anyway.
-  await previousKey(keys.WORKOS_COOKIE_PASSWORD_PREVIOUS, devBuild);
   const headers = new Headers({ Location: "/whoami", "Cache-Control": "no-store" });
   headers.append("Set-Cookie", await sessionCookie(person, keys.WORKOS_COOKIE_PASSWORD, address, devBuild));
   headers.append("Set-Cookie", `${SIGN_IN_COOKIE}=; ${cookieFlags(address, 0)}`);

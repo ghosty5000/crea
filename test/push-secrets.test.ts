@@ -18,7 +18,12 @@ symlinkSync(join(repo, "node_modules/wrangler"), join(dir, "node_modules/wrangle
 // The stand-in for doppler prints the config the test hands it. The one for wrangler writes down how it was
 // called and what it was sent, so a file that is not there means wrangler never ran.
 writeFileSync(join(dir, "bin/doppler"), `#!/bin/sh\nprintf '%s' "$STAND_IN_CONFIG"\n`, { mode: 0o755 });
-writeFileSync(join(dir, "node_modules/.bin/wrangler"), `#!/bin/sh\necho "wrangler $* <- $(cat)" >> "$STAND_IN_CALLS"\n`, { mode: 0o755 });
+// With STAND_IN_FAIL set, it fails for the preview of that name, as wrangler does for a preview that no longer exists.
+writeFileSync(
+  join(dir, "node_modules/.bin/wrangler"),
+  `#!/bin/sh\necho "wrangler $* <- $(cat)" >> "$STAND_IN_CALLS"\nif [ -n "$STAND_IN_FAIL" ]; then case "$*" in *"--name $STAND_IN_FAIL") exit 1;; esac; fi\n`,
+  { mode: 0o755 },
+);
 
 const good = {
   WORKOS_API_KEY: "stand-in-api-key-value",
@@ -29,9 +34,9 @@ const good = {
 
 // Each run takes about two seconds to load wrangler, so the tests start their runs together, each with its own calls file.
 let runs = 0;
-function pushTo(to: string[], config: Record<string, string>): Promise<{ status: number | string; printed: string; calls: string }> {
+function pushTo(to: string[], config: Record<string, string>, failFor = ""): Promise<{ status: number | string; printed: string; calls: string }> {
   const calls = join(dir, `wrangler-calls-${runs++}.txt`);
-  const env = { ...process.env, PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}`, STAND_IN_CONFIG: JSON.stringify(config), STAND_IN_CALLS: calls };
+  const env = { ...process.env, PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}`, STAND_IN_CONFIG: JSON.stringify(config), STAND_IN_CALLS: calls, STAND_IN_FAIL: failFor };
   return new Promise((resolve) => {
     execFile(process.execPath, ["scripts/ops/push-secrets.ts", "stg", ...to], { cwd: dir, env }, (err, stdout, stderr) => {
       resolve({ status: err?.code ?? 0, printed: `${stdout}${stderr}`, calls: existsSync(calls) ? readFileSync(calls, "utf8") : "" });
@@ -132,4 +137,13 @@ test("push-secrets refuses a previous cookie key that is too short or a placehol
     assert.ok(printed.includes(PREVIOUS), `case ${i}: the error does not name ${PREVIOUS}`);
     for (const secret of Object.values(configs[Math.floor(i / 2)])) assert.ok(!printed.includes(secret), `case ${i}: a value was printed for a refused previous key`);
   }
+});
+
+test("push-secrets tries every named preview when one fails, and names the ones that did not get the keys (m1-25 evaluator finding)", async () => {
+  // The leak procedure: a closed branch named first must not leave the open previews after it with the leaked key.
+  const run = await pushTo(["previews", "stale-branch", "open-pr-a", "open-pr-b"], good, "stale-branch");
+  assert.notEqual(run.status, 0, run.printed);
+  for (const name of ["stale-branch", "open-pr-a", "open-pr-b"]) assert.match(run.calls, new RegExp(`--name ${name} <- `), `${name} was not tried`);
+  assert.match(run.printed, /these did not get the keys: the preview stale-branch\. Every other target was pushed to/);
+  assert.match(run.printed, /left no WORKOS_COOKIE_PASSWORD_PREVIOUS on the preview open-pr-b/);
 });

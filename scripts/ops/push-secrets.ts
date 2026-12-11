@@ -76,6 +76,18 @@ function push(to: string, args: string[]): void {
 if (target === "deployed") {
   push("the deployed Worker", ["secret", "bulk"]);
 } else {
-  push("the base config of later previews", ["preview", "base-config", "secret", "bulk"]);
-  for (const preview of previews) push(`the preview ${preview}`, ["preview", "secret", "bulk", "--name", preview]);
+  // Every named preview is tried, even after one fails: in the leak procedure a preview skipped because an earlier
+  // name was closed or mistyped would keep the leaked key. The failures are named together at the end.
+  const failed: string[] = [];
+  const attempt = (to: string, args: string[]) => {
+    try {
+      push(to, args);
+    } catch (err) {
+      console.error((err as Error).message);
+      failed.push(to);
+    }
+  };
+  attempt("the base config of later previews", ["preview", "base-config", "secret", "bulk"]);
+  for (const preview of previews) attempt(`the preview ${preview}`, ["preview", "secret", "bulk", "--name", preview]);
+  if (failed.length > 0) throw new Error(`these did not get the keys: ${failed.join("; ")}. Every other target was pushed to. Fix or drop those names and run again`);
 }

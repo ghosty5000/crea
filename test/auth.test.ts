@@ -177,7 +177,7 @@ test("a sealed record that is not an object, or has a field of the wrong type, i
 
 // The first leg of sign-in, as a browser sees it: where it is sent, and the cookie it is given to bring back.
 async function begin(address: string) {
-  const res = await startSignIn(new Request(address), keys);
+  const res = await startSignIn(new Request(address), keys, DEPLOYED);
   const to = new URL(res.headers.get("Location") ?? "");
   const cookie = res.headers.get("Set-Cookie") ?? "";
   return { res, to, cookie };
@@ -646,6 +646,21 @@ test("during a key change the callback seals with the current key, and a bad pre
   for (const short of ["", "short", "x".repeat(31)]) await assert.rejects(callback(short, DEPLOYED), /WORKOS_COOKIE_PASSWORD_PREVIOUS must be set to at least 32 characters/);
   await assert.rejects(callback(PLACEHOLDER, DEPLOYED), /WORKOS_COOKIE_PASSWORD_PREVIOUS is a placeholder/);
   assert.equal((await callback(PLACEHOLDER, DEV)).status, 302, "the local runner accepts a placeholder as the previous key");
+});
+
+test("a bad cookie key stops sign-in before WorkOS is asked anything, so no one-time code is used up (m1-25 evaluator finding)", async (t) => {
+  const origin = ORIGINS[0];
+  const { to, cookie } = await begin(`${origin}/sign-in`);
+  const calls = workos(t, signedIn);
+  for (const bad of [{ WORKOS_COOKIE_PASSWORD_PREVIOUS: "short" }, { WORKOS_COOKIE_PASSWORD_PREVIOUS: PLACEHOLDER }, { WORKOS_COOKIE_PASSWORD: "short" }]) {
+    const badKeys = { ...keys, ...bad };
+    await assert.rejects(startSignIn(new Request(`${origin}/sign-in`), badKeys, DEPLOYED), /WORKOS_COOKIE_PASSWORD/);
+    await assert.rejects(
+      finishSignIn(new Request(`${origin}/callback?code=the-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: pair(cookie) } }), badKeys, DEPLOYED),
+      /WORKOS_COOKIE_PASSWORD/,
+    );
+  }
+  assert.equal(calls.length, 0, "WorkOS was asked to swap a code while a cookie key was bad");
 });
 
 test("a cookie value spelled another way than auth.ts spelled it does not open, though it decodes to the same sealed bytes (m1-25 finding)", async () => {
