@@ -22,6 +22,8 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 | QR codes | `qrcode-generator` | Other QR packages |
 | Deploy tool | `wrangler` | Other deploy tools |
 | Browser tests (test-only, never shipped to users) | `@playwright/test` and `@axe-core/playwright` | Cypress, Selenium, other browser test tools |
+| Lint (development only, never shipped to users) | `oxlint`, with Crea's own rules in `scripts/lint/crea.ts` (the founder's yes with #24) | ESLint, Biome, other linters |
+| Mutation tests (test-only, never shipped to users) | Stryker (`@stryker-mutator/core`). It changes the code on purpose and checks that a test notices (the founder's yes, 9 December 2026). Not installed until a PR in the plan needs it | Other mutation-test packages |
 | Property tests (test-only, never shipped to users) | `fast-check`. It makes up thousands of cases and checks that a rule holds for every one (the founder's yes, 9 December 2026) | Other property-test packages |
 | Code backup and checks on every PR | GitHub, private repository, GitHub Actions, on the GitHub Pro plan (the founder's yes, 4 December 2026) so GitHub can block merges into `main` | A public repository |
 | Error alerts | Sentry | Other error trackers |
@@ -33,6 +35,10 @@ If a task seems to need something that is not listed, stop and ask. Do not add i
 Cost rule: free plans first. The WorkOS sign-in page stays on WorkOS's free address for now. Moving to a paid plan anywhere needs the founder's yes.
 
 Code review: Codex reviews every PR on GitHub, on every push (the founder's yes, 9 December 2026; it replaces CodeRabbit, whose trial ends on 17 December 2026). It reads "Code Review Rules" in `AGENTS.md` and flags only P0 and P1 findings. Judge each finding on its merits. Codex only comments, so `scripts/check-review-gate.ts`, run by `.github/workflows/review-gate.yml` from `main`, posts the `review-gate / codex` status on each PR's latest commit: it passes once Codex has reviewed that commit and none of Codex's P0 or P1 findings is unresolved. A PR merges only when every check is green, `review-gate / codex` passes, and every finding is fixed or answered in the PR with a reason and its conversation resolved. GitHub enforces part of this on `main`, for everyone including the founder: the required checks must pass, the branch must be up to date with `main`, and every conversation must be resolved. When Codex has not reviewed the latest commit, ask for a review with `@codex review` and wait for it.
+
+Nobody checks their own work: the model that wrote a PR never reviews it, and its proof comes from tests and a different reviewer.
+
+Rule files: a PR that changes a protected rule file needs the founder's `founder-approved` label on its final commit. "Protected rule files" in `AGENTS.md` lists them. Agents never add that label.
 
 ## Planned, not built yet
 

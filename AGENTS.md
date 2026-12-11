@@ -23,7 +23,7 @@ Use these words in code, tests and docs, with these meanings. The database names
 - **Organization.** A group that hosts events and sets a publish policy. A student club is the first kind. In code and the database it is always `organization` (table `organizations`, column `organization_id`). The plan and pages also say "team" for the same thing, as in the `create-team` command. Do not add a separate club or team record.
 - **Member.** A person in one organization, with the role `member` or `lead` (table `memberships`). Being a member of one organization says nothing about another.
 - **Lead.** A member whose role is `lead`. A lead approves events, and a lead's own filing publishes at once.
-- **Operator.** The person who runs Crea itself. The operator runs the commands in `scripts/ops/` and reviews pages before review-gated PRs merge. It is not a role inside an organization.
+- **Operator.** The person who runs Crea itself. The operator runs the commands in `scripts/ops/` and reviews pages: by hand before an extra (15, 20, 21) merges, and for the other page PRs from the PR's screenshots and recording before the merge and by hand in the sitting after ("Review-gated PRs" in `PLAN-m1.md`). It is not a role inside an organization.
 - **Event.** One thing an organization puts on, from its first filing until it is taken down (table `events`). Its stage is its `status`.
 - **Status.** One of `pending_approval`, `published` or `taken_down`. A status outside this list is never public.
 - **Proposal.** An event whose status is `pending_approval`. Pages and the old server use this word. It is not a separate record.
@@ -67,7 +67,7 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 The root holds these documents and no others:
 
 - `README.md`, `AGENTS.md`, `STACK.md` and `TODOS.md`.
-- `PLAN-m1.md`, the plan being built. Its "Dependency graph" table names the files that each PR adds or edits. Use that table to decide where a new file goes.
+- `PLAN-m1.md`, the plan being built. Its "Dependency graph" table names the folders, and for PRs already built the files, that each PR may edit. Use that table and the PR's own section to decide where a new file goes. The plan is frozen: "How this plan changes from now on" in it says what a PR may still change there, and what the M2 plan must look like.
 - `DESIGN.md`, once `m1-04-crea-blue-shell` adds it. `STACK.md` and `PLAN-m1.md` name it at the root.
 
 The other files in the root are configuration that a tool reads from there, such as `.gitignore`, `package.json`, `wrangler.jsonc` and the three `tsconfig` files. Leave them in the root.
@@ -86,7 +86,7 @@ These rules are for the model that reviews a PR, which is never the model that w
 
 ### How to review
 
-- Read the PR's own section of `PLAN-m1.md` and its row of "Dependency graph" first. Judge the change against what that section promised, not only against the diff.
+- Read the PR's own section of `PLAN-m1.md` and its row of "Dependency graph" first. Judge the change against what that section promised, not only against the diff. The fold-in PR ("How this plan changes from now on" in `PLAN-m1.md`) has neither: read the `docs/plan-fixes.md` lines it removes instead, and judge each rewritten sentence of the plan against the line that named it.
 - Read each changed file whole, and the code that calls it. Most real findings in Crea's history sat outside the changed lines: a caller that drops an error, a check another file relies on, a plan row that a rule contradicts.
 - Before you post a finding, prove it. Trace the path or run the command. Then write it as a scenario: "If <input or state>, then <what goes wrong>, because <line>." Say what to change. Leave out findings you cannot turn into a scenario.
 - When the PR states how an outside service behaves (WorkOS, Cloudflare, D1, Doppler, GitHub), check the service's own documentation and link it.
@@ -116,6 +116,7 @@ These rules are for the model that reviews a PR, which is never the model that w
 - The words in "Words we use" above, in code, tests and docs.
 - Pages use only Crea Blue tokens from `app/app.css`, respect reduced motion, and pass the design checks.
 - Docs match the code and each other. Flag a rule in one of `AGENTS.md`, `STACK.md`, `PLAN-m1.md` or `docs/` that another contradicts, or that a later PR in the plan could not follow with the files its row allows.
+- `PLAN-m1.md` is frozen. A mistake in it that does not stop this PR being built is not a finding against the PR: ask for one line in `docs/plan-fixes.md`. Raise it as a finding only when the PR cannot be built or checked as the plan stands.
 - A PR that changes a protected rule file (next section) needs the founder's approval. Say so in the review.
 
 ## Protected rule files
