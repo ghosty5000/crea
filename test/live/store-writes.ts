@@ -23,13 +23,29 @@ function save(file: string, text: string): void {
   writeFileSync(join(evidence, file), text);
 }
 
+// The filing process runs in its own process group, so the kills below reach it and its database engine and nothing
+// else. That group is not this script's, so it is stopped here too if this script ends early or is interrupted.
+const running = new Set<number>();
+function stopAll(): void {
+  for (const pid of running) {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {}
+  }
+}
+process.on("exit", stopAll);
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => process.exit(1));
+
 // Starts the filing process in its own process group, so one signal stops it and the database engine it started.
 // Resolves once it has printed `wantFiled` filings (0: once it is ready), or after `afterReadyMs`, whichever is set.
 function runAndKill(stateDir: string, wantFiled: number, afterReadyMs: number): Promise<{ filed: string[]; output: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [join(repo, "test/live/lib/file-loop.ts"), stateDir], { cwd: repo, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    running.add(child.pid!);
     const filed: string[] = [];
     let output = "";
+    // A line can arrive in two chunks, so the part after the last line break waits for the next chunk.
+    let pending = "";
     let killed = false;
     const limit = setTimeout(() => kill(new Error(`the filing process did not get going within 60 seconds: ${output.slice(-500)}`)), 60_000);
     function kill(err?: Error) {
@@ -42,13 +58,16 @@ function runAndKill(stateDir: string, wantFiled: number, afterReadyMs: number): 
       const wait = setInterval(() => {
         if (alive(-child.pid!)) return;
         clearInterval(wait);
+        running.delete(child.pid!);
         if (err) reject(err);
         else resolve({ filed, output });
       }, 50);
     }
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       output += chunk;
-      for (const line of chunk.split("\n")) {
+      const lines = (pending + chunk).split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
         if (line === "ready" && wantFiled === 0) setTimeout(() => kill(), afterReadyMs);
         const id = /^filed ([a-z0-9]{16})$/.exec(line)?.[1];
         if (id) {

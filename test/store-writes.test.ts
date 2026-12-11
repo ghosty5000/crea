@@ -358,11 +358,18 @@ test("property: after any sequence of filings and approvals, every published eve
       assert.equal(await count(db, "form_tokens t", "t.event_id IS NOT NULL AND t.organization_id <> (SELECT organization_id FROM events WHERE id = t.event_id)"), 0);
       // At most one accepted revision per event, and the public page shows exactly the one the event points at.
       assert.equal(await count(db, "(SELECT event_id FROM event_revisions WHERE state = 'accepted' GROUP BY event_id HAVING count(*) > 1)"), 0);
-      for (const id of ids.slice(-6)) {
-        const row = await db.prepare("SELECT o.slug, e.status, r.title FROM events e JOIN organizations o ON o.id = e.organization_id LEFT JOIN event_revisions r ON r.event_id = e.id AND r.number = e.published_revision WHERE e.id = ?").bind(id).first<{ slug: string; status: string; title: string | null }>();
+      // Every event so far: what a guest sees is every field of the revision the event points at, or nothing.
+      for (const id of ids) {
+        const row = await db
+          .prepare(
+            `SELECT o.slug, o.name, e.status, r.title, r.starts_at, r.time_zone, r.place, r.summary FROM events e JOIN organizations o ON o.id = e.organization_id
+             LEFT JOIN event_revisions r ON r.event_id = e.id AND r.number = e.published_revision WHERE e.id = ?`,
+          )
+          .bind(id)
+          .first<{ slug: string; name: string; status: string; title: string | null; starts_at: string; time_zone: string; place: string; summary: string }>();
         assert.ok(row);
-        const shown = await publicEvent(db, row.slug, id);
-        assert.equal(shown?.title ?? null, row.status === "published" ? row.title : null);
+        const expected = row.status === "published" ? { id, title: row.title, starts_at: row.starts_at, time_zone: row.time_zone, place: row.place, summary: row.summary, organization: { slug: row.slug, name: row.name } } : null;
+        assert.deepEqual(await publicEvent(db, row.slug, id), expected);
         for (const other of TEAMS.filter((t) => t.slug !== row.slug)) assert.equal(await publicEvent(db, other.slug, id), null);
       }
     }),
