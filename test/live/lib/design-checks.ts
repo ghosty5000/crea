@@ -19,7 +19,12 @@ const FOCUSABLE =
 
 // A signed-in page's live script passes the session cookie it built, as [{ name, value, url: CREA_URL }]. A page that
 // sends the browser to another address, such as sign-in, fails, because the page asked for was never checked.
-export async function designChecks(address: string, cookies: Parameters<BrowserContext["addCookies"]>[0] = []): Promise<string[]> {
+//
+// Some states of a page have no address of their own: a form that came back with its messages is the answer to a
+// submit. For those the script passes `act`, which is run at each width once the page has loaded and brings the page
+// into the state to check, such as pressing the form's button. `act` throws when the state did not come about, and
+// the page must still be at the address given afterwards, so a submit that left for another page fails here too.
+export async function designChecks(address: string, cookies: Parameters<BrowserContext["addCookies"]>[0] = [], act?: (page: Page) => Promise<void>): Promise<string[]> {
   const browser = await chromium.launch();
   try {
     const failures: string[] = [];
@@ -31,6 +36,11 @@ export async function designChecks(address: string, cookies: Parameters<BrowserC
       await page.goto(address, { waitUntil: "networkidle" });
       if (page.url() !== new URL(address).href) return [`${address} went to ${page.url()}, so it was not checked`];
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      if (act) {
+        await act(page);
+        if (page.url() !== new URL(address).href) return [`${address} went to ${page.url()} when the script acted on it, so it was not checked`];
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      }
       const found = [
         ...(await page.evaluate(pageChecks, { tokens: TOKENS, primary: PRIMARY, focusable: FOCUSABLE })),
         ...(await focusChecks(page)),

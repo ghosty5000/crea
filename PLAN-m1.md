@@ -646,27 +646,27 @@ Depends on
 - [ ] `m1-10-events-home` merged.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table. (`SCOPE_BASE=<the merge of m1-08, m1-12 and m1-10> npm run check-scope` passes. `app/lib/rules.ts` and `app/lib/store.ts`, both protected, are changed: see `docs/plan-fixes.md`.)
 
 Change
-- [ ] This PR also ticks the boxes marked (11) under `m1-17-time-zones` and `m1-18-any-text`: the form turns a typed local time into an exact moment, and holds the text limits.
-- [ ] `/o/<slug>/events/new` has title, when, where, summary and one button, labelled "Propose" or "Publish" by the rule. Submitting calls `fileEvent` and lands on `/o/<slug>/events/<id>`, the host view, whose status line reads "Sent to a lead" or "Published". A field error returns the form with what was typed and one message per field.
+- [x] This PR also ticks the boxes marked (11) under `m1-17-time-zones` and `m1-18-any-text`: the form turns a typed local time into an exact moment, and holds the text limits.
+- [x] `/o/<slug>/events/new` has title, when, where, summary and one button, labelled "Propose" or "Publish" by the rule. Submitting calls `fileEvent` and lands on `/o/<slug>/events/<id>`, the host view, whose status line reads "Sent to a lead" or "Published". A field error returns the form with what was typed and one message per field. ("When" is a date and time with a Time zone picker beside it. Where only leads may propose, a member gets a 403 page and no form. The rest of what the plan left open is in `docs/plan-fixes.md`.)
 
 Result
-- [ ] A member fills four fields, presses Propose, and sees their event with "Sent to a lead".
+- [x] A member fills four fields, presses Propose, and sees their event with "Sent to a lead". (In a real browser, with a session the live script seals: `test/live/propose.ts`, `memberLanded`.)
 
 Verification
 
 Unit
-- [ ] A lead's filing lands as published; a member's as pending (finding 1).
-- [ ] Filing "Winter screening" twice makes two events with two addresses (finding 4).
-- [ ] The same form submitted twice with one token makes one event.
-- [ ] An empty title returns 400, the form, the other three typed values, and a `role="alert"` message.
+- [x] A lead's filing lands as published; a member's as pending (finding 1).
+- [x] Filing "Winter screening" twice makes two events with two addresses (finding 4).
+- [x] The same form submitted twice with one token makes one event.
+- [x] An empty title returns 400, the form, the other three typed values, and a `role="alert"` message. (All in `test/propose.test.ts`, through the real route modules on a local D1.)
 
 Live
-- [ ] `test/live/propose.ts` (finding 9; this is the `live-file` script `docs/plans/finished/PLAN-login.md` named) signs in as a member with a self-sealed cookie, files an event, and reads it back on the host view and in the lead's "Needs your approval".
-- [ ] Design: the New event form, the form with field errors, and the host view pass the design checks at 375 px and 1280 px.
-- [ ] Skill: `features/propose.md` is added, and `verify.ts drive propose` passes with its evidence kept after cleanup.
+- [x] `test/live/propose.ts` (finding 9; this is the `live-file` script `docs/plans/finished/PLAN-login.md` named) signs in as a member with a self-sealed cookie, files an event, and reads it back on the host view and in the lead's "Needs your approval". (It also proves the lead's own filing publishes at once and opens on the public page, a member of a "leads only" team is refused, and a form sent twice makes one event.)
+- [x] Design: the New event form, the form with field errors, and the host view pass the design checks at 375 px and 1280 px. (Also the "only leads" page, the published host view and the Events page with its rows as links.)
+- [x] Skill: `features/propose.md` is added, and `verify.ts drive propose` passes with its evidence kept after cleanup. (Passed on 11 December 2026 with the placeholder cookie password, on a copy of the worktree with its own installed packages, so the pages ran their scripts; 24 evidence files kept after `cleanup`.)
 
 Operator review
 - [ ] The operator has proposed an event in the browser, in the sitting for its step.
@@ -828,47 +828,47 @@ Not a PR since 9 December 2026. The number in brackets on each box is the PR tha
 Change
 - [x] (05) Every start time is saved as an exact moment in UTC with the event's zone beside it, and the store refuses a zone the platform does not know.
 - [x] (12) `time.ts` shows a moment in the event's zone with the zone named, for example "7:00 PM Eastern Time" (R17), using the platform's `Intl` and no package.
-- [ ] (11) `time.ts` turns a typed local date and time plus the team's zone into an instant. A local time that does not exist (clocks go forward) or happens twice (clocks go back) returns the form with a message. The New event form names the zone beside the field.
+- [x] (11) `time.ts` turns a typed local date and time plus the team's zone into an instant. A local time that does not exist (clocks go forward) or happens twice (clocks go back) returns the form with a message. The New event form names the zone beside the field. (`instantOf` in `app/lib/time.ts`. The zone is a picker that starts on the team's zone: `docs/plan-fixes.md`.)
 - [ ] (10) The Events page shows times the same way.
 
 Result
-- [ ] (11) Film Club's event reads "7:00 PM Eastern Time" and Tokyo Makers' reads "7:00 PM Japan Standard Time", each stored as the right instant.
+- [x] (11) Film Club's event reads "7:00 PM Eastern Time" and Tokyo Makers' reads "7:00 PM Japan Standard Time", each stored as the right instant. (`test/live/time-zones.ts`, whose two teams are named Film Society and Tokyo Crafts.)
 
 Verification
 
 Unit
-- [ ] (11) 19:00 on 20 December 2026 in `America/New_York` is `2026-12-21T00:00:00Z`. The same wall time in `Asia/Tokyo` is `2026-12-20T10:00:00Z` (finding 6).
-- [ ] (11) 02:30 on 14 March 2027 in New York is rejected as not existing. 01:30 on 7 November 2027 is rejected as happening twice.
+- [x] (11) 19:00 on 20 December 2026 in `America/New_York` is `2026-12-21T00:00:00Z`. The same wall time in `Asia/Tokyo` is `2026-12-20T10:00:00Z` (finding 6).
+- [x] (11) 02:30 on 14 March 2027 in New York is rejected as not existing. 01:30 on 7 November 2027 is rejected as happening twice. (`test/time.test.ts`, with a fast-check property over every zone the platform lists, and through the form in `test/propose.test.ts`.)
 - [x] (05) `createOrganization`, which `create-team` calls, refuses a zone the platform does not know.
-- [ ] (11) No source file contains a zone name outside tests and the dev seed.
+- [x] (11) No source file contains a zone name outside tests and the dev seed. (`test/time.test.ts`, on `app/`, `workers/`, `scripts/` and `migrations/`, comments left out: `docs/plan-fixes.md`.)
 
 Live
-- [ ] (11) `test/live/time-zones.ts` files one event per team at the same wall time and reads both public pages. Pass predicate: each page names its own zone and the two `datetime` attributes differ by 14 hours.
-- [ ] (11) Skill: `features/time-zones.md` is added, and `verify.ts drive time-zones` passes with its evidence kept after cleanup.
+- [x] (11) `test/live/time-zones.ts` files one event per team at the same wall time and reads both public pages. Pass predicate: each page names its own zone and the two `datetime` attributes differ by 14 hours.
+- [x] (11) Skill: `features/time-zones.md` is added, and `verify.ts drive time-zones` passes with its evidence kept after cleanup. (Passed on 11 December 2026, as for `propose`; 7 evidence files kept.)
 
 ### m1-18-any-text (folded into 11 and 12)
 
 Not a PR since 9 December 2026. The number in brackets on each box is the PR that ticks it.
 
 Change
-- [ ] (11) Limits counted in characters as a person sees them: title 200, place 200, summary 5,000 (R11). Over a field limit: the form returns with everything typed and a message on that field. Over 64 KB for the whole request: a styled page saying the form was too long.
+- [x] (11) Limits counted in characters as a person sees them: title 200, place 200, summary 5,000 (R11). Over a field limit: the form returns with everything typed and a message on that field. Over 64 KB for the whole request: a styled page saying the form was too long.
 - [x] (12) People's text is rendered through `UserText`, which sets `dir="auto"` so right-to-left scripts display correctly (R17). The type stack falls back to the device's fonts.
 
 Result
-- [ ] (11) An event titled "冬の上映会", one titled "Зимний показ" and one titled "عرض الشتاء" each save and show correctly, the Arabic one right to left.
+- [x] (11) An event titled "冬の上映会", one titled "Зимний показ" and one titled "عرض الشتاء" each save and show correctly, the Arabic one right to left. (`test/live/any-text.ts`: the browser lays the Arabic heading out right to left.)
 
 Verification
 
 Unit
-- [ ] (11) The three titles above and "Café ☕ night" are accepted and stored unchanged (finding 5).
-- [ ] (11) A 460-character Japanese summary is accepted. It is over 1,300 bytes and under the limit.
-- [ ] (11) A 5,001-character summary returns the form containing all 5,001 characters and the other three fields.
-- [ ] (11) A 65 KB body returns 413 with the shell around it.
-- [ ] (11) A title that is only spaces or only control characters is rejected.
+- [x] (11) The three titles above and "Café ☕ night" are accepted and stored unchanged (finding 5).
+- [x] (11) A 460-character Japanese summary is accepted. It is over 1,300 bytes and under the limit.
+- [x] (11) A 5,001-character summary returns the form containing all 5,001 characters and the other three fields.
+- [x] (11) A 65 KB body returns 413 with the shell around it.
+- [x] (11) A title that is only spaces or only control characters is rejected. (All five in `test/propose.test.ts`.)
 
 Live
-- [ ] (11) `test/live/any-text.ts` files the three titles and reads each public page. Pass predicate: the title appears byte-for-byte and the Arabic heading carries `dir="auto"`.
-- [ ] (11) Skill: `features/any-text.md` is added, and `verify.ts drive any-text` passes with its evidence kept after cleanup.
+- [x] (11) `test/live/any-text.ts` files the three titles and reads each public page. Pass predicate: the title appears byte-for-byte and the Arabic heading carries `dir="auto"`.
+- [x] (11) Skill: `features/any-text.md` is added, and `verify.ts drive any-text` passes with its evidence kept after cleanup. (Passed on 11 December 2026, as for `propose`; 11 evidence files kept.)
 
 ## Chunk 6, second part
 

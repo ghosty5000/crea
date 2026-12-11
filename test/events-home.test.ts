@@ -162,6 +162,32 @@ test("the page for team A contains no title from team B, for its lead and its me
   assert.ok(!tokyo.html.includes(LONG_TITLE) && !tokyo.html.includes("عرض أفلام الشتاء"));
 });
 
+// m1-11-propose (docs/plan-fixes.md): each event's title on the Events page links to its host view.
+test("each row is one link to the event's host view, and every such link opens for the person who sees it", async () => {
+  const host = await modules.load("routes/event.tsx");
+  assert.ok(host.loader);
+  for (const [userId, ids] of [
+    ["user_ana", ["film_pending", "film_published"]],
+    ["user_zoe", ["film_pending", "film_down", "film_published"]],
+  ] as const) {
+    const { html } = await eventsPage("film-club", userId);
+    const rows = [...html.slice(html.indexOf("<main")).matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map((m) => m[1]);
+    const links = rows.map((row) => row.match(/^<a [^>]*href="([^"]*)"[^>]*>(.*)<\/a>$/s));
+    // Every row is a link and nothing else, and the links are the host views of the events this person is shown.
+    assert.ok(links.every(Boolean), html);
+    assert.deepEqual(links.map((link) => link?.[1]).sort(), ids.map((id) => `/o/film-club/events/${id}`).sort());
+    // The title is inside the link, so the title is what a person presses.
+    const pending = links.find((link) => link?.[1] === "/o/film-club/events/film_pending");
+    assert.match(pending?.[2] ?? "", new RegExp(`<p dir="auto"[^>]*>${LONG_TITLE}</p>`));
+    // No link on the page leads to a refusal: the host view answers each one for this person.
+    for (const link of links) {
+      const id = link?.[1].split("/").at(-1);
+      const answer = (await host.loader({ request: asking(link?.[1] ?? "", await cookieFor(userId, PASSWORD)), params: { slug: "film-club", id }, context: {} })) as { data: { event: { id: string } } };
+      assert.equal(answer.data.event.id, id);
+    }
+  }
+});
+
 test("a row's time is short, in the event's own zone, with the zone named", () => {
   // Seen from another year, so the year is shown.
   const in2025 = new Date("2025-06-01T00:00:00.000Z");

@@ -63,33 +63,35 @@ export function meta({ loaderData }: Route.MetaArgs) {
 // status this release does not know are label-2, the grey DESIGN.md gives to meta; label-3 is for disabled things.
 const DOT: Record<HomeStatus, string> = { pending_approval: "bg-orange", published: "bg-green", taken_down: "bg-label-2", other: "bg-label-2" };
 
-function EventRow({ row }: { row: Row }) {
-  // A two-line row: the event's name, then when it is, and under "Your proposals" its status. Rows open nothing yet:
-  // the host view of an event comes with m1-11-propose. The title starts its own line whatever its direction, so a
-  // right-to-left title sits above its date.
+function EventRow({ row, home }: { row: Row; home: string }) {
+  // A two-line row: the event's name, then when it is, and under "Your proposals" its status. The row is one link to
+  // the event's host view, so the whole row can be pressed and is one stop for the Tab key. The title starts its own
+  // line whatever its direction, so a right-to-left title sits above its date.
   return (
-    <li className="flex min-h-[72px] flex-col justify-center gap-1 py-3 rule-b">
-      <UserText as="p" className="self-start t-headline name wrap-anywhere">
-        {row.title}
-      </UserText>
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 t-sub text-label-2">
-        <time dateTime={row.when.instant} className="tnum">
-          {row.when.text}
-        </time>
-        {row.statusWords === null ? null : (
-          <span className="inline-flex items-center gap-2" data-status={row.status}>
-            <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT[row.status]}`} />
-            {row.statusWords}
-          </span>
-        )}
-      </p>
+    <li className="rule-b">
+      <Link to={`${home}/events/${row.id}`} className="flex min-h-[72px] flex-col justify-center gap-1 py-3">
+        <UserText as="p" className="self-start t-headline name wrap-anywhere">
+          {row.title}
+        </UserText>
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 t-sub text-label-2">
+          <time dateTime={row.when.instant} className="tnum">
+            {row.when.text}
+          </time>
+          {row.statusWords === null ? null : (
+            <span className="inline-flex items-center gap-2" data-status={row.status}>
+              <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT[row.status]}`} />
+              {row.statusWords}
+            </span>
+          )}
+        </p>
+      </Link>
     </li>
   );
 }
 
 // A section: its name, a hairline to its count, then its rows between hairlines. An empty section is not shown, as in
 // the founder's prototype.
-function Section({ id, title, rows }: { id: string; title: string; rows: Row[] }) {
+function Section({ id, title, rows, home }: { id: string; title: string; rows: Row[]; home: string }) {
   if (rows.length === 0) return null;
   return (
     <section aria-labelledby={id} className="mt-8">
@@ -104,7 +106,7 @@ function Section({ id, title, rows }: { id: string; title: string; rows: Row[] }
       </div>
       <ul className="rule-t">
         {rows.map((row) => (
-          <EventRow key={row.id} row={row} />
+          <EventRow key={row.id} row={row} home={home} />
         ))}
       </ul>
     </section>
@@ -130,9 +132,9 @@ export default function Team({ loaderData }: Route.ComponentProps) {
           </div>
         ) : (
           <>
-            {needsApproval ? <Section id="needs-approval" title="Needs your approval" rows={needsApproval} /> : null}
-            <Section id="your-proposals" title="Your proposals" rows={yours} />
-            <Section id="published" title="Published" rows={published} />
+            {needsApproval ? <Section id="needs-approval" title="Needs your approval" rows={needsApproval} home={home} /> : null}
+            <Section id="your-proposals" title="Your proposals" rows={yours} home={home} />
+            <Section id="published" title="Published" rows={published} home={home} />
           </>
         )}
       </div>

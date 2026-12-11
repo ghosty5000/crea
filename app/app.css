@@ -182,6 +182,17 @@ body {
   .label-rule { height: 1px; }
 }
 
+/* The acknowledgement after an action (docs/ui.md, "Motion"): the line that names what just happened arrives once,
+   in 160 ms, on the page the form redirects to and on no other load. The words are in the server's HTML and end fully
+   shown, so a browser that plays no animation shows them as they are. Under reduced motion nothing moves: the line
+   only fades in. The technique is React Bits' BlurText, without its package and without the blur (docs/ui-log/). */
+@keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+@keyframes arrive-still { from { opacity: 0; } }
+@utility arrive {
+  animation: arrive var(--dur-state) var(--ease-out) both;
+  @media (prefers-reduced-motion: reduce) { animation-name: arrive-still; }
+}
+
 /* The one primary on a page: action blue, white words, no shadow. */
 @utility btn-primary {
   background: var(--color-action);
