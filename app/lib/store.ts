@@ -9,6 +9,7 @@
 //
 // Guests get publicEvent, which can return nothing but a published event's published, accepted revision (hard limit 6).
 import { batch } from "./db.ts";
+import { approve, file } from "./rules.ts";
 import type { ApprovalPolicy, Role } from "./rules.ts";
 
 // The lists the database leaves to this file (see migrations/0001_base.sql). A stored value outside a list was
@@ -350,4 +351,163 @@ export async function addMember(db: D1Database, organizationId: string, input: N
     throw err;
   }
   return { member: { workos_user_id, organization_id: organizationId, role: role as Role, name }, created: true };
+}
+
+// How long a form shown to a person stays good for one submit.
+export const FORM_TOKEN_MINUTES = 60;
+
+// A token for one form shown to one person in one organization. The form sends it back, and fileEvent uses it to
+// make sure a form sent twice makes one event. 32 random characters, so it cannot be guessed.
+export async function newFormToken(access: OrgAccess, now = new Date()): Promise<string> {
+  const token = newId() + newId();
+  const expires = new Date(now.getTime() + FORM_TOKEN_MINUTES * 60_000).toISOString();
+  await Access.db(access)
+    .prepare("INSERT INTO form_tokens (token, organization_id, workos_user_id, expires_at) VALUES (?, ?, ?, ?)")
+    .bind(token, access.organization.id, access.member.workos_user_id, expires)
+    .run();
+  return token;
+}
+
+export type NewEvent = { title: string; starts_at: string; place: string; summary: string; time_zone?: string };
+
+// Why a write was not made. "token" is a form token that is unknown, another person's or another team's;
+// "expired" is one past its hour, which the person fixes by opening the form again.
+export type FileRefusal = "not_allowed" | "token" | "expired";
+export type Filed = { ok: true; id: string; status: string; replay: boolean } | { ok: false; reason: FileRefusal };
+
+const TEXT_LIMITS = { title: 200, place: 200, summary: 2000 } as const;
+
+// Checks a filing's fields as unknown, because a form may send anything, and returns them with the time zone settled.
+function checkedEvent(input: NewEvent, defaultZone: string): Required<NewEvent> {
+  const given: Record<string, unknown> = typeof input === "object" && input !== null ? { ...input } : {};
+  const { title, starts_at, place, summary } = given;
+  const time_zone = given.time_zone ?? defaultZone;
+  if (typeof title !== "string" || title.trim() === "" || [...title].length > TEXT_LIMITS.title) throw new Refusal(`title must be 1 to ${TEXT_LIMITS.title} characters`);
+  if (!isInstant(starts_at)) throw new Refusal("starts_at must be one moment in UTC, shaped 2026-12-21T00:00:00.000Z");
+  if (typeof place !== "string" || [...place].length > TEXT_LIMITS.place) throw new Refusal(`place must be at most ${TEXT_LIMITS.place} characters`);
+  if (typeof summary !== "string" || [...summary].length > TEXT_LIMITS.summary) throw new Refusal(`summary must be at most ${TEXT_LIMITS.summary} characters`);
+  if (!isTimeZone(time_zone)) throw new Refusal(`time_zone ${JSON.stringify(time_zone)} is not an IANA time zone name this platform knows`);
+  return { title, starts_at, place, summary, time_zone };
+}
+
+type TokenRow = { organization_id: string; workos_user_id: string; expires_at: string; used_at: string | null; event_id: string | null };
+
+// What a token says about a filing by this person in this organization: the event it already made, a refusal, or
+// that it is good for one new filing.
+async function tokenFor(access: OrgAccess, token: string, now: Date): Promise<Filed | "unused"> {
+  if (!isId(token) || token.length > 64) return { ok: false, reason: "token" };
+  const db = Access.db(access);
+  const row = await db.prepare("SELECT organization_id, workos_user_id, expires_at, used_at, event_id FROM form_tokens WHERE token = ?").bind(token).first<TokenRow>();
+  if (!row || row.organization_id !== access.organization.id || row.workos_user_id !== access.member.workos_user_id) return { ok: false, reason: "token" };
+  if (row.event_id !== null) {
+    const status = await db.prepare("SELECT status FROM events WHERE organization_id = ? AND id = ?").bind(access.organization.id, row.event_id).first<string>("status");
+    if (status !== null) return { ok: true, id: row.event_id, status, replay: true };
+  }
+  if (row.used_at !== null) return { ok: false, reason: "token" };
+  if (row.expires_at <= now.toISOString()) return { ok: false, reason: "expired" };
+  return "unused";
+}
+
+// Files an event for the person the access is for: the event, its first revision, its one history row and the used
+// form token, in one batch. A member's filing under the "lead" policy is a proposed revision and a pending event. A
+// lead's, or anyone's under a null policy, is an accepted revision and a published event that points at it.
+//
+// Every statement after the first only acts when the event the first one saved is there, and the first only saves
+// when the token is still unused, unexpired and this person's. D1 runs the batch as one transaction, so two submits
+// of one form that race each other cannot both file: the second finds the token used and saves nothing, and is told
+// about the event the first one made. A statement that fails rolls the whole batch back.
+export async function fileEvent(access: OrgAccess, input: NewEvent, token: string, now = new Date()): Promise<Filed> {
+  const fields = checkedEvent(input, access.organization.time_zone);
+  const filing = file(access.organization, access.member, fields);
+  if ("refused" in filing) return { ok: false, reason: "not_allowed" };
+  const found = await tokenFor(access, token, now);
+  if (found !== "unused") return found;
+  const db = Access.db(access);
+  const [org, user, id, at] = [access.organization.id, access.member.workos_user_id, newId(), now.toISOString()];
+  const saved = "EXISTS (SELECT 1 FROM events WHERE organization_id = ?1 AND id = ?2)";
+  const statements: [D1PreparedStatement, ...D1PreparedStatement[]] = [
+    db
+      .prepare(
+        `INSERT INTO events (id, organization_id, created_by, status, created_at)
+         SELECT ?1, ?2, ?3, 'pending_approval', ?4
+         WHERE EXISTS (SELECT 1 FROM form_tokens WHERE token = ?5 AND organization_id = ?2 AND workos_user_id = ?3 AND used_at IS NULL AND expires_at > ?4)`,
+      )
+      .bind(id, org, user, at, token),
+    db
+      .prepare(
+        `INSERT INTO event_revisions (organization_id, event_id, number, state, based_on, title, starts_at, time_zone, place, summary, created_by, decided_by, decided_at, created_at)
+         SELECT ?1, ?2, 1, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 WHERE ${saved}`,
+      )
+      .bind(org, id, filing.state, fields.title, fields.starts_at, fields.time_zone, fields.place, fields.summary, user, filing.decided_by, filing.decided_by === null ? null : at, at),
+  ];
+  if (filing.status === "published") {
+    statements.push(db.prepare(`UPDATE events SET published_revision = 1, status = 'published' WHERE organization_id = ?1 AND id = ?2`).bind(org, id));
+  }
+  statements.push(
+    db
+      .prepare(`INSERT INTO history (organization_id, event_id, revision_number, action, actor_kind, actor_id, at) SELECT ?1, ?2, 1, ?3, 'person', ?4, ?5 WHERE ${saved}`)
+      .bind(org, id, filing.status === "published" ? "published" : "proposed", user, at),
+    db.prepare(`UPDATE form_tokens SET used_at = ?3, event_id = ?2 WHERE token = ?4 AND organization_id = ?1 AND ${saved}`).bind(org, id, at, token),
+  );
+  const [created] = await batch(db, statements);
+  if (created.meta.changes === 1) return { ok: true, id, status: filing.status, replay: false };
+  // The token changed between the read and the batch: used by a submit that raced this one, or expired just now.
+  const after = await tokenFor(access, token, now);
+  return after === "unused" ? { ok: false, reason: "token" } : after;
+}
+
+export type ApproveRefusal = "not_allowed" | "not_found" | "stale";
+export type Approved = { ok: true; status: "published"; published_revision: number; replay: boolean } | { ok: false; reason: ApproveRefusal };
+
+// A lead accepts one revision of an event of their organization. In one batch it marks that revision accepted with
+// who decided and when, points the event at it and sets it published, marks the revision it replaces as replaced, and
+// writes one accepted history row. rules.approve decides; this reads the rows it needs and writes what it allows.
+//
+// Every statement repeats the conditions the read checked, so a change that lands between the read and the batch
+// (another lead's approval, a take-down) makes the first statement change nothing, and the rest act only on what the
+// first one changed. The approval is then reported as stale, and nothing was written.
+export async function approveEvent(access: OrgAccess, eventId: string, revisionNumber: number, now = new Date()): Promise<Approved> {
+  if (!isId(eventId) || !Number.isInteger(revisionNumber) || revisionNumber < 1) return { ok: false, reason: "not_found" };
+  const db = Access.db(access);
+  const org = access.organization.id;
+  const [eventRows, revisionRows] = await batch(db, [
+    db.prepare("SELECT organization_id, status, published_revision FROM events WHERE organization_id = ? AND id = ?").bind(org, eventId),
+    db.prepare("SELECT number, state, based_on, decided_by FROM event_revisions WHERE organization_id = ? AND event_id = ? AND number = ?").bind(org, eventId, revisionNumber),
+  ]);
+  const event = (eventRows.results as { organization_id: string; status: string; published_revision: number | null }[])[0];
+  const revision = (revisionRows.results as { number: number; state: string; based_on: number | null; decided_by: string | null }[])[0];
+  if (!event || !revision) return { ok: false, reason: "not_found" };
+  const decision = approve(event, revision, access.member);
+  if ("refused" in decision) return { ok: false, reason: access.member.role === "lead" ? "stale" : "not_allowed" };
+  if (decision.replay) return { ok: true, status: "published", published_revision: revision.number, replay: true };
+  const [lead, at, before] = [access.member.workos_user_id, now.toISOString(), event.published_revision];
+  // This revision, accepted by this lead at this moment: true only after the first statement below changed it.
+  const accepted = "EXISTS (SELECT 1 FROM event_revisions WHERE organization_id = ?1 AND event_id = ?2 AND number = ?3 AND state = 'accepted' AND decided_by = ?4 AND decided_at = ?5)";
+  const statements: [D1PreparedStatement, ...D1PreparedStatement[]] = [
+    db
+      .prepare(
+        `UPDATE event_revisions SET state = 'accepted', decided_by = ?4, decided_at = ?5
+         WHERE organization_id = ?1 AND event_id = ?2 AND number = ?3 AND state = 'proposed' AND based_on IS ?6
+           AND EXISTS (SELECT 1 FROM events WHERE organization_id = ?1 AND id = ?2 AND published_revision IS ?6 AND status IN ('pending_approval', 'published'))`,
+      )
+      .bind(org, eventId, revision.number, lead, at, before),
+    db
+      .prepare(`UPDATE events SET published_revision = ?3, status = 'published' WHERE organization_id = ?1 AND id = ?2 AND published_revision IS ?6 AND ${accepted}`)
+      .bind(org, eventId, revision.number, lead, at, before),
+  ];
+  if (before !== null) {
+    statements.push(
+      db
+        .prepare(`UPDATE event_revisions SET state = 'replaced' WHERE organization_id = ?1 AND event_id = ?2 AND number = ?6 AND ${accepted}`)
+        .bind(org, eventId, revision.number, lead, at, before),
+    );
+  }
+  statements.push(
+    db
+      .prepare(`INSERT INTO history (organization_id, event_id, revision_number, action, actor_kind, actor_id, at) SELECT ?1, ?2, ?3, 'accepted', 'person', ?4, ?5 WHERE ${accepted}`)
+      .bind(org, eventId, revision.number, lead, at),
+  );
+  const [changed] = await batch(db, statements);
+  if (changed.meta.changes !== 1) return { ok: false, reason: "stale" };
+  return { ok: true, status: "published", published_revision: revision.number, replay: false };
 }
