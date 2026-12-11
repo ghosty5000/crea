@@ -259,3 +259,16 @@ test("for any history of adding and removing, a request passes exactly when it h
   );
   assert.ok((await count(db, "membership_changes", "action = 'removed'")) > 0, "no made-up history removed anyone, so the removed case was never tried");
 });
+
+// Independent evaluator, P2-3: the gate must hand the build flag to the session reader, so a deployed build refuses a
+// session sealed with a placeholder password, which anyone can read in checks.yml.
+test("in a deployed build the gate refuses a placeholder cookie password, and in a development build it uses it", async () => {
+  const placeholder = "a-placeholder-cookie-password-of-32-chars";
+  const session = { userId: "user_ana", email: "ana@example.com", sessionId: "session_ana" };
+  // Sealed as the local runner seals it: a development build.
+  const cookie = pair(await sessionCookie(session, placeholder, new URL(ORIGIN), true));
+  const placeholderEnv = { ...env, WORKOS_COOKIE_PASSWORD: placeholder };
+  await assert.rejects(gate(asking("/o/film-club", cookie), "film-club", placeholderEnv, false), /placeholder/);
+  const passed = await gate(asking("/o/film-club", cookie), "film-club", placeholderEnv, true);
+  assert.equal(passed.access.member.role, "lead");
+});

@@ -70,6 +70,26 @@ test("a person whose latest change in that organization is `removed` is not adde
   assert.equal((await accessFor(db, "user_rex", film.slug))?.member.name, "Rex");
 });
 
+// Independent evaluator, P2-1: the WorkOS membership left behind by a removal can still name the old role.
+test("a person let back in by an `invited` row gets the role that row names, not the one WorkOS still holds", async () => {
+  const film = await team();
+  await db.batch([memberInsert(db, film.id, "user_rae", "lead", "Rae"), changeInsert(db, film.id, "user_rae", "added", "lead"), ...removal(db, film.id, "user_rae")]);
+  await db.batch([changeInsert(db, film.id, "user_rae", "invited", "member")]);
+  assert.equal(await addMemberFromWorkos(db, film.workos, { workos_user_id: "user_rae", role: "lead", name: "Rae" }, NOW), "added");
+  assert.deepEqual((await memberships(film.id, "user_rae")).results.map((r) => r.role), ["member"]);
+  assert.deepEqual((await changes(film.id, "user_rae")).at(-1), { action: "added", role: "member", actor_kind: "person", actor_id: "user_rae", at: "2026-12-11T09:30:00.000Z" });
+});
+
+// Independent evaluator, P2-2: a removal spelled another way by hand still stands.
+test("a removal stands whatever its letter case or spaces", async () => {
+  const film = await team();
+  for (const [i, spelled] of ["Removed", "REMOVED", " removed", "removed "].entries()) {
+    const userId = `user_spelled_${i}`;
+    await db.batch([changeInsert(db, film.id, userId, "added", "member"), changeInsert(db, film.id, userId, spelled, null)]);
+    assert.equal(await addMemberFromWorkos(db, film.workos, { workos_user_id: userId, role: "member", name: "Someone" }, NOW), "removed", spelled);
+  }
+});
+
 test("a removal counts only for the person and the organization it names", async () => {
   const [film, tokyo] = [await team("Film Club"), await team("Tokyo Makers")];
   await db.batch([changeInsert(db, film.id, "user_rex", "removed"), changeInsert(db, tokyo.id, "user_kim", "removed")]);

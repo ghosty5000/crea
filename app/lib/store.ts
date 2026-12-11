@@ -379,7 +379,9 @@ export type Joined = "added" | "already_a_member" | "removed" | "no_such_team";
 // For the sign-in callback only: gives the person WorkOS says signed in a membership in the team WorkOS says they
 // are on, named by WorkOS's organization id. It never adds a person whose latest membership_changes row in that team
 // is `removed`, so a WorkOS membership left behind by a removal step that failed cannot let them back in. An `invited`
-// row after the removal, which the operator's invite command writes, is what lets them in again.
+// row after the removal, which the operator's invite command writes, is what lets them in again, with the role that row
+// names: a WorkOS membership left behind by the removal may still say `lead` when the operator invited a member.
+// "removed" is matched whatever its letter case or spaces, so a row written by hand cannot slip past by spelling.
 //
 // The membership and its membership_changes row are saved in one batch. The first statement saves only when the
 // person has no row and their latest change is not a removal, and the second only when the first saved its one row.
@@ -399,18 +401,21 @@ export async function addMemberFromWorkos(db: D1Database, workosOrgId: string, i
   const [saved] = await batch(db, [
     db
       .prepare(
-        `INSERT INTO memberships (organization_id, workos_user_id, role, name, created_at)
-         SELECT ?1, ?2, ?3, ?4, ?5
+        `WITH latest AS (SELECT lower(trim(action)) AS action, role FROM membership_changes
+                         WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1)
+         INSERT INTO memberships (organization_id, workos_user_id, role, name, created_at)
+         SELECT ?1, ?2, coalesce((SELECT role FROM latest WHERE action = 'invited' AND role IN ('lead', 'member')), ?3), ?4, ?5
          WHERE NOT EXISTS (SELECT 1 FROM memberships WHERE organization_id = ?1 AND workos_user_id = ?2)
-           AND coalesce((SELECT action FROM membership_changes WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1), '') <> 'removed'`,
+           AND coalesce((SELECT action FROM latest), '') <> 'removed'`,
       )
       .bind(organizationId, workos_user_id, role, name, at),
     db
       .prepare(
         `INSERT INTO membership_changes (organization_id, workos_user_id, action, role, actor_kind, actor_id, at)
-         SELECT ?1, ?2, 'added', ?3, 'person', ?2, ?4 WHERE changes() = 1`,
+         SELECT ?1, ?2, 'added', (SELECT role FROM memberships WHERE organization_id = ?1 AND workos_user_id = ?2), 'person', ?2, ?3
+         WHERE changes() = 1`,
       )
-      .bind(organizationId, workos_user_id, role, at),
+      .bind(organizationId, workos_user_id, at),
   ]);
   if (saved.meta.changes === 1) return "added";
   const there = await db.prepare("SELECT 1 AS there FROM memberships WHERE organization_id = ? AND workos_user_id = ?").bind(organizationId, workos_user_id).first<number>("there");
