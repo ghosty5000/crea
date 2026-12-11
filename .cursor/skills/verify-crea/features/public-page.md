@@ -13,6 +13,9 @@ A guest with no account opens `/o/<slug>/e/<event id>` and sees a published even
 - `no-cookie-read`: a request with a session cookie gets the same page, byte for byte, as one without.
 - `not-available`: pending, taken down, a status this release does not know, an unknown id, and a right id under another team's slug all answer the same 404 page (`test/public-page.test.ts`). The live script checks the pending event and an unknown id.
 - `design-checks`: the public page and the "not available" page pass `designChecks` at 375 and 1280 px.
+- `tab-title`: the published page's tab reads "<event name> · <organization> · Crea" and every 404 reads "Event not available · Crea", with one `<title>` in the document. The live script checks both in the browser; `test/public-page.test.ts` checks the route's `meta` for a hidden event, an unknown id and another team's slug.
+- `summary-lines`: each line of the summary is its own `dir="auto"` paragraph, so an Arabic line under an English one reads right to left; a blank line keeps its height (`test/public-page.test.ts`).
+- `repeated-hour`: in the hour that happens twice when clocks go back, the zone is named in full ("1:30 AM Eastern Daylight Time" or "Eastern Standard Time"); every other hour keeps the everyday name (`test/time.test.ts`).
 - `no-host-controls`: neither page has a form, a button, Sign out, New event, Approve or Propose (`test/public-page.test.ts`).
 
 ## How to get to it (user POV)

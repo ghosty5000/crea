@@ -35,3 +35,14 @@ test("the words use plain spaces only", () => {
 test("a value that is not a moment is refused", () => {
   assert.throws(() => showTime("not a time", "America/New_York"), RangeError);
 });
+
+// On 7 November 2027 New York's clocks go back, so 1:30 AM happens twice. "Eastern Time" would fit both; the name
+// that says which one is shown instead. An hour that happens once keeps the everyday name.
+test("in the hour that happens twice the zone name says which one, and other hours keep the everyday name", () => {
+  assert.equal(showTime("2027-11-07T05:30:00.000Z", "America/New_York").time, "1:30 AM Eastern Daylight Time");
+  assert.equal(showTime("2027-11-07T06:30:00.000Z", "America/New_York").time, "1:30 AM Eastern Standard Time");
+  assert.equal(showTime("2027-11-07T07:30:00.000Z", "America/New_York").time, "2:30 AM Eastern Time");
+  // Lord Howe Island moves by half an hour; on 4 April 2027 1:45 AM happens twice there.
+  assert.equal(showTime("2027-04-03T14:45:00.000Z", "Australia/Lord_Howe").time, "1:45 AM Lord Howe Daylight Time");
+  assert.equal(showTime("2027-04-03T15:15:00.000Z", "Australia/Lord_Howe").time, "1:45 AM Lord Howe Standard Time");
+});

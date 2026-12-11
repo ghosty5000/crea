@@ -27,6 +27,28 @@ export async function loader({ params }: Route.LoaderArgs) {
   };
 }
 
+// The tab title names the event and its host, so a guest with several tabs open, or a screen reader, can tell which
+// page this is (WCAG 2.4.2). Every 404 shares one title, like it shares one sentence.
+export function meta({ loaderData }: Route.MetaArgs) {
+  const event = loaderData?.event;
+  return [{ title: event ? `${event.title} · ${event.organization} · Crea` : "Event not available · Crea" }];
+}
+
+// The summary line by line, each line its own block with dir="auto", so a line of Arabic and a line of English each
+// take their own direction instead of the first line's.
+function Summary({ text }: { text: string }) {
+  return (
+    <div className="mt-6 max-w-prose t-body wrap-anywhere">
+      {text.split(/\r?\n/).map((line, i) => (
+        // An empty line keeps its height, so a blank line between paragraphs still shows.
+        <UserText key={i} as="p" className="min-h-[1lh]">
+          {line}
+        </UserText>
+      ))}
+    </div>
+  );
+}
+
 export default function PublicEvent({ loaderData }: Route.ComponentProps) {
   const { event } = loaderData;
   if (!event) {
@@ -43,7 +65,7 @@ export default function PublicEvent({ loaderData }: Route.ComponentProps) {
         <UserText as="h1" className="t-large wrap-anywhere">
           {event.title}
         </UserText>
-        <div className="mt-3 flex flex-col gap-1 t-sub text-label-2">
+        <div className="mt-3 flex flex-col gap-2 t-sub text-label-2">
           <time dateTime={event.when.instant} className="tnum">
             {event.when.date}
             <br />
@@ -51,11 +73,7 @@ export default function PublicEvent({ loaderData }: Route.ComponentProps) {
           </time>
           {event.place ? <UserText as="p" className="wrap-anywhere">{event.place}</UserText> : null}
         </div>
-        {event.summary ? (
-          <UserText as="p" className="mt-6 max-w-prose t-body whitespace-pre-line wrap-anywhere">
-            {event.summary}
-          </UserText>
-        ) : null}
+        {event.summary ? <Summary text={event.summary} /> : null}
         <p className="mt-8 pt-4 rule-t t-sub text-label-2">
           {"Hosted by "}
           <UserText className="text-label wrap-anywhere">{event.organization}</UserText>

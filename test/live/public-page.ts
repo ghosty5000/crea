@@ -93,6 +93,10 @@ async function flow(base: string, stateDir: string, browser: Browser): Promise<L
   const tab = await phone.newPage();
   const first = await tab.goto(address, { waitUntil: "networkidle" });
   if (first?.status() !== 404) problems.push(`the phone's first visit answered ${first?.status()}, not 404`);
+  // The tab title, as the browser shows it from the whole document; one <title> in the head, so no other one wins.
+  const titles = async () => ({ shown: await tab.title(), count: await tab.locator("head title").count() });
+  const hiddenTitle = await titles();
+  if (hiddenTitle.shown !== "Event not available · Crea" || hiddenTitle.count !== 1) problems.push(`the hidden page's tab title is ${JSON.stringify(hiddenTitle)}`);
   save("not-available-375.png", await tab.screenshot({ fullPage: true }));
   await tab.waitForTimeout(1_000);
 
@@ -102,7 +106,9 @@ async function flow(base: string, stateDir: string, browser: Browser): Promise<L
   // After approval: 200 with the five guest fields, in order, and the time as a <time datetime>.
   const after = await get(address, "2-published.txt");
   if (after.status !== 200) problems.push(`the published event answered ${after.status}, not 200`);
-  const at = FIELDS.map((field) => after.body.indexOf(field));
+  // Read from the page itself: the tab title in the head names the event and its host too.
+  const page = after.body.slice(Math.max(0, after.body.indexOf("<main")));
+  const at = FIELDS.map((field) => page.indexOf(field));
   const missing = FIELDS.filter((_, i) => at[i] < 0);
   if (missing.length > 0) problems.push(`the published page does not show ${missing.join(", ")}`);
   else if (at.some((place, i) => i > 0 && place < at[i - 1])) problems.push("the published page shows the five guest fields out of order");
@@ -114,6 +120,9 @@ async function flow(base: string, stateDir: string, browser: Browser): Promise<L
 
   const shown = await tab.reload({ waitUntil: "networkidle" });
   if (shown?.status() !== 200) problems.push(`the phone's second visit answered ${shown?.status()}, not 200`);
+  const shownTitle = await titles();
+  const wantTitle = `${EVENT.title} · ${FILM_CLUB.name} · Crea`;
+  if (shownTitle.shown !== wantTitle || shownTitle.count !== 1) problems.push(`the published page's tab title is ${JSON.stringify(shownTitle)}, not "${wantTitle}" once`);
   await tab.evaluate(() => document.fonts.ready.then(() => undefined));
   const onPhone = await layout(tab);
   for (const [field, bottom] of Object.entries(onPhone.bottoms)) {

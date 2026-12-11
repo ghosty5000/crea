@@ -28,6 +28,8 @@ type Answer = { status: number; body: string };
 let vite: ViteDevServer;
 let database: TestDatabase;
 let open: (path: string, headers?: Record<string, string>) => Promise<Answer>;
+// The tab title the route names for a path, from its meta and the data its loader gave.
+let titleOf: (path: string) => Promise<string | undefined>;
 
 // Film Club and Tokyo Makers, each with a lead, and Film Club's events in every state the plan names.
 const FILM = "org_film";
@@ -73,6 +75,12 @@ test.before(async () => {
     const router = createStaticRouter(handler.dataRoutes, context);
     return { status: context.statusCode, body: renderToString(createElement(StaticRouterProvider, { router, context, hydrate: false })) };
   };
+  titleOf = async (path) => {
+    const context = await handler.query(new Request(`http://crea.test${path}`));
+    if (context instanceof Response) return undefined;
+    const tags = route.meta({ loaderData: context.loaderData["public-event"] } as never) as { title?: string }[];
+    return tags.find((tag) => tag.title !== undefined)?.title;
+  };
 });
 
 test.after(async () => {
@@ -81,9 +89,14 @@ test.after(async () => {
 });
 
 // Film Club's published event with a new revision put in place, for the tests that need one of their own.
-async function publishWith(id: string, title: string, extra: { number: number; state: string; title: string }[] = []): Promise<void> {
+async function publishWith(
+  id: string,
+  title: string,
+  extra: { number: number; state: string; title: string }[] = [],
+  shown: { summary?: string } = {},
+): Promise<void> {
   const { db } = database;
-  await db.batch(eventInserts(db, { id, organization_id: FILM, status: "published", published_revision: 1, revisions: [{ number: 1, state: "accepted", title }] }));
+  await db.batch(eventInserts(db, { id, organization_id: FILM, status: "published", published_revision: 1, revisions: [{ number: 1, state: "accepted", title, ...shown }] }));
   for (const r of extra) {
     await db
       .prepare(
@@ -157,6 +170,23 @@ test("Arabic, Japanese and Cyrillic titles render as typed inside an element wit
     assert.equal(status, 200);
     assert.match(body, new RegExp(`<h1 dir="auto"[^>]*>${title}</h1>`), body);
   }
+});
+
+// WCAG 2.4.2: a page's title says what the page is. The 404 title is one for every hidden event, like its sentence.
+test("the tab title names the event and its host, and every 404 shares one title that names no event", async () => {
+  assert.equal(await titleOf(`/o/film-club/e/${PUBLISHED.id}`), `${PUBLISHED.title} · Film Club · Crea`);
+  for (const path of [`/o/film-club/e/${HIDDEN[0].id}`, "/o/film-club/e/nosucheventid001", `/o/tokyo-makers/e/${PUBLISHED.id}`]) {
+    assert.equal(await titleOf(path), "Event not available · Crea", path);
+  }
+});
+
+// "m1-18-any-text": each line of a summary takes its own direction, so an Arabic line under an English one reads
+// right to left. One paragraph with dir="auto" would take the first line's direction for both.
+test("each line of a summary is its own dir=auto block, blank lines kept", async () => {
+  await publishWith("mixedsummaryevt1", "Mixed summary", [], { summary: "Doors open at seven.\r\n\nعرض الشتاء للطلاب" });
+  const { status, body } = await open("/o/film-club/e/mixedsummaryevt1");
+  assert.equal(status, 200);
+  assert.match(body, /<p dir="auto"[^>]*>Doors open at seven\.<\/p><p dir="auto"[^>]*><\/p><p dir="auto"[^>]*>عرض الشتاء للطلاب<\/p>/, body);
 });
 
 test("the page has no host controls", async () => {
