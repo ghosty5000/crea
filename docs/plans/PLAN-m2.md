@@ -4,7 +4,7 @@ Status: DRAFT for the founder's review, 12 December 2026. No M2 work starts unti
 
 ## What M2 delivers
 
-At the end of M2 a team can find Crea, set itself up and run its events without the operator. A stranger signs up, creates a team, invites a teammate and chooses who has to approve. A teammate proposes an event, the lead gets an email and approves it, and the public page goes up, all in under five minutes with no help. After that, changes to a live event wait for approval while the old version stays up, and a person's own AI assistant can propose changes through Crea's MCP interface. Pages take the `crea-app-screens` look on phone and laptop, and the founder tries each one on a demo team. Guests can say they are coming with just a name and an email, and the host can cap the places. Payment comes last, once prices are set and a team has come back for a second event.
+At the end of M2 a team can find Crea, set itself up and run its events without the operator. A stranger signs up, creates a team, invites a teammate and chooses who approves. A teammate proposes an event, the lead gets an email and approves it, and the public page goes up, in under five minutes, unaided. After that, changes to a live event wait for approval while the old version stays up, and a person's own AI assistant can propose changes through Crea's MCP interface. Pages take the `crea-app-screens` look on phone and laptop, and the founder tries each one on a demo team. Guests can say they are coming with just a name and an email, and the host can cap the places. Payment comes last, once prices are set and a team has come back for a second event.
 
 ## How M2 is split
 
@@ -48,8 +48,8 @@ Same columns as `PLAN-m1.md`'s, for the scope check.
 | PR | Waits for | What it may edit |
 | --- | --- | --- |
 | `m2-00-start` | founder's yes on this plan, 24 | `docs/`, `PLAN-m2.md`, `AGENTS.md`, `STACK.md`, `README.md`, `scripts/check-scope.ts`, `test/`, `.cursor/skills/verify-publish-rule/` |
-| `m2-15-try-it` | M1's 13 | `scripts/ops/`, `test/`, `docs/` |
-| `m2-16-app-look` | 00 | `app/`, `public/`, `DESIGN.md`, `test/`, `docs/`, `.cursor/skills/verify-crea/features/` |
+| `m2-15-try-it` | M1's 09, 13 | `scripts/ops/`, `test/`, `docs/` |
+| `m2-16-app-look` | 00, 15 | `app/`, `public/`, `DESIGN.md`, `test/`, `docs/`, `.cursor/skills/verify-crea/features/` |
 | `m2-01-new-team` | 16 | `app/`, `migrations/`, `test/`, `docs/` |
 | `m2-02-members` | 01 | `app/`, `test/`, `docs/` |
 | `m2-03-policy` | 01 | `app/`, `migrations/`, `test/`, `docs/` |
@@ -71,7 +71,7 @@ The finished design is the `crea-app-screens` iOS prototype. Its colours and fon
 
 ### m2-15-try-it
 
-- **What a person sees:** the founder signs in to the test copy with his staging account and lands in "Demo club": two other members, an event in every status, a proposal waiting for him. Previews share that database, so every page PR is tried from its own link.
+- **What a person sees:** the founder signs in to the test copy with his staging account and lands in "Demo club": two other members, an event in every status, a proposal waiting for him. Previews share that database, so each page PR is tried from its link.
 - **Change:** `scripts/ops/demo-seed.ts <staging email>` writes the team through the store's existing functions, like `scripts/dev-seed.ts`, into the test database only. History is never deleted, so a rerun keeps the team and files a fresh waiting proposal. `docs/demo.md` gives the command and the link. It touches no M1 file, so it runs during M1; until 00 the scope check cannot read its row, so Codex checks them.
 - **Tests:** it refuses the live database; two runs leave one demo team, a waiting proposal, and no other row changed.
 
@@ -149,7 +149,7 @@ The finished design is the `crea-app-screens` iOS prototype. Its colours and fon
 - **What a person sees (switched on in 08):** someone edits a published event. Under "lead must approve", a member's edit shows "Waiting for approval" and the public page does not change. A lead's edit, or anyone's when no approval is needed, publishes at once. The event page shows each open change field by field, as in the app designs. The author can withdraw.
 - **Data:**
   - A change is a new `proposed` revision whose `based_on` is the published revision, never another change (decided 5 December 2026).
-  - Several can be open, one per author: an author's second edit marks their first `replaced` (settles R9).
+  - Several can be open, one per author: an author's second edit marks their first `replaced` (settles R9; 07 updates the design doc's R9 row to match).
   - Withdrawing sets the revision state `withdrawn`, the history action `withdrew`, and for a first proposal the event status `withdrawn`. Migration 0005 adds an index for open changes.
 - **Tests:**
   - Property: for any sequence of edits by any authors, the public page shows exactly the published revision.
@@ -201,19 +201,19 @@ The finished design is the `crea-app-screens` iOS prototype. Its colours and fon
 ### m2-14-plans-and-payment
 
 - **What a person sees:** a team at its free limit upgrades through Stripe; "pending" until Stripe confirms.
-- **Data:** migration 0011 adds `subscriptions(organization_id, stripe_customer_id, plan, status, updated_at)`. The plan Crea shows follows Stripe's current record, never the order its notices arrive in (R9). `stripe` at an exact version, using its fetch client and its async signature check, which Workers need.
+- **Data:** migration 0011 adds `subscriptions(organization_id, stripe_customer_id, plan, status, updated_at)`. The plan Crea shows follows Stripe's current record, never the order its notices arrive in (R9). `stripe` at an exact version, with its fetch client and async signature check, as Workers need.
 - **Tests:** a bad signature fails; the same notice twice changes nothing; a late "cancelled" after a newer "active" leaves the team active.
 
 ## Feedback from real hosts
 
-After M2a and after 08, an outside host, ideally a club, uses Crea while the founder watches without helping. Each hesitation becomes an `m2-fb-` PR, merged before the next part. Signals: by end of February, one team has used Crea for two events in a row; by 30 April another organization has published a real event.
+After M2a and after 08, an outside host, ideally a club, uses Crea while the founder watches silently. Each hesitation becomes an `m2-fb-` PR, merged before the next part. Signals: by end of February, one team has used Crea for two events in a row; by 30 April another organization has published a real event.
 
 ## Not in M2
 
 Waiting for a later plan:
 
 - Requests with comments and assignees, the Inbox, My work, Search, the team calendar with clashes.
-- Per-person permissions and an Owner role. M2 keeps lead and member and the team-wide policy.
+- Per-person permissions and an Owner role. M2 keeps lead, member and the team policy.
 - Photo galleries beyond one cover. Deleting a whole team: the triggers forbid deleting history, so it needs its own design.
 - Drafts, visitor counts, reminders (Cron Triggers are M3), Slack, a native app.
 
@@ -224,7 +224,7 @@ Waiting for a later plan:
 | Before 15 | Add the staging redirect addresses `m1-02` lists; run the demo command once |
 | Before M2 | Approve this plan |
 | Every PR but 05, 06, 15, 16 | Add the label once Codex's review is done |
-| Before 05 | A Resend account with Crea's domain (its free daily cap may be outgrown by RSVPs) |
+| Before 05 | A Resend account with Crea's domain (RSVPs may outgrow its free daily cap) |
 | Before 09 | An R2 bucket (may ask for a card) |
 | Before 12 | Turnstile keys, and a yes on the privacy notice |
 | Before 14 | Prices and the free tier (R18), and a Stripe account |
