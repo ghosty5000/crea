@@ -45,7 +45,10 @@ function freePort(): Promise<number> {
 // reach, and the Ctrl-C handler in scripts/live.ts knows nothing of it: in this process that handler exits at
 // once. So the listeners below are in place before the runner is spawned and stay until `stop` has finished. They
 // run ahead of every other handler and kill the runner's group synchronously, on a signal and on any exit.
-export async function startTwoKeyRunner(previousPassword: string): Promise<TwoKeyRunner> {
+//
+// `beforeHealthy` is for the test of that alone: it is awaited after the runner is spawned and before /health is
+// asked, so a test can hold this function in the middle of starting for as long as it needs.
+export async function startTwoKeyRunner(previousPassword: string, beforeHealthy?: () => Promise<void>): Promise<TwoKeyRunner> {
   const dir = mkdtempSync(join(tmpdir(), "crea-live-two-keys-"));
   // The runner's state folder is inside the copy, so deleting the copy deletes both.
   const stateDir = join(dir, "state");
@@ -113,6 +116,7 @@ export async function startTwoKeyRunner(previousPassword: string): Promise<TwoKe
     // copy, which holds the state folder (test/live/lib/reaper.ts).
     reapWhenKilled(pid, [dir]);
     child.unref();
+    await beforeHealthy?.();
     const deadline = AbortSignal.timeout(30_000);
     while (!exited && !deadline.aborted) {
       try {
