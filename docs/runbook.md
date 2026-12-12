@@ -48,8 +48,10 @@ A new key must be at least 32 characters, must be random, and must not contain t
 1. Keep the current key as the previous key:
 
    ```
-   current="$(doppler secrets get WORKOS_COOKIE_PASSWORD --plain -p crea -c <config>)" && [ -n "$current" ] && printf '%s' "$current" | doppler secrets set WORKOS_COOKIE_PASSWORD_PREVIOUS -p crea -c <config> --silent; unset current
+   ( current="$(doppler secrets get WORKOS_COOKIE_PASSWORD --plain -p crea -c <config>)" && [ -n "$current" ] && printf '%s' "$current" | doppler secrets set WORKOS_COOKIE_PASSWORD_PREVIOUS -p crea -c <config> --silent ) && echo "saved the current key as the previous key" || { echo "STOP: the previous key was not saved. Do not run step 2." >&2; false; }
    ```
+
+   Go on to step 2 only when this prints `saved the current key as the previous key`. If it prints `STOP`, the read or the write failed and the command ends with a failing status. Stop here: step 2 would replace the only copy of the current key and sign everyone out. Fix what Doppler reported and run step 1 again.
 
    If the read fails or gives nothing, nothing is written, so a failed read can never blank the previous key and sign everyone out.
 
