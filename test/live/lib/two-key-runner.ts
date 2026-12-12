@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { repo } from "../../../scripts/live.ts";
+import { reapWhenKilled } from "./reaper.ts";
 
 const CURRENT = '"WORKOS_COOKIE_PASSWORD"]';
 // What the runner needs from the repository: the app, its Worker entry, its static files, the migrations, and the
@@ -46,6 +47,8 @@ export async function startTwoKeyRunner(previousPassword: string): Promise<TwoKe
     process.env.WORKERS_CI_COMMIT_SHA ??= "a-copy-with-two-cookie-keys";
     process.env.WORKOS_COOKIE_PASSWORD_PREVIOUS = previousPassword;
     const runner = await startRunner("ignore");
+    // A script killed outright runs none of the cleanup below: then the watcher ends this runner and deletes the copy.
+    reapWhenKilled(runner.pid, [runner.stateDir, dir]);
     // This runner was started by the copy of scripts/live.ts, whose list of runners the original's Ctrl-C handler
     // cannot see: that handler would exit at once and leave this one running. So the runner's process group is
     // killed here first, synchronously, on a signal and on any exit, ahead of every other handler.

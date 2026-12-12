@@ -11,6 +11,7 @@ This directory is the maintained source for what a person can see and do in Crea
 ## Driving conventions
 
 - `drive <feature>` runs the feature's live scripts against the launched runner. By default that is `test/live/<feature>.ts`. A feature that needs other scripts names them on one line that starts with `Live scripts:` or, as a bullet, `- Live scripts:`, each in backticks, for example ``Live scripts: `test/live/gate.ts`, `test/live/session.ts` ``. A feature with no live script has no drive command.
+- One drive at a time. The scripts of a drive write to the launched runner's database, so a second `drive` started while one is running is refused, with the pid of the running one, and touches no evidence. Run it again when the first has finished. A drive that was killed does not block the next one.
 - The skill never copies a live script's logic. To change what a feature proves, change its live script.
 - A live script reads the runner's address from `CREA_URL`. When `CREA_EVIDENCE_DIR` is set, it saves each page it fetches there. Scripts that share a feature use different file names.
 - A live script passes only when it prints `ok: true` and exits 0 within 5 minutes.

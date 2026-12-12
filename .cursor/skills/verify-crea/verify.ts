@@ -4,11 +4,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { alive, repo, runScript, startRunner, stopRunner } from "../../../scripts/live.ts";
 import type { LiveResult, Runner } from "../../../scripts/live.ts";
+import { reserve } from "../../../test/live/lib/reserve.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const runDir = join(here, "run");
 const runnerFile = join(runDir, "runner.json");
 const logFile = join(runDir, "runner.log");
+const driveFile = join(runDir, "drive.pid");
 const featuresDir = join(here, "features");
 const VERIFY = "node .cursor/skills/verify-crea/verify.ts";
 
@@ -64,14 +66,25 @@ async function drive(feature: string | undefined): Promise<LiveResult> {
   }
   const featureFile = join(featuresDir, `${feature}.md`);
   if (!existsSync(featureFile)) return { ok: false, error: `there is no features/${feature}.md, run ${VERIFY} features` };
-  const evidence = join(here, "evidence", feature);
-  const resultFile = join(evidence, "result.json");
-  mkdirSync(evidence, { recursive: true });
-  const unfinished = { ok: false, error: `drive ${feature} did not finish, run ${VERIFY} doctor and then ${VERIFY} drive ${feature}` };
-  writeFileSync(resultFile, `${JSON.stringify(unfinished)}\n`);
-  const result = await driveScripts(feature, readFileSync(featureFile, "utf8"), evidence).catch(failure);
-  writeFileSync(resultFile, `${JSON.stringify(result)}\n`);
-  return result;
+  // The scripts of a drive write to the launched runner's database, so the runner is one drive's at a time
+  // (test/live/lib/reserve.ts). A drive that is turned away touches no evidence: result.json stays the running drive's.
+  mkdirSync(runDir, { recursive: true });
+  const reserved = reserve(driveFile, alive);
+  if (!reserved.ok) {
+    return { ok: false, error: `another drive, pid ${reserved.heldBy}, is using the launched runner and its database; when it has finished, run ${VERIFY} drive ${feature}` };
+  }
+  try {
+    const evidence = join(here, "evidence", feature);
+    const resultFile = join(evidence, "result.json");
+    mkdirSync(evidence, { recursive: true });
+    const unfinished = { ok: false, error: `drive ${feature} did not finish, run ${VERIFY} doctor and then ${VERIFY} drive ${feature}` };
+    writeFileSync(resultFile, `${JSON.stringify(unfinished)}\n`);
+    const result = await driveScripts(feature, readFileSync(featureFile, "utf8"), evidence).catch(failure);
+    writeFileSync(resultFile, `${JSON.stringify(result)}\n`);
+    return result;
+  } finally {
+    reserved.release();
+  }
 }
 
 async function driveScripts(feature: string, text: string, evidence: string): Promise<LiveResult> {

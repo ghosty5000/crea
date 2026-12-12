@@ -68,7 +68,7 @@ A new key must be at least 32 characters, must be random, and must not contain t
 
    Each run must print a line that starts `pushed WORKOS_COOKIE_PASSWORD_PREVIOUS from Doppler config <config>`. If it prints `left no WORKOS_COOKIE_PASSWORD_PREVIOUS` instead, step 1 did not save the key: everyone has just been signed out, and there is nothing more to do but tell them.
 
-4. Check. In a browser that was signed in before step 3, open any page of Crea. It must still show you signed in. From then on that browser holds a cookie sealed with the new key.
+4. Check. In a browser that was signed in before step 3, open `/teams`. It must show your teams, or take you to your team's page, and not to sign-in. From then on that browser holds a cookie sealed with the new key. Use `/teams` or a team's page under `/o/`: the front page at `/` reads no session, so it proves nothing here.
 
 5. Write down the date of step 3. Seven days later, every session sealed with the old key has ended. Delete the previous key and push again:
 
@@ -109,7 +109,7 @@ Do these steps as soon as you know. Do not wait for a quiet hour.
 
    Each run must print a line that starts `left no WORKOS_COOKIE_PASSWORD_PREVIOUS`. If a run prints `pushed WORKOS_COOKIE_PASSWORD_PREVIOUS`, the leaked key is still accepted: go back to step 1.
 
-4. Check. In a browser that was signed in before step 3, open any page of Crea. It must send you to sign-in.
+4. Check. In a browser that was signed in before step 3, open `/teams`. It must send you to sign-in. The front page at `/` reads no session, so it would look the same before and after.
 
 5. Write down what leaked, where it was seen, and the time of step 3. If the leak came from a place that also holds `WORKOS_API_KEY`, change that key in the WorkOS dashboard and in Doppler too, and push again.
 

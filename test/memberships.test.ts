@@ -80,6 +80,22 @@ test("a person let back in by an `invited` row gets the role that row names, not
   assert.deepEqual((await changes(film.id, "user_rae")).at(-1), { action: "added", role: "member", actor_kind: "person", actor_id: "user_rae", at: "2026-12-11T09:30:00.000Z" });
 });
 
+// The role an `invited` row names counts only when it is one Crea has. A row with no role, or with one written by
+// hand that Crea does not know, lets the person in with the role WorkOS holds, and that role is the one saved.
+test("an `invited` row with no role, or a role Crea does not have, lets the person in with the role WorkOS holds", async () => {
+  const film = await team();
+  const cases: [string | null, "lead" | "member"][] = [[null, "lead"], [null, "member"], ["owner", "lead"], ["owner", "member"], ["", "lead"]];
+  for (const [i, [invitedAs, workosRole]] of cases.entries()) {
+    const userId = `user_invited_${i}`;
+    const said = `invited as ${JSON.stringify(invitedAs)}, ${workosRole} at WorkOS`;
+    await db.batch([memberInsert(db, film.id, userId, "member", "Io"), changeInsert(db, film.id, userId, "added", "member"), ...removal(db, film.id, userId), changeInsert(db, film.id, userId, "invited", invitedAs)]);
+    assert.equal(await addMemberFromWorkos(db, film.workos, { workos_user_id: userId, role: workosRole, name: "Io" }, NOW), "added", said);
+    assert.deepEqual((await memberships(film.id, userId)).results.map((r) => r.role), [workosRole], said);
+    assert.deepEqual((await changes(film.id, userId)).at(-1), { action: "added", role: workosRole, actor_kind: "person", actor_id: userId, at: "2026-12-11T09:30:00.000Z" }, said);
+    assert.equal((await accessFor(db, userId, film.slug))?.member.role, workosRole, said);
+  }
+});
+
 // Independent evaluator, P2-2: a removal spelled another way by hand still stands.
 test("a removal stands whatever its letter case or spaces", async () => {
   const film = await team();

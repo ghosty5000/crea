@@ -4,7 +4,8 @@
 // database in <state folder>, the folder the local runner serves, while the runner has it open, and prints one JSON
 // line last.
 //   seed    makes sure the two teams and their people below are there. Safe to run twice.
-//   add     makes sure one more person is on one of those teams, under the name given. Prints {"created": <bool>}.
+//   add     makes sure one more person is on one of those teams. A person already on the team keeps the name and role
+//           they have. Prints {"created": <bool>, "name": <the name the team's row holds>}.
 //   remove  takes one person off one team the way the operator's remove-member will (m1-09-operator-commands):
 //           the memberships row is deleted and a `removed` row is written to membership_changes, in one batch.
 //           Prints {"removed": <rows deleted>}.
@@ -53,8 +54,8 @@ async function main(): Promise<void> {
     const organizationId = await db.prepare("SELECT id FROM organizations WHERE slug = ?").bind(slug).first<string>("id");
     if (!organizationId) throw new Error(`there is no team ${slug}, run seed first`);
     if (command === "add") {
-      const { created } = await addMember(db, organizationId, { workos_user_id: userId, role: role as "lead" | "member", name }, operator);
-      console.log(JSON.stringify({ created }));
+      const { created, member } = await addMember(db, organizationId, { workos_user_id: userId, role: role as "lead" | "member", name }, operator);
+      console.log(JSON.stringify({ created, name: member.name }));
     } else {
       const at = new Date().toISOString();
       const [deleted] = await db.batch([

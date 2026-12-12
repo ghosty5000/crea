@@ -9,12 +9,14 @@
 //     gate's read of the membership row. A request with no session must be sent to /sign-in with no query at all.
 //     A route with no loader fails, because nothing would stand in front of its page.
 //     Getting past the gate is not the end of it. The team's own lead and member then ask each loader and action
-//     for another team's event, by its id in the address and by its id sent along in the query and the form. The
-//     answer must be the one an event that does not exist gets, must hold nothing of the other team, and must leave
-//     the other team's rows as they were.
+//     for another team's event, by its id in the address and by its id sent along in the query and the form, in both
+//     and in each alone. The answer must be the one an event that does not exist gets, must hold nothing of the
+//     other team, and must leave the other team's rows as they were.
 //   * A guest route, which GUEST_ROUTES below names. It is checked the other way: it answers the same with and
 //     without a session cookie, whoever the cookie is for, and its module uses nothing of the store but publicEvent
-//     and nothing that reads a session.
+//     and nothing that reads a session. A guest route whose whole path is `*`, the catch-all, uses nothing of the
+//     store at all and answers everyone a 404 without a query.
+// A route with a segment that may be left out is asked with it and without it.
 // Adding a route to GUEST_ROUTES is a change to this file, so review sees it.
 //
 // The checker is tested first, on made-up routes that each break one rule, so a pass on the real routes means
@@ -70,6 +72,23 @@ function answersUnderO(pattern: string): boolean {
 // A route's module runs for an address under /o/ when its own path can answer one, or a route inside it can: a
 // layout's loader runs for every page it wraps.
 const underO = (r: Listed) => r.reaches.some(answersUnderO);
+
+// Every path a pattern stands for: one for each way of keeping or leaving out its segments that end in `?`, written
+// without the `?`. The path that keeps them all comes first.
+function spellings(pattern: string): string[] {
+  let paths: string[][] = [[]];
+  for (const segment of pattern.split("/").filter(Boolean)) {
+    paths = segment.endsWith("?") ? [...paths.map((path) => [...path, segment.slice(0, -1)]), ...paths] : paths.map((path) => [...path, segment]);
+  }
+  return [...new Set(paths.map((path) => path.join("/")))];
+}
+
+// The paths a route is asked at: the one that keeps every segment, and each shorter one that is under /o/. A loader
+// that looks at the address only when `preview` leads it would otherwise never be asked at /o/<slug> itself.
+function askedAt(pattern: string): string[] {
+  const [whole, ...shorter] = spellings(pattern);
+  return [whole, ...shorter.filter(answersUnderO)];
+}
 
 // An address the route answers, with `slug` where the team goes and `id` in every other open segment, and the
 // params React Router would hand its loader. A route that starts with an open segment is asked as /o/....
@@ -145,10 +164,17 @@ type Handler = NonNullable<RouteModule["loader"]>;
 // What a handler gave back or threw, and how many queries it made on the way.
 type Asked = { answer: unknown; queries: number };
 
-async function ask(handler: Handler, method: string, path: string, params: Record<string, string>, cookie?: string, smuggled: Record<string, string> = {}): Promise<Asked> {
+// Where a request carries what it sends along: in the query and the form, or in one of them alone. A handler that
+// reads the form only when the query is silent is reached by the last and by no other.
+type Via = "both" | "query" | "form";
+// A GET has no form, so it has one way. Any other method has all three.
+const viasOf = (method: string): Via[] => (method === "GET" ? ["both"] : ["both", "query", "form"]);
+const saidOf = (via: Via) => (via === "both" ? "" : ` in the ${via} alone`);
+
+async function ask(handler: Handler, method: string, path: string, params: Record<string, string>, cookie?: string, smuggled: Record<string, string> = {}, via: Via = "both"): Promise<Asked> {
   // What a request might carry to talk a page into another team: the asker's own team in the query and the form.
-  const query = new URLSearchParams(smuggled).toString();
-  const body = method === "GET" ? {} : { body: new URLSearchParams(smuggled), headers: { "Content-Type": "application/x-www-form-urlencoded" } };
+  const query = new URLSearchParams(via === "form" ? {} : smuggled).toString();
+  const body = method === "GET" ? {} : { body: new URLSearchParams(via === "query" ? {} : smuggled), headers: { "Content-Type": "application/x-www-form-urlencoded" } };
   const request = asking(`${path}${query ? `?${query}` : ""}`, cookie, { method, ...body });
   counted.reset();
   let answer: unknown;
@@ -183,11 +209,19 @@ const FOREIGN_WORDS = [TOKYO.id, TOKYO.slug, "Tokyo Makers", "Solder night", "To
 // The names a request might give an event's id in its query or its form.
 const sendingAlong = (id: string) => ({ id, event: id, event_id: id, eventId: id });
 
-// An answer as plain values, with a Response's body as text, so it can be searched for words and compared leaf by leaf.
+// An answer as plain values, so it can be searched for words and compared leaf by leaf. A Response's body is its
+// text, or the values it holds when the text is JSON: a body read as one string would be one leaf, and a form token
+// that is new in every answer would then hide a `found` beside it that tells one team what another has.
 async function plainOf(answer: unknown): Promise<unknown> {
   if (!(answer instanceof Response)) return shapeOf(answer);
   const { body, ...rest } = await bytesOf(answer);
-  return { response: { ...rest, body: Buffer.from(body, "base64").toString("utf8") } };
+  const text = Buffer.from(body, "base64").toString("utf8");
+  let held: unknown = text;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed === "object" && parsed !== null) held = parsed;
+  } catch {}
+  return { response: { ...rest, body: held } };
 }
 
 // Every leaf of a plain value by its path, with `id` taken out of each string, so an answer that only repeats the
@@ -228,18 +262,19 @@ async function foreignRows(): Promise<string> {
 // What goes wrong when the team's own lead and member ask `handler` for the second team's events.
 async function foreignEventProblems(where: string, name: string, handler: Handler, method: string, pattern: string): Promise<string[]> {
   const problems: string[] = [];
-  const ways: { how: string; request: (id: string) => { path: string; params: Record<string, string>; smuggled?: Record<string, string> } }[] = [
+  const ways: { how: string; via?: Via; request: (id: string) => { path: string; params: Record<string, string>; smuggled?: Record<string, string> } }[] = [
     { how: "who asked for another team's event", request: (id) => addressOf(pattern, FILM.slug, id) },
-    { how: "who sent another team's event along", request: (id) => ({ ...addressOf(pattern, FILM.slug, PUBLISHED), smuggled: sendingAlong(id) }) },
+    // In the query and the form, then in each alone.
+    ...viasOf(method).map((via) => ({ how: `who sent another team's event along${saidOf(via)}`, via, request: (id: string) => ({ ...addressOf(pattern, FILM.slug, PUBLISHED), smuggled: sendingAlong(id) }) })),
   ];
   // An address with no place for an event's id is the same for every id, and the second way already asks it.
   if (addressOf(pattern, FILM.slug, FOREIGN_EVENTS[0]).path === addressOf(pattern, FILM.slug, MISSING_EVENTS[0]).path) ways.shift();
   let rows = await foreignRows();
   for (const [who, cookie] of [["the team's own lead", cookies.ana], ["the team's own member", cookies.sam]] as const) {
-    for (const { how, request } of ways) {
+    for (const { how, via, request } of ways) {
       const told = async (id: string) => {
         const { path, params, smuggled } = request(id);
-        const { answer } = await ask(handler, method, path, params, cookie, smuggled);
+        const { answer } = await ask(handler, method, path, params, cookie, smuggled, via);
         const plain = await plainOf(answer);
         return { path, answer, text: JSON.stringify(plain), leaves: leaves(plain, id) };
       };
@@ -296,16 +331,23 @@ async function signedInProblems(r: Listed, module: RouteModule): Promise<string[
   ];
   // The module is asked at its own address and at the address of every route inside it, because React Router runs a
   // layout's loader for each of those, with that address's params.
-  for (const pattern of r.reaches.filter(answersUnderO)) {
+  for (const pattern of new Set(r.reaches.filter(answersUnderO).flatMap(askedAt))) {
     for (const [name, handler, methods] of handlers) {
       if (typeof handler !== "function") continue;
       for (const method of methods) {
         for (const outsider of OUTSIDERS) {
-          const { path, params } = addressOf(pattern, outsider.slug, PUBLISHED);
-          const { answer, queries } = await ask(handler, method, path, params, outsider.cookie, outsider.smuggled);
-          const what = `${where}: its ${name} answered ${outsider.who}, on ${method} ${path},`;
-          if (!(answer instanceof Response) || !isDeepStrictEqual(await bytesOf(answer), GATE_404)) problems.push(`${what} with ${await sketch(answer)}, not the gate's own 404`);
-          else if (queries > 1) problems.push(`${what} after ${queries} queries, more than the gate's one: it reads the database before or beside the gate`);
+          // What an outsider sends along goes in the query and the form, then in each alone.
+          for (const via of outsider.smuggled ? viasOf(method) : (["both"] as const)) {
+            const { path, params } = addressOf(pattern, outsider.slug, PUBLISHED);
+            const { answer, queries } = await ask(handler, method, path, params, outsider.cookie, outsider.smuggled, via);
+            const what = `${where}: its ${name} answered ${outsider.who}${saidOf(via)}, on ${method} ${path},`;
+            if (!(answer instanceof Response) || !isDeepStrictEqual(await bytesOf(answer), GATE_404)) problems.push(`${what} with ${await sketch(answer)}, not the gate's own 404`);
+            else if (queries > 1) problems.push(`${what} after ${queries} queries, more than the gate's one: it reads the database before or beside the gate`);
+            // Every outsider names a team, and the gate reads the membership row of any team it is asked about. So a
+            // 404 after no query is not the gate's answer about this team: the handler asked it about nothing, as one
+            // that hands it a param the address does not have, and turns away the team's own people too.
+            else if (queries === 0) problems.push(`${what} after no query, not the gate's one: the gate was never asked about the team in the address`);
+          }
         }
         for (const visitor of SIGNED_OUT) {
           const { path, params } = addressOf(pattern, FILM.slug, PUBLISHED);
@@ -386,12 +428,25 @@ function reaches(file: string, read: Read, seen = new Set<string>()): { store: S
   return found;
 }
 
+// The catch-all: the route whose whole path is `*`, which answers every address no other route does, the ones under
+// /o/ among them. As a guest route it is the not-found page, so it shows no event and is held to its own rule.
+const isCatchAll = (pattern: string) => pattern === "*";
+
+// The status of an answer in the shape shapeOf gives it, or undefined for an error that is not a Response.
+function statusOf(shape: unknown): number | undefined {
+  const { response, status, error } = shape as { response?: Bytes; status?: number; error?: string };
+  return response?.status ?? status ?? (error === undefined ? 200 : undefined);
+}
+
 async function guestProblems(r: Listed, module: RouteModule, read: Read): Promise<string[]> {
   const where = `/${r.pattern} (${r.file})`;
+  const catchAll = isCatchAll(r.pattern);
   const used = reaches(r.file, read);
   const problems = used.problems.map((problem) => `${where} is a guest route, and ${problem}`);
-  const others = [...used.store].filter((name) => name !== "publicEvent").sort();
-  if (others.length > 0) problems.push(`${where} is a guest route, and it takes ${others.join(", ")} from the store: a guest route reads through publicEvent and nothing else`);
+  const others = [...used.store].filter((name) => catchAll || name !== "publicEvent").sort();
+  if (others.length > 0) problems.push(`${where} is a guest route, and it takes ${others.join(", ")} from the store: ${catchAll ? "the catch-all reads nothing from the store" : "a guest route reads through publicEvent and nothing else"}`);
+  // Without a loader the catch-all's page is drawn with a 200, and nothing below would be asked.
+  if (catchAll && typeof module.loader !== "function") problems.push(`${where} is the catch-all and has no loader, so nothing answers 404 for an address under /o/ that no other route has`);
 
   const visitors: [string, string | undefined][] = [
     ["the team's lead", cookies.ana],
@@ -407,21 +462,27 @@ async function guestProblems(r: Listed, module: RouteModule, read: Read): Promis
   for (const [name, handler, methods] of handlers) {
     if (typeof handler !== "function") continue;
     for (const method of methods) {
-      const asGuest: unknown[] = [];
-      for (const id of [PUBLISHED, "pendingevent0001", "nosucheventid000"]) {
-        const { path, params } = addressOf(r.pattern, FILM.slug, id);
-        const guest = await ask(handler, method, path, params);
-        const guestShape = await shapeOf(guest.answer);
-        asGuest.push(guestShape);
-        for (const [who, cookie] of visitors) {
-          const signedIn = await ask(handler, method, path, params, cookie);
-          if (!isDeepStrictEqual(await shapeOf(signedIn.answer), guestShape)) problems.push(`${where}: its ${name} answers ${who} differently from a guest, on ${method} ${path}`);
-          else if (signedIn.queries !== guest.queries) problems.push(`${where}: its ${name} makes ${signedIn.queries} queries for ${who} and ${guest.queries} for a guest, on ${method} ${path}`);
+      for (const pattern of askedAt(r.pattern)) {
+        const asGuest: unknown[] = [];
+        for (const id of [PUBLISHED, "pendingevent0001", "nosucheventid000"]) {
+          const { path, params } = addressOf(pattern, FILM.slug, id);
+          const guest = await ask(handler, method, path, params);
+          const guestShape = await shapeOf(guest.answer);
+          asGuest.push(guestShape);
+          // The catch-all has nothing to show: a 404 for every address, which no query could change.
+          if (catchAll && statusOf(guestShape) !== 404) problems.push(`${where}: its ${name} answers a guest with ${await sketch(guest.answer)}, not a 404, on ${method} ${path}: the catch-all is the not-found page`);
+          else if (catchAll && guest.queries !== 0) problems.push(`${where}: its ${name} answers a guest after ${guest.queries} queries, not none, on ${method} ${path}: the catch-all reads nothing`);
+          for (const [who, cookie] of visitors) {
+            const signedIn = await ask(handler, method, path, params, cookie);
+            if (!isDeepStrictEqual(await shapeOf(signedIn.answer), guestShape)) problems.push(`${where}: its ${name} answers ${who} differently from a guest, on ${method} ${path}`);
+            else if (signedIn.queries !== guest.queries) problems.push(`${where}: its ${name} makes ${signedIn.queries} queries for ${who} and ${guest.queries} for a guest, on ${method} ${path}`);
+          }
         }
+        // A page that shows a guest the same thing for a published event and for one that does not exist was never
+        // really asked for the published one, and the comparison above proved nothing. The catch-all shows no
+        // event, so it answers every id alike and is not asked this.
+        if (!catchAll && name === "loader" && isDeepStrictEqual(asGuest[0], asGuest[2])) problems.push(`${where}: its loader answers a guest the same for a published event and for an event that does not exist, so this test did not reach the page it means to check. Fix addressOf for this route's path`);
       }
-      // A page that shows a guest the same thing for a published event and for one that does not exist was never
-      // really asked for the published one, and the comparison above proved nothing.
-      if (name === "loader" && isDeepStrictEqual(asGuest[0], asGuest[2])) problems.push(`${where}: its loader answers a guest the same for a published event and for an event that does not exist, so this test did not reach the page it means to check. Fix addressOf for this route's path`);
     }
   }
   return problems;
@@ -548,6 +609,20 @@ test("calling the gate is not enough: it must come first, be asked about the add
     "wrong-param.tsx": {
       loader: async ({ request, params }) => ({ team: (await gate(request, params.team, bindings, DEPLOYED)).access.organization.name }),
     },
+    // The same mistake in an action, where no check asks whether the team's own people get through.
+    "wrong-param-action.ts": {
+      loader: gated,
+      action: async ({ request, params }) => ({ team: (await gate(request, params.team, bindings, DEPLOYED)).access.organization.name }),
+    },
+    // Trusts a slug from the form, and only when the query names none.
+    "trusts-form-alone.ts": {
+      loader: gated,
+      action: async ({ request, params }) => {
+        const form = await request.clone().formData().catch(() => new FormData());
+        const slug = new URL(request.url).searchParams.has("slug") ? params.slug : String(form.get("slug") ?? params.slug);
+        return { team: (await gate(request, slug, bindings, DEPLOYED)).access.organization.name };
+      },
+    },
   };
   const { problems } = await check(Object.keys(files).map((file) => route(`o/:slug/${file.split(".")[0]}`, file)), files);
   assert.match(problems["reads-first.tsx"].join("\n"), /after 2 queries, more than the gate's one: it reads the database before or beside the gate/);
@@ -557,13 +632,61 @@ test("calling the gate is not enough: it must come first, be asked about the add
     "a lead of the first team at the second",
   ]);
   assert.ok(problems["trusts-form.ts"].every((p) => p.includes("its action answered")), problems["trusts-form.ts"].join("\n"));
+  // With the slug in the query alone, the form names none and the action asks about the address's own team.
   assert.deepEqual([...new Set(problems["trusts-form.ts"].map((p) => /answered (.*?), on [A-Z]+ /.exec(p)?.[1]))], [
     "another team's lead who sends their own team's slug and id along",
+    "another team's lead who sends their own team's slug and id along in the form alone",
     "a lead of the first team at the second",
+    "a lead of the first team at the second in the form alone",
   ]);
+  // Sent in the query as well, the slug in the form is never read, so only the form alone shows the fault.
+  assert.ok(problems["trusts-form-alone.ts"].every((p) => p.includes("its action answered")), problems["trusts-form-alone.ts"].join("\n"));
+  assert.deepEqual([...new Set(problems["trusts-form-alone.ts"].map((p) => /answered (.*?), on [A-Z]+ /.exec(p)?.[1]))], [
+    "another team's lead who sends their own team's slug and id along in the form alone",
+    "a lead of the first team at the second in the form alone",
+  ]);
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) assert.match(problems["trusts-form-alone.ts"].join("\n"), new RegExp(`in the form alone, on ${method} /o/tokyo-makers/trusts-form-alone, with \\{"data":\\{"team":"Film Club"\\}\\}, not the gate's own 404`));
   assert.match(problems["own-words.tsx"].join("\n"), /with a 404, not the gate's own 404/);
   assert.deepEqual(problems["open-to-guests.tsx"].map((p) => /answered (.*?), on GET/.exec(p)?.[1]), ["a request with no cookie", "a request with a garbled session cookie"]);
-  assert.deepEqual(problems["wrong-param.tsx"].map((p) => /answered (.*?), on GET/.exec(p)?.[1]), ["the team's own lead", "the team's own member"]);
+  // Everyone gets the gate's 404, so the answer alone looks right. The gate made no query, which gives it away.
+  const outsiders = OUTSIDERS.map((outsider) => outsider.who);
+  assert.deepEqual(problems["wrong-param.tsx"].map((p) => /answered (.*?), on GET/.exec(p)?.[1]), [...outsiders, "the team's own lead", "the team's own member"]);
+  for (const who of outsiders) assert.ok(problems["wrong-param.tsx"].some((p) => p.includes(`its loader answered ${who}, on GET `) && p.includes("after no query, not the gate's one: the gate was never asked about the team in the address")), who);
+  assert.ok(problems["wrong-param-action.ts"].length > 0 && problems["wrong-param-action.ts"].every((p) => p.includes("its action answered") && p.includes("after no query, not the gate's one")), problems["wrong-param-action.ts"].join("\n"));
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) for (const who of outsiders) assert.ok(problems["wrong-param-action.ts"].some((p) => p.includes(`its action answered ${who}, on ${method} `)), `${who}, ${method}`);
+});
+
+test("a route with a segment that may be left out is asked with it and without it", async () => {
+  const at = (path: string, otherwise: Handler): Handler => (args) => (new URL(args.request.url).pathname.startsWith(path) ? gated(args) : otherwise(args));
+  const open: Handler = async () => ({ anyone: true });
+  const files: Record<string, RouteModule> = {
+    // Calls the gate only when `preview` leads the address, so /o/<slug>/draft itself is open to anyone.
+    "kept-only.tsx": { loader: at("/preview/", open) },
+    // The other way round: open when `preview` leads.
+    "left-out-only.tsx": { loader: at("/o/", open) },
+    // Right at the event's own address, and open at the list an address with no id reaches.
+    "no-id.tsx": { loader: async (args) => (args.params.id === undefined ? open(args) : gated(args)) },
+    "fine.tsx": { loader: gated, action: gated },
+  };
+  const { problems } = await check([route("preview?/o/:slug/draft", "kept-only.tsx"), route("preview?/o/:slug/proof", "left-out-only.tsx"), route("o/:slug/events/:id?", "no-id.tsx"), route("preview?/o/:slug/fine/:id?", "fine.tsx")], files);
+  assert.deepEqual(problems["fine.tsx"], []);
+  const open404 = (path: string) => `answered another team's lead, on GET ${path}, with {"data":{"anyone":true}}, not the gate's own 404`;
+  // Each is faulted at the one spelling of its address it leaves open, for every team asked about, and at no other.
+  for (const [file, path, every] of [
+    ["kept-only.tsx", "/o/film-club/draft", /on GET \/o\/[\w-]+\/draft,/],
+    ["left-out-only.tsx", "/preview/o/film-club/proof", /on GET \/preview\/o\/[\w-]+\/proof,/],
+    ["no-id.tsx", "/o/film-club/events", /on GET \/o\/[\w-]+\/events,/],
+  ] as const) {
+    assert.ok(problems[file].some((p) => p.includes(open404(path))), `${file}: ${problems[file].join("\n")}`);
+    assert.ok(problems[file].every((p) => every.test(p)), `${file} was faulted at another address: ${problems[file].join("\n")}`);
+  }
+
+  assert.deepEqual(spellings("preview?/o/:slug"), ["preview/o/:slug", "o/:slug"]);
+  assert.deepEqual(spellings(":lang?/o/:slug/e/:id?"), [":lang/o/:slug/e/:id", "o/:slug/e/:id", ":lang/o/:slug/e", "o/:slug/e"]);
+  assert.deepEqual(spellings("o/:slug"), ["o/:slug"]);
+  // The whole path is always asked, as it was before; a shorter one is asked when it is under /o/.
+  assert.deepEqual(askedAt("o?/x"), ["o/x"]);
+  assert.deepEqual(askedAt("preview?/o/:slug"), ["preview/o/:slug", "o/:slug"]);
 });
 
 test("a route is under /o/ however it is written: nested, behind a layout or a prefix, in other letters, or with an open first segment", async () => {
@@ -642,6 +765,49 @@ test("a guest route is checked the other way: the same answer with and without a
   // An action on a guest route is held to the same rule.
   const acting = await check(config, { "routes/guest.tsx": { loader: guestPage, action: async ({ request }) => ({ signedIn: request.headers.has("Cookie") }) }, "team.tsx": team }, { "routes/guest.tsx": GUEST_SOURCE });
   assert.match(acting.problems["routes/guest.tsx"].join("\n"), /its action answers the team's lead differently from a guest, on POST/);
+});
+
+test("the catch-all as a guest route answers everyone a 404 without a query, and is not asked to show a published event", async () => {
+  const config = [route("o/:slug", "team.tsx"), route("*", "routes/not-found.tsx")];
+  const team: RouteModule = { loader: gated };
+  const SOURCE = 'import { data } from "react-router";\nexport const loader = () => data(null, { status: 404 });';
+  const notFound: Handler = async () => {
+    throw new Response(null, { status: 404 });
+  };
+  const of = async (module: RouteModule, source = SOURCE) => (await check(config, { "team.tsx": team, "routes/not-found.tsx": module }, { "routes/not-found.tsx": source }, [...GUEST_ROUTES, "*"])).problems["routes/not-found.tsx"];
+
+  // It answers every event id alike, which fails the public event page (the test above) and is right here.
+  assert.deepEqual(await of({ loader: notFound }), []);
+  assert.deepEqual(await of({ loader: notFound, action: notFound }), []);
+
+  // Off the guest list it is a signed-in route, which must call the gate.
+  const unlisted = await check(config, { "team.tsx": team, "routes/not-found.tsx": { loader: notFound } }, { "routes/not-found.tsx": SOURCE });
+  assert.equal(unlisted.kinds["routes/not-found.tsx"], "signed-in");
+  assert.match(unlisted.problems["routes/not-found.tsx"].join("\n"), /not the gate's own 404/);
+
+  // Looks the event up before it says not found.
+  const reads: Handler = async ({ params }) => {
+    await publicEvent(bindings.DB, FILM.slug, params["*"]?.split("/").at(-1) ?? "");
+    throw new Response(null, { status: 404 });
+  };
+  assert.match((await of({ loader: reads })).join("\n"), new RegExp(`its loader answers a guest after 1 queries, not none, on GET /o/film-club/${PUBLISHED}: the catch-all reads nothing`));
+  assert.match((await of({ loader: notFound }, GUEST_SOURCE)).join("\n"), /takes publicEvent from the store: the catch-all reads nothing from the store/);
+
+  // Draws a page with a 200, or shows the published event.
+  assert.match((await of({ loader: async () => ({ sorry: true }) })).join("\n"), /its loader answers a guest with \{"data":\{"sorry":true\}\}, not a 404, on GET \/o\/film-club\/publishedevent01: the catch-all is the not-found page/);
+  assert.match((await of({ loader: async ({ params }) => guestPage({ request: asking("/"), params: { slug: FILM.slug, id: params["*"]?.split("/").at(-1) }, context: {} }) })).join("\n"), /not a 404, on GET \/o\/film-club\/publishedevent01/);
+
+  // Tells a signed-in visitor from a guest, in its loader or its action.
+  const peeks: Handler = async ({ request }) => {
+    throw new Response(request.headers.has("Cookie") ? "signed in" : null, { status: 404 });
+  };
+  assert.match((await of({ loader: peeks })).join("\n"), /its loader answers the team's lead differently from a guest, on GET/);
+  assert.match((await of({ loader: notFound, action: peeks })).join("\n"), /its action answers a removed member differently from a guest, on POST/);
+  assert.match((await of({ loader: notFound, action: async () => ({ done: true }) })).join("\n"), /its action answers a guest with .*, not a 404, on POST/);
+
+  assert.deepEqual(await of({ default: () => null }), ["/* (routes/not-found.tsx) is the catch-all and has no loader, so nothing answers 404 for an address under /o/ that no other route has"]);
+  assert.deepEqual(["*", "o/*", "o/:slug/e/:id", ":any"].map(isCatchAll), [true, false, false, false]);
+  assert.deepEqual([{ response: { status: 404 } }, { data: null, status: 404, headers: [] }, { data: {} }, { error: "TypeError: no" }].map(statusOf), [404, 404, 200, undefined]);
 });
 
 test("a guest route's module may take nothing from the store but publicEvent, by any way of importing, and may not read a session", async () => {
@@ -733,6 +899,40 @@ test("a correct gate is not enough: a team's own member who asks for another tea
         return { team: access.organization.name, event: await byId(await sentAlong(request)) };
       },
     },
+    // Reads the event named in the form with no team in the query, and only when the address's query names none.
+    "form-when-no-query.ts": {
+      loader: gated,
+      action: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        const inQuery = new URL(request.url).searchParams.get("event_id");
+        const inForm = String((await request.clone().formData().catch(() => new FormData())).get("event_id") ?? "");
+        return { team: access.organization.name, event: inQuery === null ? await byId(inForm) : await eventFor(access, inQuery) };
+      },
+    },
+    // The same the other way round: the query's event is read with no team when the form names none.
+    "query-when-no-form.ts": {
+      loader: gated,
+      action: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        const inQuery = new URL(request.url).searchParams.get("event_id") ?? "";
+        const inForm = (await request.clone().formData().catch(() => new FormData())).get("event_id");
+        return { team: access.organization.name, event: inForm === null ? await byId(inQuery) : await eventFor(access, String(inForm)) };
+      },
+    },
+    // Says whether the event is there in a JSON body, beside a token that is new in every answer.
+    "tells-in-json.tsx": {
+      loader: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        return Response.json({ team: access.organization.name, token: randomBytes(8).toString("hex"), found: (await byId(params.id ?? "")) !== null });
+      },
+    },
+    // Right: the same body with the event read through the access.
+    "new-token-in-json.tsx": {
+      loader: async ({ request, params }) => {
+        const { access } = await gate(request, params.slug, bindings, DEPLOYED);
+        return Response.json({ team: access.organization.name, token: randomBytes(8).toString("hex"), found: (await eventFor(access, params.id ?? "")) !== null });
+      },
+    },
     // Right: it answers differently every time, as a page that hands out a form token does, and reads through the access.
     "new-token.tsx": {
       loader: async ({ request, params }) => {
@@ -747,6 +947,10 @@ test("a correct gate is not enough: a team's own member who asks for another tea
     route("o/:slug/tells/:id", "tells.tsx"),
     route("o/:slug/writes/:id", "writes.ts"),
     route("o/:slug/sent-along", "sent-along.tsx"),
+    route("o/:slug/form-when-no-query", "form-when-no-query.ts"),
+    route("o/:slug/query-when-no-form", "query-when-no-form.ts"),
+    route("o/:slug/tells-in-json/:id", "tells-in-json.tsx"),
+    route("o/:slug/new-token-in-json/:id", "new-token-in-json.tsx"),
     route("o/:slug/new-token/:id", "new-token.tsx"),
     route("o/:slug/fine/:id", "fine.tsx"),
   ];
@@ -755,12 +959,15 @@ test("a correct gate is not enough: a team's own member who asks for another tea
 
   assert.deepEqual(problems["fine.tsx"], []);
   assert.deepEqual(problems["new-token.tsx"], []);
+  assert.deepEqual(problems["new-token-in-json.tsx"], []);
   for (const who of ["the team's own lead", "the team's own member"]) {
     for (const id of ["tokyopublished01", "tokyopending0001"]) {
       assert.ok(problems["leaks.tsx"].some((p) => p.includes(`its loader answered ${who}, who asked for another team's event, on GET /o/film-club/leaks/${id}, `) && p.includes("it shows something of another team")), `${who}, ${id}: ${problems["leaks.tsx"].join("\n")}`);
       assert.ok(problems["tells.tsx"].some((p) => p.includes(`its loader answered ${who}, who asked for another team's event, on GET /o/film-club/tells/${id}, `) && p.includes("differently from an event that does not exist")), `${who}, ${id}: ${problems["tells.tsx"].join("\n")}`);
+      assert.ok(problems["tells-in-json.tsx"].some((p) => p.includes(`its loader answered ${who}, who asked for another team's event, on GET /o/film-club/tells-in-json/${id}, `) && p.includes("differently from an event that does not exist")), `${who}, ${id}: ${problems["tells-in-json.tsx"].join("\n")}`);
     }
   }
+  assert.ok(problems["tells-in-json.tsx"].every((p) => p.includes("differently from an event that does not exist")), problems["tells-in-json.tsx"].join("\n"));
   assert.ok(problems["leaks.tsx"].every((p) => p.includes("who asked for another team's event")), problems["leaks.tsx"].join("\n"));
   assert.ok(problems["tells.tsx"].every((p) => p.includes("who asked for another team's event")), problems["tells.tsx"].join("\n"));
   // The loader is right, so every problem names the action, on each method an action answers.
@@ -768,7 +975,18 @@ test("a correct gate is not enough: a team's own member who asks for another tea
   for (const method of ["POST", "PUT", "PATCH", "DELETE"]) for (const id of ["tokyopublished01", "tokyopending0001"]) assert.match(problems["writes.ts"].join("\n"), new RegExp(`on ${method} /o/film-club/writes/${id}`));
   // The event is named in the query for a loader and in the form for an action.
   assert.match(problems["sent-along.tsx"].join("\n"), /its loader answered the team's own member, who sent another team's event along, on GET \/o\/film-club\/sent-along, .*it shows something of another team/);
-  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) assert.match(problems["sent-along.tsx"].join("\n"), new RegExp(`its action answered the team's own lead, who sent another team's event along, on ${method} /o/film-club/sent-along, `));
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    assert.match(problems["sent-along.tsx"].join("\n"), new RegExp(`its action answered the team's own lead, who sent another team's event along, on ${method} /o/film-club/sent-along, `));
+    // The action reads the form only when the query names no event, so the form alone is what reaches that read.
+    assert.match(problems["sent-along.tsx"].join("\n"), new RegExp(`its action answered the team's own lead, who sent another team's event along in the form alone, on ${method} /o/film-club/sent-along, `));
+    // Sent in the query and the form at once, the unscoped read never runs. Each alone reaches one of the two.
+    for (const [file, alone] of [["form-when-no-query.ts", "form"], ["query-when-no-form.ts", "query"]]) {
+      assert.match(problems[file].join("\n"), new RegExp(`its action answered the team's own member, who sent another team's event along in the ${alone} alone, on ${method} /o/film-club/${file.split(".")[0]}, .*it shows something of another team`));
+    }
+  }
+  for (const [file, alone] of [["form-when-no-query.ts", "form"], ["query-when-no-form.ts", "query"]]) {
+    assert.ok(problems[file].every((p) => p.includes(`who sent another team's event along in the ${alone} alone, on `)), problems[file].join("\n"));
+  }
 });
 
 // ---------- The real routes ----------

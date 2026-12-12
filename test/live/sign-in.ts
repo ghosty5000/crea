@@ -53,9 +53,13 @@ const TEAM_PAGE = `/o/${FILM_CLUB.slug}`;
 const NAME = "Live Script";
 
 // Puts the script's person on Film Club in the database kept in `stateDir`, so the team gate lets them through.
-async function onTheTeam(stateDir: string, person: Person): Promise<void> {
+// Returns the name the team's row holds for them, which the team page shows. On a runner this script was given, the
+// person may already be on the team under another name, and the store keeps the row it has.
+async function onTheTeam(stateDir: string, person: Person): Promise<string> {
   await store(stateDir, "seed");
-  await store(stateDir, "add", FILM_CLUB.slug, person.userId, "member", NAME);
+  const { name: stored } = await store(stateDir, "add", FILM_CLUB.slug, person.userId, "member", NAME);
+  if (typeof stored !== "string") throw new Error(`test/live/lib/gate-store.ts add did not say which name ${FILM_CLUB.name} holds for the person`);
+  return stored;
 }
 
 type Got = { status: number; body: string; location: string | null; cookies: string[]; cacheControl: string | null };
@@ -178,9 +182,11 @@ async function testPerson(): Promise<{ status: number; code?: string; person?: P
   return { status: res.status, code, person };
 }
 
-// The team page as its member sees it: the team's name and their own in the top bar.
-const shows = (got: Got) => got.status === 200 && got.body.includes(`>${FILM_CLUB.name}<`) && got.body.includes(`>${NAME}<`);
-const SHOWN = `${FILM_CLUB.name} and ${NAME} in the top bar`;
+// Text as React writes it into a page.
+const inPage = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" })[c] as string);
+// The team page as its member sees it: the team's name and their own, as the team's row holds it, in the top bar.
+const shows = (got: Got, memberName: string) => got.status === 200 && got.body.includes(`>${inPage(FILM_CLUB.name)}<`) && got.body.includes(`>${inPage(memberName)}<`);
+const shown = (memberName: string) => `${FILM_CLUB.name} and ${memberName} in the top bar`;
 const sessionCookies = (got: Got) => got.cookies.filter((c) => name(c) === "crea-session");
 
 // A planned key change and the leak procedure, as a signed-in person meets them. The made-up previous key lives
@@ -193,13 +199,13 @@ async function keyChange(person: Person, currentPassword: string): Promise<KeyCh
   const previousPassword = randomBytes(32).toString("base64url");
   const twoKeys = await startTwoKeyRunner(previousPassword);
   const drive = async (): Promise<KeyChange> => {
-    await onTheTeam(twoKeys.stateDir, person);
+    const memberName = await onTheTeam(twoKeys.stateDir, person);
     const address = new URL(twoKeys.url);
     const old = pair(await sessionCookie(session, previousPassword, address, LOCAL_RUNNER));
 
     // The person's next click after the change: the previous key opens their session.
     const first = await get(TEAM_PAGE, "11-key-change-previous-key.txt", old, "GET", twoKeys.url);
-    if (!shows(first)) problems.push(`GET ${TEAM_PAGE} with a session sealed with the previous key returned ${first.status} without ${SHOWN}, on a runner that holds that key as WORKOS_COOKIE_PASSWORD_PREVIOUS`);
+    if (!shows(first, memberName)) problems.push(`GET ${TEAM_PAGE} with a session sealed with the previous key returned ${first.status} without ${shown(memberName)}, on a runner that holds that key as WORKOS_COOKIE_PASSWORD_PREVIOUS`);
     problems.push(...cacheProblems(first, `GET ${TEAM_PAGE} with a session sealed with the previous key`, "private, no-store"));
     const [fresh, ...more] = sessionCookies(first);
     const age = fresh ? Number(/^Max-Age=(\d+)$/.exec(flags(fresh).find((flag) => flag.startsWith("Max-Age=")) ?? "")?.[1]) : NaN;
@@ -219,7 +225,7 @@ async function keyChange(person: Person, currentPassword: string): Promise<KeyCh
 
       // The next request carries the new cookie, and is still signed in. It is given no further cookie.
       next = await get(TEAM_PAGE, "12-key-change-next-request.txt", pair(fresh), "GET", twoKeys.url);
-      if (!shows(next)) problems.push(`the next GET ${TEAM_PAGE}, with the cookie sealed with the current key, returned ${next.status} without ${SHOWN}`);
+      if (!shows(next, memberName)) problems.push(`the next GET ${TEAM_PAGE}, with the cookie sealed with the current key, returned ${next.status} without ${shown(memberName)}`);
       if (sessionCookies(next).length > 0) problems.push(`the next GET ${TEAM_PAGE}, with the cookie sealed with the current key, was handed another session cookie`);
       problems.push(...cacheProblems(next, `the next GET ${TEAM_PAGE} after a key change`, "private, no-store"));
     }
@@ -315,16 +321,17 @@ async function check(stateDir: string): Promise<LiveResult> {
   }
 
   let teamPage: Got | undefined;
+  let memberName: string | undefined;
   let signOut: Got | undefined;
   let keyChangeFacts: Record<string, unknown> = {};
   if (!cookiePassword) {
     problems.push("WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed and the Worker has no password to open one with");
   } else {
-    await onTheTeam(stateDir, person);
+    memberName = await onTheTeam(stateDir, person);
     const cookie = pair(await sessionCookie({ ...person, sessionId: SESSION_ID }, cookiePassword, new URL(base as string), LOCAL_RUNNER));
     teamPage = await get(TEAM_PAGE, "7-team-page-signed-in.txt", cookie);
-    if (!shows(teamPage)) {
-      problems.push(`GET ${TEAM_PAGE} with a session sealed here returned ${teamPage.status} without ${SHOWN}; the Worker did not open it with the same WORKOS_COOKIE_PASSWORD, or the person is not on the team`);
+    if (!shows(teamPage, memberName)) {
+      problems.push(`GET ${TEAM_PAGE} with a session sealed here returned ${teamPage.status} without ${shown(memberName)}; the Worker did not open it with the same WORKOS_COOKIE_PASSWORD, or the person is not on the team`);
     }
     problems.push(...cacheProblems(teamPage, `GET ${TEAM_PAGE} with a session sealed here`, "private, no-store"));
     const slug = FILM_CLUB.slug;
@@ -354,7 +361,7 @@ async function check(stateDir: string): Promise<LiveResult> {
     wrongState: refused.status,
     teamPage: teamPage?.status,
     // The person the session was sealed for, once their team page opened for them.
-    email: teamPage && shows(teamPage) ? person.email : null,
+    email: teamPage && memberName !== undefined && shows(teamPage, memberName) ? person.email : null,
     signOut: signOut?.status,
     signOutAddress: signOut?.location ? signOut.location.split("?")[0] : null,
     signOutReturnTo: signOut?.location ? new URL(signOut.location, base).searchParams.get("return_to") : null,
@@ -369,11 +376,11 @@ async function check(stateDir: string): Promise<LiveResult> {
 // 1 warmup and 10 timed GET of the team page with a valid session cookie.
 async function bench(stateDir: string): Promise<LiveResult> {
   const person = { userId: "user_live_script", email: "live-script@example.com" };
-  await onTheTeam(stateDir, person);
+  const memberName = await onTheTeam(stateDir, person);
   const cookie = pair(await sessionCookie({ ...person, sessionId: SESSION_ID }, cookiePassword as string, new URL(base as string), LOCAL_RUNNER));
   const once = async () => {
     const res = await fetch(`${base}${TEAM_PAGE}`, { redirect: "manual", headers: { Cookie: cookie } });
-    return shows({ status: res.status, body: await res.text(), location: null, cookies: [], cacheControl: null });
+    return shows({ status: res.status, body: await res.text(), location: null, cookies: [], cacheControl: null }, memberName);
   };
   await once();
   const times: number[] = [];
@@ -388,7 +395,7 @@ async function bench(stateDir: string): Promise<LiveResult> {
   const round = (n: number) => Number(n.toFixed(3));
   const numbers = { median: round((times[4] + times[5]) / 2), range: round(times[9] - times[0]), min: round(times[0]), max: round(times[9]), errors, n: 10 };
   if (errors === 0) return { ok: true, ...numbers };
-  return { ok: false, error: `${errors} of 10 GET ${TEAM_PAGE} with a session cookie did not show ${SHOWN}, run ${NEXT}`, ...numbers };
+  return { ok: false, error: `${errors} of 10 GET ${TEAM_PAGE} with a session cookie did not show ${shown(memberName)}, run ${NEXT}`, ...numbers };
 }
 
 let result: LiveResult;
