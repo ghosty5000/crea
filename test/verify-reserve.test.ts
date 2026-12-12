@@ -239,3 +239,31 @@ test("giving the runner back leaves no script record behind", (t) => {
   if (first.ok) first.release();
   assert.deepEqual(readdirSync(join(file, "..")), []);
 });
+
+// Codex review: a drive gives the runner back while two others start. 303 finds the file there, then finds it gone.
+// A file that is gone is nobody's to take over: if 303 went on to remove it, it would remove the one 202 made in
+// between, and both would have the runner. The reader below makes 303 see the file as gone at exactly those moments.
+test("a reservation given back while two drives start goes to one of them only", (t) => {
+  const file = join(folder(t), "drive.pid");
+  const alive = () => true;
+  const first = reserve(file, alive, 101);
+  assert.equal(first.ok, true);
+  const gone = Object.assign(new Error("ENOENT: no such file or directory, open"), { code: "ENOENT" });
+  let reads = 0;
+  let second: ReturnType<typeof reserve> | undefined;
+  const read = (path: string): string => {
+    if (path !== file) return readFileSync(path, "utf8");
+    reads++;
+    // 303's first look: 101 gives the runner back just before it.
+    if (reads === 1 && first.ok) first.release();
+    // A second look that still finds nothing, just before 202 takes the runner.
+    if (reads === 2) second = reserve(file, alive, 202);
+    if (reads <= 2) throw gone;
+    return readFileSync(path, "utf8");
+  };
+  const third = reserve(file, alive, 303, { read });
+  second ??= reserve(file, alive, 202);
+  assert.deepEqual([second.ok, third.ok].sort(), [false, true], JSON.stringify({ second, third }));
+  assert.equal(readFileSync(file, "utf8"), third.ok ? "303\n" : "202\n");
+  assert.deepEqual(readdirSync(join(file, "..")), ["drive.pid"]);
+});

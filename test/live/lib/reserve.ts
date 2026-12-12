@@ -35,18 +35,19 @@ const killGroup = (group: number) => {
   } catch {}
 };
 
-// The pid a file holds. Undefined when there is no file, or when it holds no pid. Any other failure to read it is
-// thrown: it does not show that nobody owns the file.
-function pidIn(file: string, read: (file: string) => string): number | undefined {
+// The pid a file holds, "absent" when there is no file, or "no pid" when it holds none. Any other failure to read it
+// is thrown: it does not show that nobody owns the file.
+type Holder = number | "absent" | "no pid";
+function pidIn(file: string, read: (file: string) => string): Holder {
   let text: string;
   try {
     text = read(file);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "absent";
     throw err;
   }
   const pid = Number(text.trim());
-  return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+  return Number.isInteger(pid) && pid > 0 ? pid : "no pid";
 }
 
 // What to add to a live script's environment so that it writes its process group beside the reservation `file`.
@@ -59,7 +60,7 @@ export function scriptEnv(file: string): Record<string, string> {
 function stopScript(file: string, alive: (pid: number) => boolean, options: Required<ReserveOptions>): void {
   const record = `${file}.script`;
   const group = pidIn(record, options.read);
-  if (group !== undefined) {
+  if (typeof group === "number") {
     const deadline = Date.now() + options.stopMs;
     while (alive(-group)) {
       if (Date.now() >= deadline) throw new Error(`the process group ${group} of a killed drive's live script still runs, run kill -KILL -${group}`);
@@ -70,9 +71,12 @@ function stopScript(file: string, alive: (pid: number) => boolean, options: Requ
   rmSync(record, { force: true });
 }
 
-// Takes `file` over from `dead`, while holding the `.reclaim` folder: if the file still names `dead`, the script
-// `dead` left running is ended and the file is removed. False when another drive holds the folder.
-function reclaim(file: string, dead: number | undefined, alive: (pid: number) => boolean, options: Required<ReserveOptions>): boolean {
+// Takes `file` over from `dead`, a pid that no longer runs or "no pid", while holding the `.reclaim` folder: if the
+// file still holds just that, the script `dead` left running is ended and the file is removed. While the folder is
+// held, a file that is there and names no running drive is removed by nobody else, so the file removed is the one
+// read. A file that is gone is left alone: the next one made there is a live drive's. False when another drive
+// holds the folder.
+function reclaim(file: string, dead: number | "no pid", alive: (pid: number) => boolean, options: Required<ReserveOptions>): boolean {
   const lock = `${file}.reclaim`;
   try {
     mkdirSync(lock);
@@ -119,7 +123,9 @@ export function reserve(file: string, alive: (pid: number) => boolean, pid = pro
         if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
       }
       const holder = pidIn(file, options.read);
-      if (holder !== undefined && holder !== pid && alive(holder)) return { ok: false, heldBy: holder };
+      // Given back since the link was refused: there is nothing to take over, only to try again (Codex review).
+      if (holder === "absent") continue;
+      if (holder !== "no pid" && holder !== pid && alive(holder)) return { ok: false, heldBy: holder };
       // Left by a drive that was killed, or by this very pid in an earlier life. Another drive may be taking it
       // over right now: then wait a moment and look again.
       if (!reclaim(file, holder, alive, options)) pause(20);
