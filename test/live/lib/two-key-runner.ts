@@ -12,6 +12,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { alive, migrate, repo, stopRunner } from "../../../scripts/live.ts";
+import { reapWhenKilled } from "./reaper.ts";
 
 const CURRENT = '"WORKOS_COOKIE_PASSWORD"]';
 // What the runner needs from the repository: the app, its Worker entry, its static files, the migrations, and the
@@ -43,7 +44,10 @@ function freePort(): Promise<number> {
 // reach, and the Ctrl-C handler in scripts/live.ts knows nothing of it: in this process that handler exits at
 // once. So the listeners below are in place before the runner is spawned and stay until `stop` has finished. They
 // run ahead of every other handler and kill the runner's group synchronously, on a signal and on any exit.
-export async function startTwoKeyRunner(previousPassword: string): Promise<TwoKeyRunner> {
+//
+// `beforeHealthy` is for the test of that alone: it is awaited after the runner is spawned and before /health is
+// asked, so a test can hold this function in the middle of starting for as long as it needs.
+export async function startTwoKeyRunner(previousPassword: string, beforeHealthy?: () => Promise<void>): Promise<TwoKeyRunner> {
   const dir = mkdtempSync(join(tmpdir(), "crea-live-two-keys-"));
   // The runner's state folder is inside the copy, so deleting the copy deletes both.
   const stateDir = join(dir, "state");
@@ -107,7 +111,11 @@ export async function startTwoKeyRunner(previousPassword: string): Promise<TwoKe
       exited = true;
     });
     if (pid === undefined) throw new Error("the local runner with two cookie keys did not start");
+    // A script killed outright runs none of the listeners above: then the watcher ends this runner and deletes the
+    // copy, which holds the state folder (test/live/lib/reaper.ts).
+    reapWhenKilled(pid, [dir]);
     child.unref();
+    await beforeHealthy?.();
     const deadline = AbortSignal.timeout(30_000);
     while (!exited && !deadline.aborted) {
       try {

@@ -1,5 +1,6 @@
 // The second runner of test/live/sign-in.ts leads a process group of its own, which a signal sent to the script
-// does not reach. So the script must stop it itself, from the moment it is spawned and not only once it answers.
+// does not reach. So the script must stop it itself, from the moment it is spawned and not only once it answers,
+// and a watcher must stop it when the script is killed outright, as scripts/live.ts does at its time limit.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -29,44 +30,62 @@ test.after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("a SIGTERM while the second runner is starting stops it and deletes the copy", { timeout: 120_000 }, async () => {
-  const ready = join(dir, "ready");
-  const fixture = join(dir, "start.ts");
+// A script that starts the second runner, writes `ready` once the runner answers, and then stays. With a gate,
+// startTwoKeyRunner waits after spawning the runner until the file `gate` exists, before it asks /health at all:
+// the script itself holds readiness back, so `ready` cannot be written until the test makes that file, however
+// the test is scheduled.
+function startScript(name: string, gate?: string) {
+  const ready = join(dir, `${name}-ready`);
+  const fixture = join(dir, `${name}.ts`);
+  const wait = gate === undefined ? "" : `, async () => { while (!existsSync(${JSON.stringify(gate)})) await new Promise((r) => setTimeout(r, 20)); }`;
   writeFileSync(
     fixture,
     [
-      `import { writeFileSync } from "node:fs";`,
+      `import { existsSync, writeFileSync } from "node:fs";`,
       `import { startTwoKeyRunner } from ${JSON.stringify(pathToFileURL(join(repo, "test/live/lib/two-key-runner.ts")).href)};`,
-      `await startTwoKeyRunner("a-previous-key-made-up-for-this-test-only");`,
+      `await startTwoKeyRunner("a-previous-key-made-up-for-this-test-only"${wait});`,
       `writeFileSync(${JSON.stringify(ready)}, "");`,
       `setInterval(() => {}, 1000);`,
     ].join("\n"),
   );
   // TMPDIR puts the copy, and so the runner's command line, inside this test's folder.
   const script = spawn(process.execPath, [fixture], { cwd: repo, env: { ...process.env, TMPDIR: dir }, stdio: "ignore" });
-  const exited = new Promise<void>((resolve) => script.once("exit", () => resolve()));
-  let ended = false;
-  void exited.then(() => (ended = true));
+  const state = { ended: false };
+  const exited = new Promise<void>((resolve) =>
+    script.once("exit", () => {
+      state.ended = true;
+      resolve();
+    }),
+  );
+  return { script, ready, exited, state };
+}
 
-  const isRunner = (p: { args: string }) => p.args.includes("react-router");
-  let runners: { pid: number }[] = [];
-  while (!ended && (runners = strays().filter(isRunner)).length === 0) await new Promise((r) => setTimeout(r, 50));
-  assert.equal(ended, false, "the script ended before it spawned the runner");
-  // Startup barrier: freeze the runner the moment it shows up, so it cannot answer /health (and the script cannot
-  // write `ready`) however this test is scheduled. It is let go only after the script has had its SIGTERM.
-  for (const { pid } of runners) process.kill(pid, "SIGSTOP");
-  try {
-    assert.equal(existsSync(ready), false, "the runner answered before the signal could be sent, so this run proves nothing");
-    script.kill("SIGTERM");
-    await exited;
-  } finally {
-    for (const { pid } of runners) {
-      try {
-        process.kill(pid, "SIGCONT");
-      } catch {}
-    }
-  }
-  for (let i = 0; i < 100 && strays().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+const isRunner = (p: { args: string }) => p.args.includes("react-router");
+const copies = () => readdirSync(dir).filter((name) => name.startsWith("crea-live-"));
+
+async function nothingLeft(): Promise<void> {
+  for (let i = 0; i < 150 && (strays().length > 0 || copies().length > 0); i++) await new Promise((r) => setTimeout(r, 100));
   assert.deepEqual(strays(), []);
-  assert.deepEqual(readdirSync(dir).filter((name) => name.startsWith("crea-live-")), []);
+  assert.deepEqual(copies(), []);
+}
+
+test("a SIGTERM while the second runner is starting stops it and deletes the copy", { timeout: 120_000 }, async () => {
+  // The gate file is never made: the runner is spawned, and the script waits at the gate until its SIGTERM.
+  const { script, ready, exited, state } = startScript("starting", join(dir, "never-opened"));
+  while (!state.ended && strays().filter(isRunner).length === 0) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(state.ended, false, "the script ended before it spawned the runner");
+  script.kill("SIGTERM");
+  await exited;
+  assert.equal(existsSync(ready), false, "the script got past its closed gate");
+  await nothingLeft();
+});
+
+test("a SIGKILL of the script, as at the time limit of npm run live, stops the second runner and deletes the copy", { timeout: 120_000 }, async () => {
+  const { script, ready, exited, state } = startScript("killed");
+  while (!state.ended && !existsSync(ready)) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(state.ended, false, "the script ended before the runner answered");
+  assert.notDeepEqual(strays().filter(isRunner), []);
+  script.kill("SIGKILL");
+  await exited;
+  await nothingLeft();
 });
