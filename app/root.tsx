@@ -32,3 +32,11 @@ export default function App() {
     )
   );
 }
+
+// A page a loader refused, such as the gate's 404, is drawn by this route. React Router passes a refusal's cookies on
+// by itself and nothing else, so its Cache-Control is passed on here: the gate's answers depend on one browser's
+// cookie, and no cache may keep them.
+export function headers({ errorHeaders }: { errorHeaders?: Headers }) {
+  const cacheControl = errorHeaders?.get("Cache-Control");
+  return cacheControl ? { "Cache-Control": cacheControl } : {};
+}
