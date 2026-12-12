@@ -48,7 +48,7 @@ Same columns as `PLAN-m1.md`'s, for the scope check.
 | PR | Waits for | What it may edit |
 | --- | --- | --- |
 | `m2-00-start` | founder's yes on this plan, 24 | `docs/`, `PLAN-m2.md`, `AGENTS.md`, `STACK.md`, `README.md`, `scripts/check-scope.ts`, `test/`, `.cursor/skills/verify-publish-rule/` |
-| `m2-15-try-it` | M1's 13 | `scripts/ops/`, `docs/` |
+| `m2-15-try-it` | M1's 13 | `scripts/ops/`, `test/`, `docs/` |
 | `m2-16-app-look` | 00 | `app/`, `public/`, `DESIGN.md`, `test/`, `docs/`, `.cursor/skills/verify-crea/features/` |
 | `m2-01-new-team` | 16 | `app/`, `migrations/`, `test/`, `docs/` |
 | `m2-02-members` | 01 | `app/`, `test/`, `docs/` |
@@ -65,7 +65,7 @@ Same columns as `PLAN-m1.md`'s, for the scope check.
 | `m2-13-capacity` | 12 | `app/`, `migrations/`, `test/`, `docs/` |
 | `m2-14-plans-and-payment` | 13 and R18 | `app/`, `workers/`, `migrations/`, `test/`, `docs/`, `package.json`, `package-lock.json`, `wrangler.jsonc` |
 
-12 also waits on 09 (`wrangler.jsonc`). Feedback PRs (`m2-fb-`) get rows later.
+12 also waits on 09 (`wrangler.jsonc`). Feedback PRs get rows later.
 
 ## Design: the app screens on the web
 
@@ -74,7 +74,7 @@ M1's pages work but the finished design is the `crea-app-screens` iOS prototype.
 ### m2-15-try-it
 
 - **What a person sees:** the founder signs in to the test copy with his staging account and lands in "Demo club": two other members, an event in every status, a proposal waiting for him. Previews share that database, so every page PR is tried from its own link.
-- **Change:** `scripts/ops/demo-seed.ts <staging email>` writes the team through the store's existing functions, as `scripts/dev-seed.ts` does, into the test database only. History is never deleted, so a rerun keeps the team and files a fresh waiting proposal. `docs/demo.md` gives the command and the link. It touches no M1 file, so it runs during M1; until 00 the scope check cannot read its row, so Codex checks its files.
+- **Change:** `scripts/ops/demo-seed.ts <staging email>` writes the team through the store's existing functions, as `scripts/dev-seed.ts` does, into the test database only. History is never deleted, so a rerun keeps the team and files a fresh waiting proposal. `docs/demo.md` gives the command and the link. It touches no M1 file, so it runs during M1; until 00 the scope check cannot read its row, so Codex checks them.
 - **Tests:** it refuses the live database; two runs leave one demo team, a waiting proposal, and no other row changed.
 
 ### m2-16-app-look
