@@ -65,7 +65,7 @@ Same columns as `PLAN-m1.md`'s, for the scope check.
 | `m2-13-capacity` | 12 | `app/`, `migrations/`, `test/`, `docs/` |
 | `m2-14-plans-and-payment` | 13 and R18 | `app/`, `workers/`, `migrations/`, `test/`, `docs/`, `package.json`, `package-lock.json`, `wrangler.jsonc` |
 
-12 also waits on 09 (`wrangler.jsonc`). Feedback PRs (`m2-fb-`) get rows in a fold-in.
+12 also waits on 09 (`wrangler.jsonc`). Feedback PRs (`m2-fb-`) get rows later.
 
 ## Design: the app screens on the web
 
