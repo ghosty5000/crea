@@ -3,7 +3,7 @@
 // same rows to one database.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -91,4 +91,36 @@ test("of eight drives started at the same moment, exactly one gets the runner", 
   // Every other drive was told which one has the runner.
   assert.deepEqual([...new Set(answers.map((answer) => answer.heldBy))], [got[0].heldBy]);
   assert.equal(existsSync(file), false, "the drive that got the runner did not give it back");
+});
+
+// Codex review: two drives that both find a killed drive's reservation must not both get the runner. Here drive
+// 202 runs its whole reserve at the worst moment for 303: after 303 has read the dead pid, before it acts on it.
+test("two drives that both find a killed drive's reservation: only one gets the runner", (t) => {
+  const file = join(folder(t), "drive.pid");
+  assert.equal(reserve(file, () => true, 101).ok, true);
+  // 101 was killed.
+  let second: ReturnType<typeof reserve> | undefined;
+  const third = reserve(
+    file,
+    (pid) => {
+      if (pid === 101 && second === undefined) second = reserve(file, (p) => p === 202 || p === 303, 202);
+      return pid === 202 || pid === 303;
+    },
+    303,
+  );
+  assert.equal(second?.ok, true);
+  assert.deepEqual(third, { ok: false, heldBy: 202 });
+  assert.equal(readFileSync(file, "utf8"), "202\n");
+  assert.deepEqual(readdirSync(join(file, "..")), ["drive.pid"]);
+});
+
+test("a reclaim left half-done by a killed drive does not block the next one for long", (t) => {
+  const file = join(folder(t), "drive.pid");
+  writeFileSync(file, "101\n");
+  mkdirSync(`${file}.reclaim`);
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(`${file}.reclaim`, old, old);
+  assert.equal(reserve(file, (pid) => pid === 202, 202).ok, true);
+  assert.equal(readFileSync(file, "utf8"), "202\n");
+  assert.deepEqual(readdirSync(join(file, "..")), ["drive.pid"]);
 });
