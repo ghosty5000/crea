@@ -208,9 +208,7 @@ The finished design is the `crea-app-screens` iOS prototype. Its colours and fon
 
 After M2a and after 08, an outside host, ideally a club, uses Crea while the founder watches silently. Each hesitation becomes an `m2-fb-` PR, merged before the next part. Signals: by end of February, one team has used Crea for two events in a row; by 30 April another organization has published a real event.
 
-## Not in M2
-
-Waiting for a later plan:
+## Not in M2 (a later plan)
 
 - Requests with comments and assignees, the Inbox, My work, Search, the team calendar with clashes.
 - Per-person permissions and an Owner role. M2 keeps lead, member and the team policy.
@@ -221,9 +219,9 @@ Waiting for a later plan:
 
 | When | What |
 | --- | --- |
-| Before 15 | Add the staging redirect addresses `m1-02` lists; run the demo command once |
+| 15 | Before it, add the staging redirect addresses `m1-02` lists; after it, run the demo command once |
 | Before M2 | Approve this plan |
-| Every PR but 05, 06, 15, 16 | Add the label once Codex's review is done |
+| Every PR but 05, 06, 15, 16 | Add the label once Codex has reviewed |
 | Before 05 | A Resend account with Crea's domain (RSVPs may outgrow its free daily cap) |
 | Before 09 | An R2 bucket (may ask for a card) |
 | Before 12 | Turnstile keys, and a yes on the privacy notice |
