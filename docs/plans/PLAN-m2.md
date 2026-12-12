@@ -17,7 +17,7 @@ Four parts, each ending in something a real host can use and a session with an o
 | M2c | Guests say yes | Collect RSVPs, with a cap on places | The outside session after 08, and its fixes |
 | M2d | Plans and payment | Pay for a plan | The founder sets prices (R18) and one team has used Crea for two events in a row |
 
-Two departures need the founder's yes: payment waits for prices, though R18 puts prices "before the M2 plan"; and until M2d "the free tier" in the five-minute test means no plan at all.
+Needs the founder's yes: payment waits for prices, though R18 puts them "before the M2 plan"; until M2d "the free tier" means no plan.
 
 ## Rules this plan keeps from M1
 
@@ -74,7 +74,7 @@ M1's pages work but the finished design is the `crea-app-screens` iOS prototype.
 ### m2-15-try-it
 
 - **What a person sees:** the founder signs in to the test copy with his staging account and lands in "Demo club": two other members, an event in every status, a proposal waiting for him. Previews share that database, so every page PR is tried from its own link.
-- **Change:** `scripts/ops/demo-seed.ts <staging email>` writes the team through the store's existing functions, as `scripts/dev-seed.ts` does, into the test database only. History is never deleted, so a rerun keeps the team and files a fresh waiting proposal. `docs/demo.md` gives the command and the link. It touches no M1 file, so it runs during M1.
+- **Change:** `scripts/ops/demo-seed.ts <staging email>` writes the team through the store's existing functions, as `scripts/dev-seed.ts` does, into the test database only. History is never deleted, so a rerun keeps the team and files a fresh waiting proposal. `docs/demo.md` gives the command and the link. It touches no M1 file, so it runs during M1; until 00 the scope check cannot read its row, so Codex checks its files.
 - **Tests:** it refuses the live database; two runs leave one demo team, a waiting proposal, and no other row changed.
 
 ### m2-16-app-look
@@ -128,7 +128,7 @@ M1's pages work but the finished design is the `crea-app-screens` iOS prototype.
 - **Data:** a declined first proposal gets the event status `declined`, and its revision the existing `declined` state. Cancelling sets the status `cancelled`. Both lists are checked by the store, so no trigger changes. Migration 0004 adds `history.note` for the reason; it never holds guest data, because history can never be deleted.
 - **Decided (12 Dec, revertible):** the notice shows the title and date, which were public before. 00 rewords hard limit 6, `AGENTS.md`'s "never public" rule, the design doc's public-page rule and the `verify-publish-rule` skill's promise and steps to allow exactly this (and logs `PLAN-m1.md`'s for the fold-in), and `test/publish-rule.test.ts` covers it. Reverting means the page says "not available".
 - **Tests:**
-  - Unit: a member cannot decline or cancel. A declined revision can never be accepted.
+  - Unit: a member cannot decline or cancel; a declined revision is never accepted.
   - Property: no status but `published` (and `cancelled`, if allowed) returns anything from `publicEvent`.
   - Live: a cancelled page shows none of the summary or place.
 
@@ -159,10 +159,10 @@ M1's pages work but the finished design is the `crea-app-screens` iOS prototype.
 
 ### m2-08-accept-change
 
-- **What a person sees:** a lead accepts or declines each change. When two open changes edit the same field, both show "Conflict"; the lead picks one and the other is declined with a note.
-- **Data:** if the published revision moved on since the change was written, accepting writes a new `accepted` revision: current published content plus only the fields the change edited. The change is marked `replaced`. Migration 0006 adds `event_revisions.source_revision` and a trigger that keeps it fixed.
+- **What a person sees:** a lead accepts or declines each change. Two open changes to one field both show "Conflict"; the lead picks one, the other is declined with a note.
+- **Data:** if the published revision moved on since the change was written, a new store function (M1's `approveEvent` still refuses) writes a new `accepted` revision: current published content plus only the fields the change edited. The change is marked `replaced`. Migration 0006 adds `event_revisions.source_revision` and a trigger that keeps it fixed.
 - **Tests:**
-  - Property: changes to different fields, accepted in any order, give the same published content. A field no accepted change touched never changes.
+  - Property: changes to different fields, accepted in any order, give the same content; an untouched field never changes.
   - Unit: accepting a withdrawn, declined or replaced change is refused.
   - Live: two members change different fields, the lead accepts both, the public page shows both.
 
@@ -182,7 +182,7 @@ M1's pages work but the finished design is the `crea-app-screens` iOS prototype.
 
 - **What a person sees:** a person connects an assistant with their key. It can list events, read an event and its history, and propose an event or a change. Everything it proposes waits for a lead, whatever the policy or role (R1). History shows "Claude, for Sam".
 - **Data:** proposals carry `actor_kind = 'assistant'`, already in the schema. `@modelcontextprotocol/sdk` is added at an exact version, on its stateless HTTP transport at one route: no Durable Objects, which `STACK.md` does not list. If the SDK does not fit a Worker, the fallback is the protocol written by hand, as WorkOS was in `m1-02`. 60 calls a minute per key; a refusal gives the reason and is logged with the person.
-- **Tests:** an assistant's proposal never publishes at once, even for a lead; a team A key reading a team B event gets nothing; live, an MCP client files a proposal that a lead approves in the browser.
+- **Tests:** an assistant's proposal never publishes at once, even a lead's; a team A key reading a team B event gets nothing; live, an MCP client files a proposal that a lead approves in the browser.
 
 ## M2c: guests say yes
 
@@ -190,7 +190,7 @@ M1's pages work but the finished design is the `crea-app-screens` iOS prototype.
 
 - **What a person sees:** a guest gives a name and an email on a public page and is on the list, with no account. They get a confirmation email with a cancel link. The host sees who is coming and can delete a guest who asks. A privacy notice sits under the form (R8).
 - **Data:** migration 0009 adds `rsvps(id, organization_id, event_id, name, email, cancel_token_hash, created_at, cancelled_at)`. RSVP rows stay deletable (R8), and a guest's name or email never goes into `history`. Deleting removes the row at once; backups and weekly copies age out as they cycle, as the notice says. The operator gets a delete command. Turnstile guards the form.
-- **Tests:** the same email on the same event makes one RSVP; a cancelled or unpublished event refuses RSVPs; another team's host cannot read the list; after deletion no table holds the email; live, a guest RSVPs and cancels from the email.
+- **Tests:** one email on one event makes one RSVP; a cancelled or unpublished event refuses RSVPs; another team's host cannot read the list; after deletion no table holds the email; live, a guest RSVPs and cancels from the email.
 
 ### m2-13-capacity
 
