@@ -21,7 +21,7 @@ Needs the founder's yes: payment waits for prices, though R18 puts them "before 
 
 ## Rules this plan keeps from M1
 
-- Under 20 KB, folders not files. Frozen once approved, changed the way `PLAN-m1.md` is.
+- Under 20 KB, folders not files. Frozen once approved, changed the way `PLAN-m1.md` is, but a feedback PR adds its own row.
 - The schema only adds: no drop, no rename, no weakened trigger. Every new revision column gets a trigger that keeps it fixed, because the existing content trigger names its columns.
 - Codex, never the writing agent, reviews every PR. Page PRs show screenshots, a headless-browser recording and their preview link, where the founder signs in and uses the page on the demo team (15); his hands-on sitting comes once per part.
 - Tests are unit, property (`fast-check`) and live (a headless browser).
@@ -65,7 +65,7 @@ Same columns as `PLAN-m1.md`'s, for the scope check.
 | `m2-13-capacity` | 12 | `app/`, `migrations/`, `test/`, `docs/` |
 | `m2-14-plans-and-payment` | 13 and R18 | `app/`, `workers/`, `migrations/`, `test/`, `docs/`, `package.json`, `package-lock.json`, `wrangler.jsonc` |
 
-12 also waits on 09 (`wrangler.jsonc`). Feedback PRs get rows later.
+12 also waits on 09 (`wrangler.jsonc`).
 
 ## Design: the app screens on the web
 
