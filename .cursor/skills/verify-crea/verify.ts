@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { alive, repo, runScript, startRunner, stopRunner } from "../../../scripts/live.ts";
 import type { LiveResult, Runner } from "../../../scripts/live.ts";
-import { reserve } from "../../../test/live/lib/reserve.ts";
+import { reserve, scriptEnv } from "../../../test/live/lib/reserve.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const runDir = join(here, "run");
@@ -104,7 +104,9 @@ async function driveScripts(feature: string, text: string, evidence: string): Pr
   for (const script of scripts) {
     // CREA_STATE_DIR is the launched runner's state folder, so a script that writes through the store, such as
     // test/live/public-page.ts, writes to the database this runner serves.
-    results.push({ script, ...(await runScript(script, runner.url, [], { CREA_EVIDENCE_DIR: evidence, CREA_STATE_DIR: runner.stateDir })) });
+    // scriptEnv has the script write its process group beside the reservation as it starts. If this drive is killed
+    // outright, the script runs on, and the next drive ends that group before it takes the runner (reserve.ts).
+    results.push({ script, ...(await runScript(script, runner.url, [], { CREA_EVIDENCE_DIR: evidence, CREA_STATE_DIR: runner.stateDir, ...scriptEnv(driveFile) })) });
   }
   const failed = results.find((result) => !result.ok);
   return failed?.ok === false ? { ok: false, error: failed.error, feature, results } : { ok: true, feature, results };

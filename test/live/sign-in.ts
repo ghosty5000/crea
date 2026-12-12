@@ -27,7 +27,7 @@ import { designChecks } from "./lib/design-checks.ts";
 import type { Served } from "./lib/gate-runner.ts";
 import { served, store } from "./lib/gate-runner.ts";
 import { FILM_CLUB } from "./lib/gate-store.ts";
-import { startTwoKeyRunner } from "./lib/two-key-runner.ts";
+import { driveThenStop, startTwoKeyRunner } from "./lib/two-key-runner.ts";
 
 // The runner asked: the one npm run live or verify.ts drive gave, or this script's own when the given one came
 // without its state folder. Set once, before the first request.
@@ -247,16 +247,8 @@ async function keyChange(person: Person, currentPassword: string): Promise<KeyCh
       facts: { keyChangeOldSession: first.status, keyChangeSealedAgainWithCurrentKey: sealedWithCurrent, keyChangeNextRequest: next?.status, keyChangeMadeUpKey: stranger.status, noPreviousKeyOldSession: afterLeak.status },
     };
   };
-  let driven: KeyChange;
-  try {
-    driven = await drive();
-  } catch (err) {
-    // The first error is the one to report. The runner is still stopped, and a failure to stop it is printed beside it.
-    await twoKeys.stop().catch((stopErr) => console.error(`sign-in: the runner with two cookie keys did not stop (${(stopErr as Error).message})`));
-    throw err;
-  }
-  await twoKeys.stop();
-  return driven;
+  // The runner is stopped whatever the checks found, and a failure to stop it is added to what they found.
+  return driveThenStop(twoKeys, drive);
 }
 
 async function check(stateDir: string): Promise<LiveResult> {

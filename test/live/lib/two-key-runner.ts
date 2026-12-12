@@ -131,3 +131,22 @@ export async function startTwoKeyRunner(previousPassword: string, beforeHealthy?
     throw err;
   }
 }
+
+// Runs `drive` against a runner started here and stops the runner whatever happens. What `drive` found is kept
+// when the runner then fails to stop: that failure is added to its problems, so a run with no other problem still
+// fails. When `drive` throws, its error is the one passed on, and a failure to stop is printed beside it.
+export async function driveThenStop<T extends { problems: string[] }>(runner: { stop: () => Promise<void> }, drive: () => Promise<T>): Promise<T> {
+  let driven: T;
+  try {
+    driven = await drive();
+  } catch (err) {
+    await runner.stop().catch((stopErr) => console.error(`the runner with two cookie keys did not stop (${(stopErr as Error).message})`));
+    throw err;
+  }
+  try {
+    await runner.stop();
+  } catch (err) {
+    driven.problems.push(`the runner with two cookie keys did not stop (${(err as Error).message})`);
+  }
+  return driven;
+}
