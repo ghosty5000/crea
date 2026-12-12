@@ -96,8 +96,16 @@ test("of eight drives started at the same moment, exactly one gets the runner", 
     return { answered, closed };
   });
   writeFileSync(go, "");
-  const answers = await Promise.all(drives.map((drive) => drive.answered));
-  writeFileSync(done, "");
+  let answers: Answer[];
+  try {
+    answers = await Promise.all(drives.map((drive) => drive.answered));
+  } finally {
+    // Also when a drive failed before it answered (CodeRabbit review): the one holding the runner is let go, so the
+    // test reports the failure instead of waiting for ever.
+    writeFileSync(done, "");
+    await Promise.allSettled(drives.map((drive) => drive.closed));
+  }
+  // A drive that answered and then failed still fails the test.
   await Promise.all(drives.map((drive) => drive.closed));
   const got = answers.filter((answer) => answer.ok);
   assert.equal(got.length, 1, JSON.stringify(answers));

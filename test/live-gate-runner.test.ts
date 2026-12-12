@@ -90,7 +90,9 @@ test("with the watcher, a script killed outright takes its runner's whole proces
   assert.equal(existsSync(folder), false, "the runner's state folder was left behind");
 });
 
-test("the watcher leaves a running script's runner alone, and exits without touching the folder once the script stops the runner itself", async (t) => {
+// Once the script has stopped the runner itself, the folder is the script's to delete: the watcher waits for that,
+// without touching it, and leaves once it is gone (it deletes it only if the script is killed first: test/reaper.test.ts).
+test("the watcher leaves a running script's runner alone, and exits without touching the folder once the script stops the runner and deletes the folder itself", async (t) => {
   const { script, runner, watcher, folder } = await standIn(t, true);
   assert.ok(watcher !== undefined);
   // Longer than several of the watcher's looks.
@@ -98,9 +100,11 @@ test("the watcher leaves a running script's runner alone, and exits without touc
   assert.ok(there(-runner), "the watcher ended the runner of a script that is still running");
   assert.ok(there(watcher), "the watcher gave up while the script and its runner were both running");
   process.kill(-runner, "SIGKILL");
-  assert.ok(await gone(watcher), "the watcher kept running after the runner was stopped");
+  await new Promise((r) => setTimeout(r, 1_200));
   assert.ok(existsSync(folder), "the watcher deleted the folder of a runner the script stopped itself");
   assert.equal(script.exitCode, null, "the stand-in script ended");
+  rmSync(folder, { recursive: true, force: true });
+  assert.ok(await gone(watcher), "the watcher kept running after the script stopped the runner and deleted the folder");
 });
 
 test("gate-store add says which name the team's row holds: the one given for a new person, the one already there for a person on the team", async (t) => {
