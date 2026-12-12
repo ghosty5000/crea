@@ -8,15 +8,21 @@
 // and pass the design check (DESIGN.md). Then it presses Sign out with that session: POST /sign-out clears
 // the cookie and sends the browser to WorkOS's logout address, which this script does not follow, and the
 // same POST with no cookie lands on /sign-in.
+// Then a planned key change (docs/runbook.md, "Changing the cookie key"), on a second runner that holds two cookie
+// keys: a session sealed here with the previous key still shows its email, and comes back sealed with the current
+// key, which signs the next request in. A session sealed with a made-up key goes to /sign-in. The first runner
+// holds no previous key, as after the leak procedure, and there the same old session goes to /sign-in.
 // With WORKOS_TEST_EMAIL and WORKOS_TEST_PASSWORD set (Doppler config dev) it also asks WorkOS staging
 // two things: does it accept this runner's callback address, and does it know the test person's password.
 // Typing that password into WorkOS's hosted page needs a real browser, which this script does not drive.
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
-import { sessionCookie } from "../../app/lib/auth.ts";
+import { readSession, sessionCookie } from "../../app/lib/auth.ts";
 import type { LiveResult } from "../../scripts/live.ts";
 import { designChecks } from "./lib/design-checks.ts";
+import { startTwoKeyRunner } from "./lib/two-key-runner.ts";
 
 const base = process.env.CREA_URL;
 const evidence = process.env.CREA_EVIDENCE_DIR;
@@ -52,8 +58,9 @@ const pair = (setCookie: string) => setCookie.split(";")[0];
 const name = (setCookie: string) => pair(setCookie).split("=")[0];
 const flags = (setCookie: string) => setCookie.split("; ").slice(1);
 
-async function get(path: string, file: string, cookie?: string, method = "GET"): Promise<Got> {
-  const res = await fetch(`${base}${path}`, { method, redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
+// `origin` is the runner asked: the one npm run live started, unless a check names another.
+async function get(path: string, file: string, cookie?: string, method = "GET", origin = base): Promise<Got> {
+  const res = await fetch(`${origin}${path}`, { method, redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
   const got = { status: res.status, body: await res.text(), location: res.headers.get("Location"), cookies: res.headers.getSetCookie(), cacheControl: res.headers.get("Cache-Control") };
   save(file, got, `${method} ${path.split("?")[0]}${cookie ? ` with the cookie ${cookie.split("=")[0]}` : ""}`);
   return got;
@@ -155,6 +162,76 @@ async function testPerson(): Promise<{ status: number; code?: string; person?: P
 }
 
 const shows = (got: Got, email: string) => got.status === 200 && got.body.includes(`Signed in as ${email}`);
+const sessionCookies = (got: Got) => got.cookies.filter((c) => name(c) === "crea-session");
+
+// A planned key change and the leak procedure, as a signed-in person meets them. The made-up previous key lives
+// only for this run. Nothing here is asked of WorkOS.
+type KeyChange = { problems: string[]; facts: Record<string, unknown> };
+
+async function keyChange(person: Person, currentPassword: string): Promise<KeyChange> {
+  const problems: string[] = [];
+  const session = { ...person, sessionId: SESSION_ID };
+  const previousPassword = randomBytes(32).toString("base64url");
+  const twoKeys = await startTwoKeyRunner(previousPassword);
+  const drive = async (): Promise<KeyChange> => {
+    const address = new URL(twoKeys.url);
+    const old = pair(await sessionCookie(session, previousPassword, address, LOCAL_RUNNER));
+
+    // The person's next click after the change: the previous key opens their session.
+    const first = await get("/whoami", "11-key-change-previous-key.txt", old, "GET", twoKeys.url);
+    if (!shows(first, person.email)) problems.push(`GET /whoami with a session sealed with the previous key returned ${first.status} without "Signed in as ${person.email}", on a runner that holds that key as WORKOS_COOKIE_PASSWORD_PREVIOUS`);
+    problems.push(...cacheProblems(first, "GET /whoami with a session sealed with the previous key", "private, no-store"));
+    const [fresh, ...more] = sessionCookies(first);
+    const age = fresh ? Number(/^Max-Age=(\d+)$/.exec(flags(fresh).find((flag) => flag.startsWith("Max-Age=")) ?? "")?.[1]) : NaN;
+    let sealedWithCurrent = false;
+    let next: Got | undefined;
+    if (!fresh || more.length > 0 || pair(fresh) === old || !["Path=/", "HttpOnly", "SameSite=Lax"].every((flag) => flags(fresh).includes(flag)) || !(age >= 1 && age <= 7 * 24 * 60 * 60)) {
+      problems.push(
+        `GET /whoami with a session sealed with the previous key set ${sessionCookies(first).map((c) => `crea-session (${flags(c).join("; ")})`).join(", ") || "no session cookie"}, not one new crea-session that is HttpOnly, SameSite=Lax and lasts at most 7 days`,
+      );
+    } else {
+      // The new cookie is sealed with the current key: that key alone opens it here, and the previous key alone does not.
+      const asking = new Request(address, { headers: { Cookie: pair(fresh) } });
+      const byCurrent = await readSession(asking, currentPassword, LOCAL_RUNNER);
+      const byPrevious = await readSession(asking, previousPassword, LOCAL_RUNNER);
+      sealedWithCurrent = byCurrent?.email === person.email && byCurrent.userId === person.userId && byCurrent.sessionId === SESSION_ID && byPrevious === null;
+      if (!sealedWithCurrent) problems.push(`the cookie /whoami handed back ${byCurrent ? "opens" : "does not open"} with WORKOS_COOKIE_PASSWORD and ${byPrevious ? "opens" : "does not open"} with the previous key, so it was not sealed again with the current key`);
+
+      // The next request carries the new cookie, and is still signed in. It is given no further cookie.
+      next = await get("/whoami", "12-key-change-next-request.txt", pair(fresh), "GET", twoKeys.url);
+      if (!shows(next, person.email)) problems.push(`the next GET /whoami, with the cookie sealed with the current key, returned ${next.status} without "Signed in as ${person.email}"`);
+      if (sessionCookies(next).length > 0) problems.push("the next GET /whoami, with the cookie sealed with the current key, was handed another session cookie");
+      problems.push(...cacheProblems(next, "the next GET /whoami after a key change", "private, no-store"));
+    }
+
+    const madeUp = pair(await sessionCookie(session, randomBytes(32).toString("base64url"), address, LOCAL_RUNNER));
+    const stranger = await get("/whoami", "13-key-change-made-up-key.txt", madeUp, "GET", twoKeys.url);
+    if (stranger.status !== 302 || stranger.location !== "/sign-in" || sessionCookies(stranger).length > 0) {
+      problems.push(`GET /whoami with a session sealed with a made-up key returned ${stranger.status} to ${stranger.location} and set ${stranger.cookies.map(name).join(", ") || "no cookie"}, not a 302 to /sign-in without a session`);
+    }
+
+    // The leak procedure leaves a Worker with a new current key and no previous key. The first runner is one:
+    // it never held the key this session was sealed with.
+    const afterLeak = await get("/whoami", "14-no-previous-key.txt", old);
+    if (afterLeak.status !== 302 || afterLeak.location !== "/sign-in" || sessionCookies(afterLeak).length > 0) {
+      problems.push(`GET /whoami with a session sealed with a key the runner does not hold returned ${afterLeak.status} to ${afterLeak.location} and set ${afterLeak.cookies.map(name).join(", ") || "no cookie"}, not a 302 to /sign-in without a session`);
+    }
+    return {
+      problems,
+      facts: { keyChangeOldSession: first.status, keyChangeSealedAgainWithCurrentKey: sealedWithCurrent, keyChangeNextRequest: next?.status, keyChangeMadeUpKey: stranger.status, noPreviousKeyOldSession: afterLeak.status },
+    };
+  };
+  let driven: KeyChange;
+  try {
+    driven = await drive();
+  } catch (err) {
+    // The first error is the one to report. The runner is still stopped, and a failure to stop it is printed beside it.
+    await twoKeys.stop().catch((stopErr) => console.error(`sign-in: the runner with two cookie keys did not stop (${(stopErr as Error).message})`));
+    throw err;
+  }
+  await twoKeys.stop();
+  return driven;
+}
 
 async function check(): Promise<LiveResult> {
   const problems: string[] = [];
@@ -219,6 +296,7 @@ async function check(): Promise<LiveResult> {
 
   let whoami: Got | undefined;
   let signOut: Got | undefined;
+  let keyChangeFacts: Record<string, unknown> = {};
   if (!cookiePassword) {
     problems.push("WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed and the Worker has no password to open one with");
   } else {
@@ -238,6 +316,10 @@ async function check(): Promise<LiveResult> {
     problems.push(...cacheProblems(byLink, "GET /sign-out with a session sealed here", "no-store"));
     signOut = await post("/sign-out", "9-sign-out-signed-in.txt", cookie);
     problems.push(...signOutProblems(signOut, true));
+
+    const changed = await keyChange(person, cookiePassword);
+    problems.push(...changed.problems);
+    keyChangeFacts = changed.facts;
   }
   const signOutSignedOut = await post("/sign-out", "10-sign-out-signed-out.txt");
   problems.push(...signOutProblems(signOutSignedOut, false));
@@ -254,6 +336,7 @@ async function check(): Promise<LiveResult> {
     signOutAddress: signOut?.location ? signOut.location.split("?")[0] : null,
     signOutReturnTo: signOut?.location ? new URL(signOut.location, base).searchParams.get("return_to") : null,
     signOutSignedOut: signOutSignedOut.location,
+    ...keyChangeFacts,
     ...workos,
   };
   if (problems.length === 0) return { ok: true, ...result };
