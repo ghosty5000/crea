@@ -5,11 +5,12 @@
 // script that passes its time limit with SIGKILL, which runs none of that, and the runner leads a process group of
 // its own that the kill does not reach. So the script starts this watcher beside the runner, in a process group of
 // its own too. It looks every fifth of a second:
-//   * the runner's process group is gone: the script stopped it, and the folders are the script's to delete;
-//   * the script is gone and the runner is not: the runner's whole group is killed and the folders are deleted.
-// Either way it then exits, so it never outlives the runner by more than a moment.
+//   * the script is gone and the runner is not: the runner's whole group is killed and the folders are deleted;
+//   * the runner's process group is gone: the script stopped it, and the folders are the script's to delete. The
+//     watcher stays until they are deleted, and deletes them itself if the script is killed first.
+// It then exits, so it never outlives the script, or the runner, by more than a moment.
 import { spawn } from "node:child_process";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const EVERY_MS = 200;
@@ -46,6 +47,14 @@ async function main(): Promise<void> {
         } catch {}
         await pause(100);
       }
+      for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+      return;
+    }
+    await pause(EVERY_MS);
+  }
+  // The runner is gone, but the script may have been killed while stopping it, before it deleted the folders.
+  while (folders.some((folder) => existsSync(folder))) {
+    if (!there(script)) {
       for (const folder of folders) rmSync(folder, { recursive: true, force: true });
       return;
     }
