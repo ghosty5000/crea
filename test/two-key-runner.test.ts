@@ -49,12 +49,23 @@ test("a SIGTERM while the second runner is starting stops it and deletes the cop
   void exited.then(() => (ended = true));
 
   const isRunner = (p: { args: string }) => p.args.includes("react-router");
-  while (!ended && !strays().some(isRunner)) await new Promise((r) => setTimeout(r, 50));
+  let runners: { pid: number }[] = [];
+  while (!ended && (runners = strays().filter(isRunner)).length === 0) await new Promise((r) => setTimeout(r, 50));
   assert.equal(ended, false, "the script ended before it spawned the runner");
-  assert.equal(existsSync(ready), false, "the runner answered before the signal could be sent, so this run proves nothing");
-
-  script.kill("SIGTERM");
-  await exited;
+  // Startup barrier: freeze the runner the moment it shows up, so it cannot answer /health (and the script cannot
+  // write `ready`) however this test is scheduled. It is let go only after the script has had its SIGTERM.
+  for (const { pid } of runners) process.kill(pid, "SIGSTOP");
+  try {
+    assert.equal(existsSync(ready), false, "the runner answered before the signal could be sent, so this run proves nothing");
+    script.kill("SIGTERM");
+    await exited;
+  } finally {
+    for (const { pid } of runners) {
+      try {
+        process.kill(pid, "SIGCONT");
+      } catch {}
+    }
+  }
   for (let i = 0; i < 100 && strays().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
   assert.deepEqual(strays(), []);
   assert.deepEqual(readdirSync(dir).filter((name) => name.startsWith("crea-live-")), []);
