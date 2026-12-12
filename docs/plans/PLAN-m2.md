@@ -69,17 +69,17 @@ Same columns as `PLAN-m1.md`'s, for the scope check.
 
 ## Design: the app screens on the web
 
-M1's pages work but are not the finished design, which is the `crea-app-screens` iOS prototype. Its colours and fonts already match `DESIGN.md`; the web lacks its parts and layout. The founder judges both PRs by using them.
+M1's pages work but the finished design is the `crea-app-screens` iOS prototype. Its colours and fonts already match `DESIGN.md`; the web lacks its parts and layout. The founder judges both by using them.
 
 ### m2-15-try-it
 
-- **What a person sees:** the founder signs in to the test copy with his staging account and lands in "Demo club": two other members, an event in every status, a proposal waiting for him. Previews share the test database, so every page PR can be tried from its own link.
-- **Change:** `scripts/ops/demo-seed.ts <staging email>` writes the team through the store, as `scripts/dev-seed.ts` does, into the test database only. A rerun resets the demo team alone. `docs/demo.md` gives the command and the link. It touches no M1 file, so it runs during the M1 build.
-- **Tests:** it refuses the live database; two runs leave one demo team and no other row changed.
+- **What a person sees:** the founder signs in to the test copy with his staging account and lands in "Demo club": two other members, an event in every status, a proposal waiting for him. Previews share that database, so every page PR is tried from its own link.
+- **Change:** `scripts/ops/demo-seed.ts <staging email>` writes the team through the store's existing functions, as `scripts/dev-seed.ts` does, into the test database only. History is never deleted, so a rerun keeps the team and files a fresh waiting proposal. `docs/demo.md` gives the command and the link. It touches no M1 file, so it runs during M1.
+- **Tests:** it refuses the live database; two runs leave one demo team, a waiting proposal, and no other row changed.
 
 ### m2-16-app-look
 
-- **What a person sees:** M1's pages in the app's look. At phone width, screen for screen: top bar, rows with hairlines and status dots, avatars, the floating New button, empty states, toasts. At laptop width the same parts in a centred column, the event list beside the open event. Pages: Events, event page, New event, approving, the public page. Requests, Inbox, My work, Search and Calendar wait (see "Not in M2").
+- **What a person sees:** M1's pages in the app's look. At phone width, screen for screen: top bar, rows with hairlines and status dots, avatars, the floating New button, empty states, toasts. At laptop width, a centred column with the event list beside the open event. Pages: Events, event page, New event, approving, the public page. Requests, Inbox, My work, Search and Calendar wait.
 - **Change:** the app's parts as web components in `app/components/`, logged as `docs/ui.md` asks. Behaviour and data do not change. Later M2 pages use these parts, so nothing is restyled twice.
 - **Tests:** M1's live scripts pass unchanged; each page passes the design checks at 375 and 1280 px.
 
@@ -204,11 +204,11 @@ M1's pages work but are not the finished design, which is the `crea-app-screens`
 
 - **What a person sees:** a team at its free limit upgrades through Stripe; "pending" until Stripe confirms.
 - **Data:** migration 0011 adds `subscriptions(organization_id, stripe_customer_id, plan, status, updated_at)`. The plan Crea shows follows Stripe's current record, never the order its notices arrive in (R9). `stripe` at an exact version, using its fetch client and its async signature check, which Workers need.
-- **Tests:** a bad signature is refused; the same notice twice changes nothing; a late "cancelled" after a newer "active" leaves the team active.
+- **Tests:** a bad signature fails; the same notice twice changes nothing; a late "cancelled" after a newer "active" leaves the team active.
 
 ## Feedback from real hosts
 
-After M2a and after 08, an outside host, ideally a club, uses Crea while the founder watches without helping. Each hesitation becomes an `m2-fb-` PR, merged before the next part. Signals: by end of February one team has used Crea for two events in a row; by 30 April another organization has published a real event.
+After M2a and after 08, an outside host, ideally a club, uses Crea while the founder watches without helping. Each hesitation becomes an `m2-fb-` PR, merged before the next part. Signals: by end of February, one team has used Crea for two events in a row; by 30 April another organization has published a real event.
 
 ## Not in M2
 
@@ -227,7 +227,7 @@ Waiting for a later plan:
 | Before M2 | Approve this plan |
 | Every PR but 05, 06, 15, 16 | Add the label once Codex's review is done |
 | Before 05 | A Resend account with Crea's domain (its free daily cap may be outgrown by RSVPs) |
-| Before 09 | An R2 bucket (may ask for a card even when free) |
+| Before 09 | An R2 bucket (may ask for a card) |
 | Before 12 | Turnstile keys, and a yes on the privacy notice |
 | Before 14 | Prices and the free tier (R18), and a Stripe account |
 | After M2a and after 08 | One session with an outside host |
