@@ -4,7 +4,7 @@ The root page shows the Crea Blue top bar and a heading in Host Grotesk, and loa
 
 ## Sub-features
 
-- `top-bar` shows, in this order, the organization's name, Events, New event as the one primary button, the member's name and Sign out. Until sign-in arrives the names are the placeholders `Your team` and `Your name`. The live script proves the order; `test/shell.test.ts` (`npm test`) proves that New event is the one primary. A page with its own main action passes `pageHasMainAction` to `Shell`, and New event then looks like Events; `test/shell.test.ts` proves that state too, because the root page never passes it.
+- `top-bar` shows, in this order, the organization's name, Events, New event as the one primary button, the member's name and Sign out. On `/`, which belongs to no team, the names are the placeholders `Your team` and `Your name`. A team's page, `/o/<slug>`, shows the real names; `features/sign-in.md` covers it. The live script proves the order; `test/shell.test.ts` (`npm test`) proves that New event is the one primary. A page with its own main action passes `pageHasMainAction` to `Shell`, and New event then looks like Events; `test/shell.test.ts` proves that state too, because the root page never passes it.
 - `own-host` loads every address the page asks for, fonts included, from the runner's own host, and no latin-ext font file.
 - `heading-font` sets the page's `<h1>Crea</h1>` in Host Grotesk, and Host Grotesk loads. The script does not require Inter, but `fonts.loaded` shows it.
 - `phone-wrap` puts the top bar on one row at 1280 px and on two rows at 375 px, with all five items on screen and no menu.
@@ -17,7 +17,7 @@ The root page shows the Crea Blue top bar and a heading in Host Grotesk, and loa
 
 - Run `npm run dev` and open `/` on the address it prints, usually `http://localhost:5173/`.
 - On a phone, open the PR's preview address, `https://<branch>-crea.amuir8274.workers.dev/`, such as `https://m1-04-crea-blue-shell-crea.amuir8274.workers.dev/`. The local runner serves plain `http://` only to the laptop's own addresses, so a phone on the same Wi-Fi is sent to `https://`, which the local runner does not answer.
-- Events and New event lead to pages that later PRs add (m1-10, m1-11). Until then each answers 404. Sign out posts to `/sign-out`, which `features/sign-in.md` covers.
+- On `/`, Events leads to `/o/your-team`, a team nobody made: the team gate sends a signed-out browser to `/sign-in` and answers a signed-in one with 404. New event leads to a page that `m1-11-propose` adds, and answers 404 until then. Sign out posts to `/sign-out`, which `features/sign-in.md` covers.
 
 ## Driving it with verify-crea
 
