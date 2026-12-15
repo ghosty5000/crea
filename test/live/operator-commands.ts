@@ -25,11 +25,13 @@ import { repo } from "../../scripts/live.ts";
 import { startWorkosStandIn } from "../lib/workos-stand-in.ts";
 import { designChecks } from "./lib/design-checks.ts";
 import { ask, browserCookie, cookieFor, served } from "./lib/gate-runner.ts";
+import { driveTeam } from "./lib/operator-store.ts";
 
 const evidence = process.env.CREA_EVIDENCE_DIR;
 const cookiePassword = process.env.WORKOS_COOKIE_PASSWORD;
 const NEXT = "npm run live -- operator-commands";
-const TEAM = { name: "Ops Club", slug: "ops-club", zone: "America/Chicago" };
+// This drive's own team, so a second drive on the same launched runner starts from nothing (driveTeam says why).
+const TEAM = driveTeam();
 const NEWCOMER = { email: "newcomer@example.com", name: "Noor Newcomer" };
 const LEAD = { email: "lead@example.com", name: "Lin Lead" };
 
@@ -54,7 +56,7 @@ async function main(): Promise<LiveResult> {
   const runner = await served(given);
   const standIn = await startWorkosStandIn();
   const problems: string[] = [];
-  const facts: Record<string, unknown> = { runner: runner.own ? "own" : "given" };
+  const facts: Record<string, unknown> = { runner: runner.own ? "own" : "given", team: TEAM.slug };
   let n = 0;
   try {
     const { base, stateDir } = runner;
@@ -146,7 +148,7 @@ async function main(): Promise<LiveResult> {
     standIn.failing.add("DELETE /user_management/organization_memberships");
     const failed = await ops("remove-member", TEAM.slug, NEWCOMER.email);
     standIn.failing.clear();
-    expect("remove-member with WorkOS failing did not exit 1 saying the WorkOS step needs a retry", failed.code === 1 && /needs a retry/.test(failed.out) && /next: npm run ops -- remove-member ops-club newcomer@example\.com/.test(failed.out), failed.out);
+    expect("remove-member with WorkOS failing did not exit 1 saying the WorkOS step needs a retry", failed.code === 1 && /needs a retry/.test(failed.out) && failed.out.includes(`next: npm run ops -- remove-member ${TEAM.slug} ${NEWCOMER.email}`), failed.out);
     const refused = await ask(base, `/o/${TEAM.slug}`, "the removed newcomer", cookie, evidence, "page-3-events-removed.txt");
     const signInAgain = await helper("arrive", standIn.memberships.find((m) => m.user_id === newcomer.userId)?.organization_id ?? "", newcomer.userId, "member", NEWCOMER.name);
     const stillRefused = await ask(base, `/o/${TEAM.slug}`, "the removed newcomer, after signing in again", cookie, evidence, "page-4-events-removed-signed-in-again.txt");

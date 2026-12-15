@@ -6,6 +6,7 @@
 //
 // `failing` makes it refuse requests, to prove what a command does when WorkOS fails: each entry is "<METHOD> <path
 // prefix>", and a matching request gets a 500 until the entry is removed.
+import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 
 export type StandInMembership = { id: string; user_id: string; organization_id: string; status: string; role: string };
@@ -40,8 +41,13 @@ const read = (req: IncomingMessage) =>
   });
 
 export async function startWorkosStandIn(key = "sk_test_stand_in"): Promise<StandIn> {
+  // WorkOS never gives the same id twice, so neither do two stand-ins: each start has its own random tag in every id.
+  // A database that outlives one stand-in, as a launched runner's does between two drives, then never meets an
+  // organization or a person of the next stand-in under an id it already holds.
+  // Like WorkOS's own ids, each is a prefix, one underscore, then letters and digits only.
+  const tag = randomBytes(4).toString("hex");
   let n = 0;
-  const next = (prefix: string) => `${prefix}_standin${String(++n).padStart(4, "0")}`;
+  const next = (prefix: string) => `${prefix}_standin${tag}n${String(++n).padStart(4, "0")}`;
   const state = {
     organizations: [] as StandIn["organizations"],
     users: [] as StandIn["users"],

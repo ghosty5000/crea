@@ -14,6 +14,7 @@ import { type Done, type Ops, run } from "../scripts/ops/command.ts";
 import { COMMANDS } from "../scripts/ops/ops.ts";
 import { workos } from "../scripts/ops/workos.ts";
 import { changeInsert, count, freshDatabase } from "./lib/database.ts";
+import { driveTeam } from "./live/lib/operator-store.ts";
 import { startWorkosStandIn } from "./lib/workos-stand-in.ts";
 
 fc.configureGlobal({ includeErrorInReport: true });
@@ -334,6 +335,35 @@ test("invite after a hand-typed removal padded with a tab and a line break write
   assert.deepEqual((await changes(club.id, userId)).map((c) => [c.action, c.role]).at(-1), ["invited", "member"]);
   assert.deepEqual(await signIn(club, userId, "Tab"), ["added"]);
   assert.equal((await accessFor(db, userId, club.slug))?.member.role, "member");
+});
+
+// Codex on #37 (4923619982): `verify.ts drive operator-commands` run twice after one launch keeps the runner's
+// database and starts a new, empty WorkOS stand-in. With one fixed team the second drive found the team already linked
+// to an organization the new stand-in had never heard of, and its invite got "Organization not found". Each drive now
+// makes its own team (driveTeam), and no two stand-ins hand out the same id.
+test("a second drive on the same database, with a new WorkOS stand-in, makes its own team and lets its own newcomer in", async () => {
+  const seen: { slug: string; userId: string; workosOrg: string }[] = [];
+  for (let drive = 0; drive < 2; drive++) {
+    const fresh = await startWorkosStandIn();
+    try {
+      const driveOps: Ops = { ...ops, workos: () => workos(fresh.key, fresh.url), say: () => {} };
+      const club = driveTeam();
+      const made = await COMMANDS["create-team"](driveOps, [club.name, club.slug, club.zone]);
+      assert.equal(made.ok, true, JSON.stringify(made));
+      assert.equal(fresh.organizations.length, 1, `drive ${drive} made no WorkOS organization of its own`);
+      const invited = await COMMANDS.invite(driveOps, [club.slug, "newcomer@example.com", "member"]);
+      assert.equal(invited.ok, true, JSON.stringify(invited));
+      const userId = fresh.accept(fresh.invitations[0].id);
+      assert.equal(await addMemberFromWorkos(db, fresh.memberships[0].organization_id, { workos_user_id: userId, role: "member", name: "Noor Newcomer" }, NOW), "added");
+      // One team, so /teams sends them straight to it.
+      assert.equal(await count(db, "memberships", "workos_user_id = ?", userId), 1);
+      assert.ok(await accessFor(db, userId, club.slug));
+      seen.push({ slug: club.slug, userId, workosOrg: fresh.organizations[0].id });
+    } finally {
+      await fresh.close();
+    }
+  }
+  for (const key of ["slug", "userId", "workosOrg"] as const) assert.notEqual(seen[0][key], seen[1][key], `both drives used the same ${key}`);
 });
 
 test("invite after a removal whose WorkOS step failed sets the left-behind WorkOS membership's role, so WorkOS and the invited row agree", async () => {

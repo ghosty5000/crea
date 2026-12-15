@@ -8,10 +8,18 @@
 //   public <slug> <event id>                                    what a guest is shown. Prints {"public": <title or null>}.
 //   history <event id>                                          the event's history. Prints {"history": [...]}.
 //   changes <slug> <person id>                                  the person's membership_changes. Prints {"changes"}.
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getPlatformProxy } from "wrangler";
 import { accessFor, addMemberFromWorkos, fileEvent, newFormToken, publicEvent } from "../../../app/lib/store.ts";
+
+// The team one drive of test/live/operator-commands.ts makes. Its slug is new each time: the database of a launched
+// runner outlives a drive, and the WorkOS stand-in does not, so a second drive that asked for the first one's team
+// would find it linked to a WorkOS organization its own stand-in never made.
+export function driveTeam(tag = randomBytes(4).toString("hex")): { name: string; slug: string; zone: string } {
+  return { name: "Ops Club", slug: `ops-club-${tag}`, zone: "America/Chicago" };
+}
 
 async function main(): Promise<void> {
   const [stateDir, command, ...args] = process.argv.slice(2);
