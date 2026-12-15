@@ -58,7 +58,9 @@ A new key must be at least 32 characters, must be random, and must not contain t
 2. Make a new current key. It must differ from the previous one:
 
    ```
-   openssl rand -base64 48 | doppler secrets set WORKOS_COOKIE_PASSWORD -p crea -c <config> --silent
+   ( key="$(openssl rand -base64 48)" && [ -n "$key" ] && printf '%s' "$key" | doppler secrets set WORKOS_COOKIE_PASSWORD -p crea -c <config> --silent ) && echo "saved the new current key" || { echo "STOP: the new key was not saved. Do not run step 3." >&2; false; }
+
+   Go on only when it prints `saved the new current key`.
    ```
 
 3. Push both keys. Name every preview that is open, because a preview that already exists keeps its old keys until it is named:
@@ -68,7 +70,7 @@ A new key must be at least 32 characters, must be random, and must not contain t
    node scripts/ops/push-secrets.ts <config> previews <preview name> <preview name>
    ```
 
-   Each run must print a line that starts `pushed WORKOS_COOKIE_PASSWORD_PREVIOUS from Doppler config <config>`. If it prints `left no WORKOS_COOKIE_PASSWORD_PREVIOUS` instead, step 1 did not save the key: everyone has just been signed out, and there is nothing more to do but tell them.
+   Each run must end without an error and print, for every target, a line that starts `pushed WORKOS_COOKIE_PASSWORD_PREVIOUS from Doppler config <config>`. If a run ends with an error, it names the targets that did not get the keys: run the same command again for those names until it ends without an error. If it prints `left no WORKOS_COOKIE_PASSWORD_PREVIOUS` instead, step 1 did not save the key: everyone has just been signed out, and there is nothing more to do but tell them.
 
 4. Check. In a browser that was signed in before step 3, open any page of Crea. It must still show you signed in. From then on that browser holds a cookie sealed with the new key.
 
@@ -80,7 +82,7 @@ A new key must be at least 32 characters, must be random, and must not contain t
    node scripts/ops/push-secrets.ts <config> previews <preview name> <preview name>
    ```
 
-   Each run must print a line that starts `left no WORKOS_COOKIE_PASSWORD_PREVIOUS`.
+   Each run must end without an error and print, for every target, a line that starts `left no WORKOS_COOKIE_PASSWORD_PREVIOUS`. If a run ends with an error, it names the targets that did not get the keys: run the same command again for those names until it ends without an error. Never drop a failed name, because a preview left out keeps the old key.
 
 Crea keeps one previous key, not a list. Do not start a second planned change until step 5 of the first is done. If you do, sessions sealed with the oldest key end early and those people sign in again.
 
@@ -99,7 +101,9 @@ Do these steps as soon as you know. Do not wait for a quiet hour.
 2. Make a new current key:
 
    ```
-   openssl rand -base64 48 | doppler secrets set WORKOS_COOKIE_PASSWORD -p crea -c <config> --silent
+   ( key="$(openssl rand -base64 48)" && [ -n "$key" ] && printf '%s' "$key" | doppler secrets set WORKOS_COOKIE_PASSWORD -p crea -c <config> --silent ) && echo "saved the new current key" || { echo "STOP: the new key was not saved. Do not run step 3." >&2; false; }
+
+   Go on only when it prints `saved the new current key`.
    ```
 
 3. Push to the deployed Worker and to every preview by name. A preview you leave out still opens sessions sealed with the leaked key:
@@ -109,7 +113,7 @@ Do these steps as soon as you know. Do not wait for a quiet hour.
    node scripts/ops/push-secrets.ts <config> previews <preview name> <preview name>
    ```
 
-   Each run must print a line that starts `left no WORKOS_COOKIE_PASSWORD_PREVIOUS`. If a run prints `pushed WORKOS_COOKIE_PASSWORD_PREVIOUS`, the leaked key is still accepted: go back to step 1.
+   Each run must end without an error and print, for every target, a line that starts `left no WORKOS_COOKIE_PASSWORD_PREVIOUS`. If a run ends with an error, it names the targets that did not get the keys: run the same command again for those names until it ends without an error. Never drop a failed name, because a preview left out keeps the old key. If a run prints `pushed WORKOS_COOKIE_PASSWORD_PREVIOUS`, the leaked key is still accepted: go back to step 1.
 
 4. Check. In a browser that was signed in before step 3, open any page of Crea. It must send you to sign-in.
 
