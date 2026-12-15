@@ -75,7 +75,9 @@ export async function action({ request, params }: Route.ActionArgs) {
   const blank: FormValues = { title: "", starts: "", time_zone: access.organization.time_zone, place: "", summary: "" };
   if (form === "unreadable") return problem({ kind: "fields", values: blank, errors: {}, notSent: NOT_SENT.unreadable(button) }, 400);
   const checked = checkForm(form, access.organization.time_zone);
-  if (!checked.ok) return problem({ kind: "fields", values: checked.values, errors: checked.errors }, 400);
+  // The token the form was sent with goes back with it, so a form that was handed a new token after an expired one
+  // keeps that new one through a later field error (evaluator on #41), and no new token is written for a typing slip.
+  if (!checked.ok) return problem({ kind: "fields", values: checked.values, errors: checked.errors, token: form.get("token") ?? undefined }, 400);
   let filed;
   try {
     filed = await fileEvent(access, checked.event, form.get("token") ?? "");

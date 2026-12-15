@@ -266,9 +266,12 @@ test('an empty title returns 400, the form, the other three typed values, and a 
   assert.ok(token);
   const { id } = landedOn(await file("count-club", "user_cy", { ...typed, title: "Now with a title", token }), "count-club");
   assert.deepEqual([(await saved(id))?.place, (await saved(id))?.summary], [typed.place, typed.summary]);
-  // The token the refused form was sent with was not spent by the refusal.
-  landedOn(await file("count-club", "user_cy", { ...typed, title: "Now with a title, again", token: posted.token }), "count-club");
-  assert.equal(await eventsOf("org_count"), before + 2);
+  // The form comes back holding the very token it was sent with, unspent by the refusal (evaluator on #41: a newer
+  // token handed out after an expired one must survive a later typing slip). So it is one filing: sending it again
+  // lands on the same event and makes no second one.
+  assert.equal(token, posted.token);
+  assert.equal(landedOn(await file("count-club", "user_cy", { ...typed, title: "Now with a title, again", token: posted.token }), "count-club").id, id);
+  assert.equal(await eventsOf("org_count"), before + 1);
 });
 
 test("every field at fault gets its own message, and the first one takes the focus", async () => {
@@ -533,13 +536,24 @@ test("a 65 KB body returns 413 with the shell around it", async () => {
 
 test("a title that is only spaces or only control characters is rejected", async () => {
   const before = await eventsOf("org_film");
-  const blanks = [" ", "     ", "\t", "\n", "\r\n", "\u0000", "\u0001\u0002\u0003", "\u007f", "\u0085", " \t \n ", " ", "　", "  ", "​", "‎‏", "﻿", "  "];
+  const blanks = ["\u3164", "\u2800", "\u115F\u1160", "\uFFA0 ", " ", "     ", "\t", "\n", "\r\n", "\u0000", "\u0001\u0002\u0003", "\u007f", "\u0085", " \t \n ", " ", "　", "  ", "​", "‎‏", "﻿", "  "];
   for (const title of blanks) {
     const posted = await file("film-club", "user_zoe", { title });
     assert.equal(posted.status, 400, `title ${JSON.stringify(title)}`);
     assert.deepEqual(posted.problem?.errors, { title: "Enter a title." });
   }
   assert.equal(await eventsOf("org_film"), before);
+});
+
+test("a character that turns the text around is taken out of a title, a place and a summary", () => {
+  const checked = checkForm(new URLSearchParams({ ...GOOD, title: "Film \u202Eabc", place: "Hall\u2066 B\u2069", summary: "One\u202D\nTwo" }), "America/New_York");
+  assert.ok(checked.ok);
+  assert.equal(checked.values.title, "Film abc");
+  assert.equal(checked.values.place, "Hall B");
+  assert.equal(checked.values.summary, "One\nTwo");
+  // Only override characters is nothing to see.
+  const only = checkForm(new URLSearchParams({ ...GOOD, title: "\u202E\u202D" }), "America/New_York");
+  assert.ok(!only.ok && only.errors.title === "Enter a title.");
 });
 
 test("for any title, the form's check is the plan's: something to see, within 200 characters", () => {

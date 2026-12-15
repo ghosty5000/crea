@@ -70,17 +70,22 @@ const numeral = (n: number) => n.toLocaleString("en-US");
 
 // A line of text as typed: a tab, a line break or any other control character becomes a space, since a title or a
 // place is one line, and the spaces at its ends go.
-const oneLine = (value: string | null) => (value ?? "").replace(/\p{Cc}+/gu, " ").trim();
+// Characters that turn the direction of the text that follows them, such as U+202E, go too: in a title they would
+// turn the rest of the tab title around (evaluator on #41). Each line still finds its own direction (UserText).
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/gu;
+const oneLine = (value: string | null) => (value ?? "").replace(BIDI_CONTROLS, "").replace(/\p{Cc}+/gu, " ").trim();
 // Several lines of text as typed: a browser sends each line break as two characters, which a person sees as one, so
 // they are made one before the text is counted. Other control characters go; tabs and line breaks stay.
 const lines = (value: string | null) =>
   (value ?? "")
     .replace(/\r\n?/g, "\n")
     .replace(/[^\P{Cc}\n\t]/gu, "")
+    .replace(BIDI_CONTROLS, "")
     .trim();
 // Something a person can see: not only spaces, control characters or characters that draw nothing, such as a
 // zero-width space.
-const visible = (text: string) => /[^\s\p{Cc}\p{Cf}\p{Z}]/u.test(text);
+// The Hangul fillers and the blank Braille pattern are letters that draw nothing (evaluator on #41).
+const visible = (text: string) => /[^\s\p{Cc}\p{Cf}\p{Z}\u115F\u1160\u3164\uFFA0\u2800]/u.test(text);
 
 const tooLong = (what: string, limit: number, length: number) => `Shorten the ${what} to ${numeral(limit)} characters or fewer. It has ${numeral(length)}.`;
 
