@@ -14,7 +14,7 @@ import fc from "fast-check";
 import ts from "typescript";
 import { errorReason, logged, logPath, newFacts, noteEvent, noteFailure, requestFacts, requestLine } from "../app/lib/log.ts";
 import type { Facts, LogLine } from "../app/lib/log.ts";
-import { freshDatabase, memberInsert, organizationInsert } from "./lib/database.ts";
+import { eventInserts, freshDatabase, memberInsert, organizationInsert } from "./lib/database.ts";
 import { cookieFor, pair } from "./lib/people.ts";
 import { repo } from "./lib/route-modules.ts";
 import type { Bindings } from "./lib/route-modules.ts";
@@ -455,6 +455,28 @@ test("logPath puts :id for an event id, so a visitor cannot choose text for the 
   assert.equal(line.path, "/o/:slug/e/:id");
   assert.equal(line.event, "a1b2c3d4e5f6g7h8");
   assert.equal(requestLine(new Request(`${LOCAL}/health`), 200, 3, newFacts()).event, undefined);
+});
+
+// Codex's finding on PR 38: no page noted the event it found, so a guest's view of a published event left a line with
+// `/o/:slug/e/:id` and no event. The public page notes the id once the store has found a published event, and never
+// for one it did not find, so the log cannot tell a typed id that exists from one that does not.
+test("a guest's view of a published event names the event in its line, and a missing or hidden event does not", async (t) => {
+  const published = "loggedpublished1";
+  const pending = "loggedpending001";
+  await db.batch([
+    ...eventInserts(db, { id: published, organization_id: FILM.id, status: "published", published_revision: 1, revisions: [{ number: 1, state: "accepted" }] }),
+    ...eventInserts(db, { id: pending, organization_id: FILM.id, status: "pending_approval", revisions: [{ number: 1, state: "proposed" }] }),
+  ]);
+  for (const suffix of ["", ".data"]) {
+    const seen = await send(t, new Request(`${LOCAL}/o/${FILM.slug}/e/${published}${suffix}`));
+    assert.equal(seen.response.status, 200, suffix);
+    assert.deepEqual({ ...onlyLine(seen.printed), ms: 0 }, { kind: "request", method: "GET", path: `/o/:slug/e/:id${suffix}`, status: 200, ms: 0, organization: null, member: null, event: published });
+  }
+  for (const [slug, id] of [[FILM.slug, "nosucheventid001"], [FILM.slug, pending], ["no-such-team", published]]) {
+    const missing = await send(t, new Request(`${LOCAL}/o/${slug}/e/${id}`));
+    assert.equal(missing.response.status, 404, `${slug}/${id}`);
+    assert.deepEqual({ ...onlyLine(missing.printed), ms: 0 }, { kind: "request", method: "GET", path: "/o/:slug/e/:id", status: 404, ms: 0, organization: null, member: null }, `${slug}/${id}`);
+  }
 });
 
 test("a page that fails part-way through its stream still leaves one line, written when the body ends, with the reason", async () => {
