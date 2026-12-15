@@ -40,7 +40,7 @@ What to know first. A restore puts back the whole database, every table and ever
    node scripts/ops/restore-check.ts <event id>
    ```
 
-   It prints the event, its organization and every revision, and ends `"ok": true`. If it ends `"ok": false`, the minute in step 1 was already too late: go back to step 1 with an earlier minute.
+   For production add `--database <name> --production`, the same database as step 4; without it the check reads `crea-test`. It prints the event, its organization and every revision, and ends `"ok": true`. If it ends `"ok": false`, the minute in step 1 was already too late: go back to step 1 with an earlier minute.
 
    `restore-check` looks at that one event only. It does not check the rest of the database. Only the drill ("The restore drill" below) compares every table, column and row with a copy from before.
 6. Open the event's page, or the team's Events page, in a browser and check that it looks right.
