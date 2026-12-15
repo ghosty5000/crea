@@ -28,7 +28,9 @@ test.after(async () => {
 
 // The year the page is shown in. A row drops the year of an event in the current year, so the expected words follow
 // the clock the test runs on.
-const THIS_YEAR = new Date().getUTCFullYear();
+// Every event in these tests is in America/New_York, and a row drops the year by that zone's calendar (review finding
+// on PR 36: a UTC year, or a fixed 2027, fails on New Year's Eve or all through 2027).
+const THIS_YEAR = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric" }).format(new Date()));
 const year = (y: number) => (y === THIS_YEAR ? "" : `, ${y}`);
 
 const LONG_TITLE = "Winter screening of the restored 1962 print, with a talk by the archivists and a reception";
@@ -315,7 +317,7 @@ test("the status word shows only under Your proposals, where the section does no
   const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const yours = words(section(member.html, "your-proposals"));
   assert.match(yours, new RegExp(`${LONG_TITLE} Sun, Dec 20${year(2026)} · 7:00 PM Eastern Time Sent to a lead`));
-  assert.match(yours, /Poster workshop Fri, Jan 15, 2027 · 6:30 PM Eastern Time Taken down/);
+  assert.match(yours, new RegExp(`Poster workshop Fri, Jan 15${year(2027)} · 6:30 PM Eastern Time Taken down`));
   assert.ok(!member.html.includes("Waiting for approval"));
   // Published says it in its heading, so its rows carry no status word and no dot.
   const published = section(member.html, "published");
