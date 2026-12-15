@@ -26,6 +26,7 @@ import { designChecks } from "./lib/design-checks.ts";
 import { EVENTS, PEOPLE, slugOf } from "./lib/events-home-store.ts";
 import type { EventKey, PersonKey, TeamKey } from "./lib/events-home-store.ts";
 import { ask, browserCookie, cookieFor, served } from "./lib/gate-runner.ts";
+import { shortWhen } from "./lib/when.ts";
 
 const evidence = process.env.CREA_EVIDENCE_DIR;
 const cookiePassword = process.env.WORKOS_COOKIE_PASSWORD;
@@ -86,7 +87,7 @@ const WHEN_IN_FULL: Record<EventKey, string> = {
   kintsugi: "Sun, Dec 20, 2026 · 7:00 PM Japan Standard Time",
   lantern: "Sat, Jan 9, 2027 · 3:00 PM Japan Standard Time",
 };
-const WHEN = (key: EventKey) => WHEN_IN_FULL[key].replace(`, ${new Date().getUTCFullYear()} ·`, " ·");
+const WHEN = (key: EventKey) => shortWhen(WHEN_IN_FULL[key]);
 
 function save(file: string, data: string | Buffer): void {
   if (!evidence) return;
