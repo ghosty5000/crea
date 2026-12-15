@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { data } from "react-router";
 import { UserText } from "../components/UserText.tsx";
+import { noteEvent } from "../lib/log.ts";
 import { publicEvent } from "../lib/store.ts";
 import { showTime } from "../lib/time.ts";
 import type { Route } from "./+types/public-event";
@@ -12,9 +13,13 @@ export const NOT_AVAILABLE = "This event is not available.";
 // The public page: what a guest sees of one event, with no account and no session. It reads only through publicEvent,
 // which gives nothing but a published event's published, accepted revision (STACK.md hard limit 6). It reads no
 // cookie, so a signed-in host sees exactly what a guest sees.
-export async function loader({ params }: Route.LoaderArgs) {
+//
+// Once the store has found a published event, its id goes on the request's log line (app/lib/log.ts). An id that
+// found nothing is never noted, so the log cannot tell a typed id that exists from one that does not.
+export async function loader({ params, context }: Route.LoaderArgs) {
   const event = await publicEvent(env.DB, params.slug, params.id);
   if (!event) return data({ event: null }, { status: 404 });
+  noteEvent(context, event.id);
   return {
     event: {
       title: event.title,
