@@ -377,13 +377,34 @@ test("a sign-in whose WorkOS calls fail leaves one line, with a fixed reason and
   holdsNone(unreached.printed, [person.email, "fetch failed"]);
 });
 
-// Every call to console.* in `source` that is not inside `if (import.meta.main ...)`, the block a file runs only when
-// Node is asked to run that file itself, never in the Worker.
+// `import.meta.main` itself, as written here or wrapped in brackets or `as`. Nothing else counts: not its negation, and
+// not a text that merely mentions it.
+function isMainFlag(node: ts.Expression): boolean {
+  const bare = (n: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isNonNullExpression(n) || ts.isSatisfiesExpression(n) ? bare(n.expression) : n);
+  const flag = bare(node);
+  if (!ts.isPropertyAccessExpression(flag) || flag.name.text !== "main") return false;
+  const meta = bare(flag.expression);
+  return ts.isMetaProperty(meta) && meta.keywordToken === ts.SyntaxKind.ImportKeyword && meta.name.text === "meta";
+}
+
+// A condition that can be true only when Node runs the file itself: the flag, or the flag `&&` anything else.
+function onlyWhenRunByNode(condition: ts.Expression): boolean {
+  const bare = ts.isParenthesizedExpression(condition) ? condition.expression : condition;
+  if (ts.isBinaryExpression(bare) && bare.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return onlyWhenRunByNode(bare.left) || onlyWhenRunByNode(bare.right);
+  return isMainFlag(bare);
+}
+
+// Every call to console.* in `source` except those in the branch of `if (import.meta.main ...)` that runs only when
+// Node is asked to run that file itself, never in the Worker. The condition and any else branch are still read.
 function consoleCalls(source: string, name: string): string[] {
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const found: string[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isIfStatement(node) && /import\.meta\b[^)]*\)\s*\.main/.test(node.expression.getText(file))) return;
+    if (ts.isIfStatement(node) && onlyWhenRunByNode(node.expression)) {
+      visit(node.expression);
+      if (node.elseStatement) visit(node.elseStatement);
+      return;
+    }
     if (ts.isPropertyAccessExpression(node) && node.expression.getText(file) === "console") found.push(`${name}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`);
     if (ts.isElementAccessExpression(node) && node.expression.getText(file) === "console") found.push(`${name}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`);
     ts.forEachChild(node, visit);
@@ -396,6 +417,20 @@ test("the check for console calls finds one anywhere but a file's own command-li
   assert.equal(consoleCalls('console.error("x");', "a.ts").length, 1);
   assert.equal(consoleCalls('function f() { if (x) console["log"]("y"); }', "a.ts").length, 1);
   assert.equal(consoleCalls('if ((import.meta as { main?: boolean }).main && y) { console.log("z"); }', "a.ts").length, 0);
+});
+
+// Codex's finding on PR 38: the whole `if` was skipped, so an else branch or a negated guard hid a console call that
+// the Worker would run. Only the branch that runs when Node runs the file itself is skipped; the rest is read.
+test("the check for console calls still reads a command-line guard's condition, its else branch and a negated guard", () => {
+  const guard = "(import.meta as { main?: boolean }).main";
+  assert.equal(consoleCalls(`if (${guard}) { console.log("cli"); }`, "a.ts").length, 0);
+  assert.equal(consoleCalls(`if (${guard}) {} else { console.error("secret"); }`, "a.ts").length, 1);
+  assert.equal(consoleCalls(`if (${guard}) { console.log("cli"); } else console.error("secret");`, "a.ts").length, 1);
+  assert.equal(consoleCalls(`if (!(${guard})) { console.error("secret"); }`, "a.ts").length, 1);
+  assert.equal(consoleCalls(`if (!${guard}) { console.error("secret"); }`, "a.ts").length, 1);
+  assert.equal(consoleCalls(`if (${guard} || y) { console.error("secret"); }`, "a.ts").length, 1);
+  assert.equal(consoleCalls(`if (${guard} && console.log("cond")) { console.log("cli"); }`, "a.ts").length, 1);
+  assert.equal(consoleCalls(`if (import.meta.main) { console.log("cli"); }`, "a.ts").length, 0);
 });
 
 test("app/ and workers/ print only through app/lib/log.ts, so every request writes its one line and no other", () => {
