@@ -14,7 +14,7 @@ type EventDetailsProps = {
 export function EventDetails({ title, when, place, summary }: EventDetailsProps) {
   return (
     <>
-      <UserText as="h1" className="t-large wrap-anywhere">
+      <UserText as="h1" className="t-title1 wrap-anywhere">
         {title}
       </UserText>
       <div className="mt-3 flex flex-col gap-2 t-sub text-label-2">

@@ -442,7 +442,7 @@ test('"冬の上映会", "Зимний показ", "عرض الشتاء" and "C
     assert.equal(row?.place, "講堂 / Зал 2 / القاعة");
     // The host view shows it as typed, in a heading that takes its direction from the text.
     const { html } = await hostView("film-club", "user_ana", id);
-    assert.ok(html.includes(`<h1 dir="auto" class="t-large wrap-anywhere">${title}</h1>`), tag(html, /<h1[^>]*>[^<]*<\/h1>/));
+    assert.ok(html.includes(`<h1 dir="auto" class="t-title1 wrap-anywhere">${title}</h1>`), tag(html, /<h1[^>]*>[^<]*<\/h1>/));
   }
 });
 

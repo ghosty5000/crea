@@ -28,6 +28,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import type { LiveResult } from "../../scripts/live.ts";
+import { checkThenCleanUp } from "./lib/cleanup.ts";
 import { designChecks } from "./lib/design-checks.ts";
 import { ask, browserCookie, cookieFor, served } from "./lib/gate-runner.ts";
 import { eventsOf, fill, follow, formButton, hostView, LAPTOP, PHONE, save, sendAndLand, statusLine, store, tab, visit } from "./lib/propose-form.ts";
@@ -297,13 +298,17 @@ async function main(): Promise<LiveResult> {
   if (!cookiePassword) return { ok: false, error: `WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed, run doppler run -p crea -c dev -- ${NEXT}` };
   const runner = await served(given);
   let browser: Browser | undefined;
-  try {
-    browser = await chromium.launch();
-    return { ...(await flow(runner.base, runner.stateDir, cookiePassword, browser)), runner: runner.own ? "own" : "given" };
-  } finally {
-    await browser?.close();
-    await runner.stop();
-  }
+  return checkThenCleanUp(
+    async () => {
+      browser = await chromium.launch();
+      return { ...(await flow(runner.base, runner.stateDir, cookiePassword, browser)), runner: runner.own ? "own" : "given" };
+    },
+    [
+      ["closing the browser", () => browser?.close()],
+      ["stopping the script's own runner", () => runner.stop()],
+    ],
+    NEXT,
+  );
 }
 
 let result: LiveResult;

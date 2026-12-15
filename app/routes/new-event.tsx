@@ -127,7 +127,7 @@ export default function NewEvent({ loaderData, actionData }: Route.ComponentProp
   const fields = problem?.kind === "fields" ? problem : undefined;
   const errors = fields?.errors ?? {};
   const firstWrong = FIELD_ORDER.find((name) => errors[name]);
-  const sending = useNavigation().state === "submitting";
+  const sending = useNavigation().state !== "idle";
   // After a submit that came back with messages, the first field at fault takes the focus, so a keyboard or a
   // screen reader starts where the fix is. A page sent whole by the server does the same with autofocus below.
   useEffect(() => {
