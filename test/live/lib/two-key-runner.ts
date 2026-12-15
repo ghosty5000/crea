@@ -126,7 +126,17 @@ export async function startTwoKeyRunner(previousPassword: string, beforeHealthy?
     }
     throw new Error(`the local runner with two cookie keys on port ${port} did not answer /health`);
   } catch (err) {
-    await stop();
-    throw err;
+    return failStartup(err, stop);
   }
+}
+
+// A runner that failed to start is stopped, and the reason it failed is the error passed on: a failure to stop is
+// printed beside it, never in its place (AGENTS.md, "Errors that surface"; Codex on #35 and #36).
+export async function failStartup(err: unknown, stop: () => Promise<void>, report: (line: string) => void = (line) => console.error(line)): Promise<never> {
+  try {
+    await stop();
+  } catch (stopErr) {
+    report(`the runner with two cookie keys did not stop after it failed to start (${stopErr instanceof Error ? stopErr.message : String(stopErr)})`);
+  }
+  throw err;
 }
