@@ -227,10 +227,14 @@ const DIRECTIVE = /\/[/*]\s*(?:eslint|oxlint)-disable(?:-next-line|-line)?(?![\w
 export function refusedDirectives(code: string): string[] {
   const refused: string[] = [];
   for (const match of code.matchAll(DIRECTIVE)) {
-    // What the comment names: up to the end of a block comment, and before a `--` reason.
-    const named = match[1].split("*/")[0].split(/\s--/)[0].trim();
+    // What the comment names: up to the end of a block comment, which may run over several lines (review finding on
+    // PR 37: oxlint honours a rule named on the second line), and before a `--` reason.
+    const block = match[0].startsWith("/*");
+    const end = block ? code.indexOf("*/", match.index) : -1;
+    const text = block ? code.slice(match.index + match[0].length - match[1].length, end === -1 ? code.length : end) : match[1];
+    const named = text.split("*/")[0].split(/\s--/)[0].trim();
     const rules = named.split(/[\s,]+/).filter(Boolean);
-    if (rules.length === 0 || rules.some((rule) => rule.startsWith("crea/") || CREA_RULES.includes(rule))) refused.push(match[0].split("*/")[0].trim());
+    if (rules.length === 0 || rules.some((rule) => rule.startsWith("crea/") || CREA_RULES.includes(rule))) refused.push((block ? code.slice(match.index, end === -1 ? code.length : end) : match[0]).split("*/")[0].trim());
   }
   return refused;
 }

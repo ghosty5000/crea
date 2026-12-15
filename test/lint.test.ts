@@ -231,6 +231,12 @@ test("refusedDirectives finds disable comments that name a Crea rule or no rule,
   assert.equal(refused("// oxlint-disable-next-line no-console\nconsole.log(1);\n"), 0);
   assert.equal(refused("/* eslint-disable-next-line no-unused-vars -- kept for the type */\n"), 0);
   assert.equal(refused("const words = 'disable the button';\n"), 0);
+  // Review finding on PR 37: a block comment may name its rules over several lines, and oxlint honours every line.
+  assert.equal(refused("/* oxlint-disable no-unused-vars,\n crea/no-operator-access */\n"), 1);
+  assert.equal(refused("/* eslint-disable-next-line no-console,\n   db-only-in-store\n*/\n"), 1);
+  assert.equal(refused("/* oxlint-disable no-unused-vars,\n no-console */\n"), 0);
+  // A `//` comment ends at its line, so the next line is code, not more rules.
+  assert.equal(refused("// oxlint-disable-next-line no-console\nconst crea = 'no-operator-access';\n"), 0);
 });
 
 test("npm run lint refuses a disable comment for a Crea rule, a blanket one, and the other ways round no-operator-access, in app/ and workers/", () => {
