@@ -405,8 +405,16 @@ function consoleCalls(source: string, name: string): string[] {
       if (node.elseStatement) visit(node.elseStatement);
       return;
     }
-    if (ts.isPropertyAccessExpression(node) && node.expression.getText(file) === "console") found.push(`${name}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`);
-    if (ts.isElementAccessExpression(node) && node.expression.getText(file) === "console") found.push(`${name}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`);
+    // Any use of the console object at all, however it is reached: `console` itself (also wrapped in brackets, or
+    // copied to another name first), `globalThis.console`, `self["console"]` (Codex on #38: only the exact text
+    // `console.` was caught before). A property that is merely named console, as in `x.console`, is not the global.
+    const at = () => `${name}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`;
+    const isPropertyName = (n: ts.Node) => ts.isPropertyAccessExpression(n.parent) && n.parent.name === n;
+    const isDeclaredName = (n: ts.Node) => (ts.isPropertyAssignment(n.parent) || ts.isPropertySignature(n.parent) || ts.isMethodDeclaration(n.parent)) && n.parent.name === n;
+    const GLOBALS = ["globalThis", "self", "window", "global"];
+    if (ts.isIdentifier(node) && node.text === "console" && !isPropertyName(node) && !isDeclaredName(node)) found.push(at());
+    if (ts.isPropertyAccessExpression(node) && node.name.text === "console" && ts.isIdentifier(node.expression) && GLOBALS.includes(node.expression.text)) found.push(at());
+    if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && node.argumentExpression.text === "console") found.push(at());
     ts.forEachChild(node, visit);
   };
   visit(file);
@@ -417,6 +425,12 @@ test("the check for console calls finds one anywhere but a file's own command-li
   assert.equal(consoleCalls('console.error("x");', "a.ts").length, 1);
   assert.equal(consoleCalls('function f() { if (x) console["log"]("y"); }', "a.ts").length, 1);
   assert.equal(consoleCalls('if ((import.meta as { main?: boolean }).main && y) { console.log("z"); }', "a.ts").length, 0);
+  // Codex on #38: other ways to reach the same console.
+  for (const code of ['globalThis.console.error("secret");', '(console).error("secret");', 'self["console"].log("secret");', 'const c = console; c.error("secret");', 'window.console.warn("x");']) {
+    assert.equal(consoleCalls(code, "a.ts").length, 1, code);
+  }
+  // A property that only shares the name is not the console.
+  assert.equal(consoleCalls('const o = { console: 1 }; o.console;', "a.ts").length, 0);
 });
 
 // Codex's finding on PR 38: the whole `if` was skipped, so an else branch or a negated guard hid a console call that
