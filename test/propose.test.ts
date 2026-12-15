@@ -18,7 +18,7 @@ import { renderToString } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { hostViewOf } from "../app/lib/host-view.ts";
 import { checkForm, MAX_FORM_BYTES, outcomeFor, readForm } from "../app/lib/propose.ts";
-import { accessFor, newFormToken } from "../app/lib/store.ts";
+import { accessFor, characters, newFormToken } from "../app/lib/store.ts";
 import type { EventDetail, Revision } from "../app/lib/store.ts";
 import { count, freshDatabase, memberInsert, organizationInsert } from "./lib/database.ts";
 import { asking, cookieFor } from "./lib/people.ts";
@@ -493,6 +493,18 @@ test("the title and the place hold 200 characters as a person sees them, and no 
   assert.equal(over.problem?.values?.title, `${wide}!`);
 });
 
+test("a letter with an accent mark, or a family emoji, counts as one character", async () => {
+  // "e" + U+0301 shows as one é but is two code points; the family is five code points joined into one picture.
+  for (const one of ["e\u0301", "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}"]) {
+    const full = one.repeat(200);
+    const { id } = landedOn(await file("film-club", "user_zoe", { title: full, place: full }), "film-club");
+    assert.equal((await saved(id))?.title, full);
+    const over = await file("film-club", "user_zoe", { title: `${full}${one}` });
+    assert.equal(over.status, 400);
+    assert.equal(over.problem?.errors?.title, "Shorten the title to 200 characters or fewer. It has 201.");
+  }
+});
+
 test("a 65 KB body returns 413 with the shell around it", async () => {
   const before = await eventsOf("org_film");
   const { token } = (await formPage("film-club", "user_zoe")).data.form!;
@@ -568,7 +580,7 @@ test("for any title, the form's check is the plan's: something to see, within 20
       const hasSomethingToSee = /[aZ7é冬Яع🎬☕\-'<&]/u.test(typed);
       if (!hasSomethingToSee) {
         assert.ok(!checked.ok && checked.errors.title === "Enter a title.", JSON.stringify(typed));
-      } else if ([...kept].length > 200) {
+      } else if (characters(kept) > 200) {
         assert.ok(!checked.ok && checked.errors.title?.startsWith("Shorten the title to 200 characters or fewer."), JSON.stringify(typed));
       } else {
         assert.ok(checked.ok, JSON.stringify(typed));

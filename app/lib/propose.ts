@@ -4,7 +4,7 @@
 // reads only the request, so a unit test can ask it anything. The store checks the same fields again when it saves.
 import { file } from "./rules.ts";
 import type { Membership, Organization } from "./rules.ts";
-import { isInstant, isTimeZone, TEXT_LIMITS } from "./store.ts";
+import { characters, isInstant, isTimeZone, TEXT_LIMITS } from "./store.ts";
 import type { NewEvent } from "./store.ts";
 import { instantOf } from "./time.ts";
 
@@ -65,7 +65,7 @@ export type FieldName = keyof FormValues;
 export type FormErrors = Partial<Record<FieldName, string>>;
 export type CheckedForm = { ok: true; values: FormValues; event: Required<NewEvent> } | { ok: false; values: FormValues; errors: FormErrors };
 
-const count = (text: string) => [...text].length;
+const count = characters;
 const numeral = (n: number) => n.toLocaleString("en-US");
 
 // A line of text as typed: a tab, a line break or any other control character becomes a space, since a title or a

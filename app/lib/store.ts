@@ -446,6 +446,11 @@ export type Filed = { ok: true; id: string; status: string; replay: boolean } | 
 
 // Counted in characters as a person sees them, not bytes (R11, "m1-18-any-text" in PLAN-m1.md).
 export const TEXT_LIMITS = { title: 200, place: 200, summary: 5000 } as const;
+const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
+/** Characters as a person sees them: an accented letter typed as two code points, or a joined emoji, is one. */
+export function characters(text: string): number {
+  return Array.from(GRAPHEMES.segment(text)).length;
+}
 
 // Checks a filing's fields as unknown, because a form may send anything, and returns them with the time zone settled.
 function checkedEvent(input: NewEvent, defaultZone: string): Required<NewEvent> {
@@ -453,10 +458,10 @@ function checkedEvent(input: NewEvent, defaultZone: string): Required<NewEvent> 
   const { title, starts_at, place, summary } = given;
   const time_zone = given.time_zone ?? defaultZone;
   // A title of only spaces or control characters shows as nothing, so it is no title.
-  if (typeof title !== "string" || !/[^\s\p{Cc}]/u.test(title) || [...title].length > TEXT_LIMITS.title) throw new Refusal(`title must be 1 to ${TEXT_LIMITS.title} characters`);
+  if (typeof title !== "string" || !/[^\s\p{Cc}]/u.test(title) || characters(title) > TEXT_LIMITS.title) throw new Refusal(`title must be 1 to ${TEXT_LIMITS.title} characters`);
   if (!isInstant(starts_at)) throw new Refusal("starts_at must be one moment in UTC, shaped 2026-12-21T00:00:00.000Z");
-  if (typeof place !== "string" || [...place].length > TEXT_LIMITS.place) throw new Refusal(`place must be at most ${TEXT_LIMITS.place} characters`);
-  if (typeof summary !== "string" || [...summary].length > TEXT_LIMITS.summary) throw new Refusal(`summary must be at most ${TEXT_LIMITS.summary} characters`);
+  if (typeof place !== "string" || characters(place) > TEXT_LIMITS.place) throw new Refusal(`place must be at most ${TEXT_LIMITS.place} characters`);
+  if (typeof summary !== "string" || characters(summary) > TEXT_LIMITS.summary) throw new Refusal(`summary must be at most ${TEXT_LIMITS.summary} characters`);
   if (!isTimeZone(time_zone)) throw new Refusal(`time_zone ${JSON.stringify(time_zone)} is not an IANA time zone name this platform knows`);
   return { title, starts_at, place, summary, time_zone };
 }
