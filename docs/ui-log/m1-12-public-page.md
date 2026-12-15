@@ -1,0 +1,7 @@
+# m1-12-public-page
+
+No library part and no library code ship on the public page. Its type, spacing and hairline are Crea Blue's own utilities from `app/app.css`. The one reference taken is the founder's iOS prototype.
+
+| PR | Part | Lives in | Source and address | Version or date fetched | Licence | Packages it brought | What was changed | Why this one, and what was passed over |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `m1-12-public-page` | Event header: title, then when and where as quiet meta lines, then the summary; reference only | `app/routes/public-event.tsx` | The founder's iOS prototype (SwiftUI, made in Rork), `ios-crea/Crea/Views/EventDetailView.swift` (`EventHeader`), `Views/Components.swift`, `Theme/Theme.swift` | Read on 11 December 2026 | The founder's own work | none | Structure only, rewritten in React with Crea Blue utilities: title in `t-large`, meta in `t-sub text-label-2` with 4 px between lines, summary in `t-body` 24 px below, 20 px `gutter`. Dropped: the cover photo (no event images in M1), the status dot, the clock and pin icons (no icon package; words first), the host actions and menu, and the changes, requests and history sections (no host controls on a guest page). Added from the plan: a hairline and "Hosted by" with the organization's name. | It is the founder's own picture of an event page, and its order already matches the plan's. No 21st.dev or shadcn part was needed: the page is four blocks of text. |
