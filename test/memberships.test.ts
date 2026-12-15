@@ -70,6 +70,17 @@ test("a person whose latest change in that organization is `removed` is not adde
   assert.equal((await accessFor(db, "user_rex", film.slug))?.member.name, "Rex");
 });
 
+// Review finding (PR 36, 4893917712): SQLite's trim() strips only spaces, so a removal typed by hand with a tab or a
+// line break around it once failed to keep the person out.
+test("a hand-typed removal with tabs or line breaks around it still keeps the person out", async () => {
+  for (const action of ["\tremoved", "removed\n", " \r\nRemoved\t "]) {
+    const film = await team();
+    await db.batch([changeInsert(db, film.id, "user_tab", action, null)]);
+    assert.equal(await addMemberFromWorkos(db, film.workos, { workos_user_id: "user_tab", role: "member", name: "Tab" }, NOW), "removed", JSON.stringify(action));
+    assert.equal(await count(db, "memberships", "organization_id = ? AND workos_user_id = ?", film.id, "user_tab"), 0);
+  }
+});
+
 // Independent evaluator, P2-1: the WorkOS membership left behind by a removal can still name the old role.
 test("a person let back in by an `invited` row gets the role that row names, not the one WorkOS still holds", async () => {
   const film = await team();
@@ -78,6 +89,22 @@ test("a person let back in by an `invited` row gets the role that row names, not
   assert.equal(await addMemberFromWorkos(db, film.workos, { workos_user_id: "user_rae", role: "lead", name: "Rae" }, NOW), "added");
   assert.deepEqual((await memberships(film.id, "user_rae")).results.map((r) => r.role), ["member"]);
   assert.deepEqual((await changes(film.id, "user_rae")).at(-1), { action: "added", role: "member", actor_kind: "person", actor_id: "user_rae", at: "2026-12-11T09:30:00.000Z" });
+});
+
+// The role an `invited` row names counts only when it is one Crea has. A row with no role, or with one written by
+// hand that Crea does not know, lets the person in with the role WorkOS holds, and that role is the one saved.
+test("an `invited` row with no role, or a role Crea does not have, lets the person in with the role WorkOS holds", async () => {
+  const film = await team();
+  const cases: [string | null, "lead" | "member"][] = [[null, "lead"], [null, "member"], ["owner", "lead"], ["owner", "member"], ["", "lead"]];
+  for (const [i, [invitedAs, workosRole]] of cases.entries()) {
+    const userId = `user_invited_${i}`;
+    const said = `invited as ${JSON.stringify(invitedAs)}, ${workosRole} at WorkOS`;
+    await db.batch([memberInsert(db, film.id, userId, "member", "Io"), changeInsert(db, film.id, userId, "added", "member"), ...removal(db, film.id, userId), changeInsert(db, film.id, userId, "invited", invitedAs)]);
+    assert.equal(await addMemberFromWorkos(db, film.workos, { workos_user_id: userId, role: workosRole, name: "Io" }, NOW), "added", said);
+    assert.deepEqual((await memberships(film.id, userId)).results.map((r) => r.role), [workosRole], said);
+    assert.deepEqual((await changes(film.id, userId)).at(-1), { action: "added", role: workosRole, actor_kind: "person", actor_id: userId, at: "2026-12-11T09:30:00.000Z" }, said);
+    assert.equal((await accessFor(db, userId, film.slug))?.member.role, workosRole, said);
+  }
 });
 
 // Independent evaluator, P2-2: a removal spelled another way by hand still stands.
@@ -183,6 +210,16 @@ test("teamsFor lists the teams a person has a row in right now, by name, and nob
   // Removed from one team, Kai's list loses that team on the next read.
   await db.batch(removal(db, zine.id, "user_kai"));
   assert.deepEqual(await teamsFor(db, "user_kai"), [{ slug: film.slug, name: "Film Club" }]);
+});
+
+// CodeRabbit review: a team with no approval policy is a valid team. Its who_must_approve is NULL, the other value
+// the list and the gate's read both accept.
+test("a team that needs nobody's approval is on the person's list, and the gate's read accepts it", async () => {
+  const [open, film] = [await team("Open Mic", null), await team("Film Club")];
+  await db.batch([memberInsert(db, open.id, "user_noor", "member", "Noor"), memberInsert(db, film.id, "user_noor", "lead", "Noor")]);
+  assert.equal((await db.prepare("SELECT who_must_approve FROM organizations WHERE id = ?").bind(open.id).first<{ who_must_approve: string | null }>())?.who_must_approve, null);
+  assert.deepEqual(await teamsFor(db, "user_noor"), [{ slug: film.slug, name: "Film Club" }, { slug: open.slug, name: "Open Mic" }]);
+  assert.equal((await accessFor(db, "user_noor", open.slug))?.member.role, "member");
 });
 
 test("teamsFor leaves out a team the gate would refuse: a role or an approval policy this release does not know", async () => {

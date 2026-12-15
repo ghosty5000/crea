@@ -21,6 +21,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium } from "@playwright/test";
 import type { LiveResult } from "../../scripts/live.ts";
+import { checkThenCleanUp } from "./lib/cleanup.ts";
 import { ask, browserCookie, cookieFor, restartable, store } from "./lib/gate-runner.ts";
 import { FILM_CLUB, PEOPLE } from "./lib/gate-store.ts";
 
@@ -150,21 +151,27 @@ async function main(): Promise<LiveResult> {
   if (!cookiePassword) return { ok: false, error: `WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed, run doppler run -p crea -c dev -- ${NEXT}` };
   const own = await restartable();
   let browser: Browser | undefined;
-  try {
-    browser = await chromium.launch();
-    // The removal is driven on the runner that was given when its state folder came with it, and on this script's
-    // own otherwise. The restart is always on this script's own, after the removal.
-    const givenState = process.env.CREA_STATE_DIR;
-    const first = givenState ? await removal(given, givenState, cookiePassword, browser, () => undefined) : await removal(own.url, own.stateDir, cookiePassword, browser, own.pid);
-    const second = await restart(own, cookiePassword);
-    const problems = [...first.problems, ...second.problems];
-    const facts = { ...first.facts, ...second.facts, removalRunner: givenState ? "given" : "own" };
-    if (problems.length === 0) return { ok: true, ...facts };
-    return { ok: false, error: `${problems.join("; ")}, run ${NEXT}`, ...facts };
-  } finally {
-    await browser?.close();
-    await own.remove();
-  }
+  // The browser is closed and the runner removed whatever the checks did, each on its own, and the checks' error
+  // comes before either's (test/live/lib/cleanup.ts).
+  return checkThenCleanUp(
+    async () => {
+      browser = await chromium.launch();
+      // The removal is driven on the runner that was given when its state folder came with it, and on this script's
+      // own otherwise. The restart is always on this script's own, after the removal.
+      const givenState = process.env.CREA_STATE_DIR;
+      const first = givenState ? await removal(given, givenState, cookiePassword, browser, () => undefined) : await removal(own.url, own.stateDir, cookiePassword, browser, own.pid);
+      const second = await restart(own, cookiePassword);
+      const problems = [...first.problems, ...second.problems];
+      const facts = { ...first.facts, ...second.facts, removalRunner: givenState ? "given" : "own" };
+      if (problems.length === 0) return { ok: true, ...facts };
+      return { ok: false, error: `${problems.join("; ")}, run ${NEXT}`, ...facts };
+    },
+    [
+      ["closing the browser", () => browser?.close()],
+      ["removing the runner", () => own.remove()],
+    ],
+    NEXT,
+  );
 }
 
 let result: LiveResult;

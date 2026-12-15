@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { sessionCookie } from "../../../app/lib/auth.ts";
 import type { Runner } from "../../../scripts/live.ts";
 import { alive, migrate, repo, startRunner, stopRunner } from "../../../scripts/live.ts";
+import { reapWhenKilled } from "./reaper.ts";
 
 // sessionCookie's devBuild: these scripts only ever run against the local runner, where the placeholder password of
 // checks.yml is allowed.
@@ -26,6 +27,8 @@ export async function served(given: string): Promise<Served> {
   const stateDir = process.env.CREA_STATE_DIR;
   if (stateDir) return { base: given, stateDir, own: undefined, stop: async () => {} };
   const own = await startRunner("ignore");
+  // npm run live ends a script that passes its time limit with SIGKILL, which runs no cleanup of this script's.
+  reapWhenKilled(own.pid, [own.stateDir]);
   return { base: own.url, stateDir: own.stateDir, own, stop: () => stopRunner(own) };
 }
 
@@ -130,7 +133,8 @@ export async function restartable(): Promise<Restartable> {
     }
   };
   // The runner leads a process group of its own, which a signal to this script does not reach. So it is killed
-  // here, synchronously, when this script is stopped or exits part-way.
+  // here, synchronously, when this script is stopped or exits part-way. A script killed outright runs none of this:
+  // then the watcher started beside each runner process ends it (test/live/lib/reaper.ts).
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.prependListener(signal, kill);
   process.prependListener("exit", kill);
   try {
@@ -147,6 +151,7 @@ export async function restartable(): Promise<Restartable> {
       });
       if (child.pid === undefined) throw new Error("the local runner did not start");
       pid = child.pid;
+      reapWhenKilled(pid, [stateDir]);
       let exited = false;
       child.once("exit", () => (exited = true));
       child.unref();

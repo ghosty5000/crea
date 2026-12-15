@@ -401,7 +401,7 @@ export async function addMemberFromWorkos(db: D1Database, workosOrgId: string, i
   const [saved] = await batch(db, [
     db
       .prepare(
-        `WITH latest AS (SELECT lower(trim(action)) AS action, role FROM membership_changes
+        `WITH latest AS (SELECT lower(trim(action, ' ' || char(9, 10, 11, 12, 13))) AS action, role FROM membership_changes
                          WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1)
          INSERT INTO memberships (organization_id, workos_user_id, role, name, created_at)
          SELECT ?1, ?2, coalesce((SELECT role FROM latest WHERE action = 'invited' AND role IN ('lead', 'member')), ?3), ?4, ?5
