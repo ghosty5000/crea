@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { reserve } from "./live/lib/reserve.ts";
+import { reserve, scriptEnv } from "./live/lib/reserve.ts";
 
 const RESERVE = fileURLToPath(new URL("./live/lib/reserve.ts", import.meta.url));
 
@@ -226,6 +226,86 @@ test("a killed drive's script is ended before the next drive gets the runner", {
   assert.equal(alive(-group), false, "the next drive got the runner while the killed drive's script still ran");
   assert.equal(readFileSync(file, "utf8"), "202\n");
   assert.deepEqual(readdirSync(dir).sort(), ["drive.pid", "script-started"]);
+});
+
+// Codex review: a drive killed after it started a script, and before the script wrote its group, leaves a script
+// that no later drive can find. So the script is told which drive started it, and ends itself when the reservation
+// no longer names that drive.
+function runUnder(file: string, owner: number, marker: string): Promise<{ code: number | null; stderr: string }> {
+  const script = `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "ran");`;
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, ...scriptEnv(file, owner) } });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
+    child.once("error", reject);
+    child.once("exit", (code) => resolve({ code, stderr }));
+  });
+}
+
+test("a script whose drive lost the runner before the script wrote its group ends itself and writes nothing", { timeout: 60_000 }, async (t) => {
+  const dir = folder(t);
+  const file = join(dir, "drive.pid");
+  const marker = join(dir, "script-ran");
+  // Drive 101 started the script and was killed; drive 202 found no record, and has the runner now.
+  assert.equal(reserve(file, () => true, 101).ok, true);
+  assert.equal(reserve(file, (pid) => pid === 202, 202).ok, true);
+  const late = await runUnder(file, 101, marker);
+  assert.equal(late.code, 1);
+  assert.match(late.stderr, /started by the drive with pid 101, and .*drive\.pid now names 202/);
+  assert.deepEqual(readdirSync(dir), ["drive.pid"], "the late script ran, or left a record over the new drive's");
+
+  // The same with the runner given back and held by nobody, and in the middle of being taken over.
+  rmSync(file);
+  assert.match((await runUnder(file, 101, marker)).stderr, /now names nobody/);
+  writeFileSync(file, "being taken over from a killed drive\n");
+  assert.equal((await runUnder(file, 101, marker)).code, 1);
+  assert.deepEqual(readdirSync(dir), ["drive.pid"]);
+
+  // A script of the drive that has the runner runs, and takes its record with it when it ends.
+  writeFileSync(file, "202\n");
+  assert.deepEqual(await runUnder(file, 202, marker), { code: 0, stderr: "" });
+  assert.deepEqual(readdirSync(dir).sort(), ["drive.pid", "script-ran"]);
+});
+
+test("a late script does not put its group over the record of the new drive's script", { timeout: 60_000 }, async (t) => {
+  const dir = folder(t);
+  const file = join(dir, "drive.pid");
+  writeFileSync(file, "202\n");
+  writeFileSync(`${file}.script`, "555\n");
+  assert.equal((await runUnder(file, 101, join(dir, "script-ran"))).code, 1);
+  assert.equal(readFileSync(`${file}.script`, "utf8"), "555\n");
+});
+
+test("a drive taking over takes the dead drive's pid out of the reservation before it looks for a script to end", (t) => {
+  const file = join(folder(t), "drive.pid");
+  assert.equal(reserve(file, () => true, 101).ok, true);
+  // What a script of drive 101 would read in the reservation at the moment the next drive looks for its record:
+  // from then on a script that has written no record yet must find the reservation is not its drive's.
+  const seen: string[] = [];
+  const read = (path: string) => {
+    if (path === `${file}.script`) seen.push(readFileSync(file, "utf8").trim());
+    return readFileSync(path, "utf8");
+  };
+  assert.equal(reserve(file, (pid) => pid === 202, 202, { read }).ok, true);
+  assert.equal(seen.length, 1);
+  assert.notEqual(seen[0], "101");
+  assert.equal(Number.isInteger(Number(seen[0])), false, "what stands in for the pid reads as a pid");
+  assert.equal(readFileSync(file, "utf8"), "202\n");
+});
+
+test("a drive killed in the middle of taking over leaves a reservation the next drive takes over", (t) => {
+  const file = join(folder(t), "drive.pid");
+  writeFileSync(file, "being taken over from a killed drive\n");
+  writeFileSync(`${file}.script`, "555\n");
+  const killed: number[] = [];
+  let running = true;
+  const kill = (group: number) => {
+    killed.push(group);
+    running = false;
+  };
+  assert.equal(reserve(file, (pid) => pid === 303 || (pid === -555 && running), 303, { kill }).ok, true);
+  assert.deepEqual(killed, [555]);
+  assert.equal(readFileSync(file, "utf8"), "303\n");
 });
 
 test("a script group that will not end keeps the next drive out", (t) => {
