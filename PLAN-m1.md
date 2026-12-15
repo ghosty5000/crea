@@ -1019,13 +1019,13 @@ Live
 ### m1-23-restore-drill
 
 Depends on
-- [ ] `m1-07-store-writes` merged.
+- [x] `m1-07-store-writes` merged.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table.
 
 Change
-- [ ] `docs/runbook.md` covers four jobs in numbered steps a non-coder can follow: restore the database to an earlier minute with D1 Time Travel, export a full copy to a file, remove a member, take a page down. `scripts/ops/export.ts` writes a dated copy. `scripts/ops/restore-check.ts` reads one named event and prints it.
+- [x] `docs/runbook.md` covers four jobs in numbered steps a non-coder can follow: restore the database to an earlier minute with D1 Time Travel, export a full copy to a file, remove a member, take a page down. `scripts/ops/export.ts` writes a dated copy. `scripts/ops/restore-check.ts` reads one named event and prints it.
 
 Result
 - [ ] On the test database, an event is deleted on purpose, the runbook is followed, and the event is back.
@@ -1033,11 +1033,11 @@ Result
 Verification
 
 Unit
-- [ ] `restore-check` exits non-zero when the event is missing and zero when present.
+- [x] `restore-check` exits non-zero when the event is missing and zero when present.
 
 Live
 - [ ] The drill, on the test database: note the time, delete an event, run the Time Travel restore to the noted time, run `restore-check`. Pass predicate: the event prints. The time taken and each command are pasted into the runbook.
-- [ ] `export` produces a file that loads into an empty local database, and `restore-check` passes against it.
+- [x] `export` produces a file that loads into an empty local database, and `restore-check` passes against it.
 
 ### m1-24-go-live
 
