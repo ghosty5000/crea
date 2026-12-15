@@ -1,5 +1,5 @@
-// node test/live/lib/propose-store.ts <state folder> seed <run tag> | events <run tag> <team> | approve <run tag> <team> <event id>
-// The database work test/live/propose.ts, test/live/time-zones.ts and test/live/any-text.ts need, made in a process
+// node test/live/lib/propose-store.ts <state folder> seed <run tag> | events <run tag> <team> | approve <run tag> <team> <event id> | change <run tag> <team> <event id>
+// The database work test/live/propose.ts, test/live/time-zones.ts, test/live/any-text.ts and test/live/approve.ts need, made in a process
 // of its own: the local database engine prints its own notices, which must not mix with a live script's one JSON
 // line. It opens the database in <state folder>, the folder the local runner serves, while the runner has it open,
 // and prints one JSON line last.
@@ -10,6 +10,10 @@
 //            title, starts_at, time_zone, place, summary, history}]}, oldest first.
 //   approve  approves revision 1 of one event as its team's lead (the Approve button comes with m1-13-approve).
 //            Prints approveEvent's answer.
+//   change   changes the words of one event that waits for a lead, the way an edit will once Crea has one (M2):
+//            revision 1 becomes `replaced` and a new revision 2 waits, titled CHANGED_TITLE. No page can do this
+//            yet, so it is written in SQL, as test/publish-rule-store.test.ts does. test/live/approve.ts uses it to
+//            make a lead's open page stale. Prints {"ok": true, "changed": <rows written>}.
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getPlatformProxy } from "wrangler";
@@ -35,15 +39,18 @@ export const PEOPLE = {
 } as const;
 export type PersonKey = keyof typeof PEOPLE;
 
+// The title `change` gives an event's second revision.
+export const CHANGED_TITLE = "Winter screening, now in the main hall";
+
 export const slugOf = (team: TeamKey, tag: string) => `${TEAMS[team].slug}-${tag}`;
 
 const leadOf = (team: TeamKey): PersonKey => (Object.keys(PEOPLE) as PersonKey[]).find((key) => PEOPLE[key].team === team && PEOPLE[key].role === "lead") as PersonKey;
 
 async function main(): Promise<void> {
   const [stateDir, command, tag, team, eventId] = process.argv.slice(2);
-  const known = command === "seed" || ((command === "events" || (command === "approve" && eventId)) && team && team in TEAMS);
+  const known = command === "seed" || ((command === "events" || ((command === "approve" || command === "change") && eventId)) && team && team in TEAMS);
   if (!stateDir || !tag || !/^[a-z0-9]+$/.test(tag) || !known) {
-    throw new Error("use: propose-store.ts <state folder> seed <run tag> | events <run tag> <team> | approve <run tag> <team> <event id>");
+    throw new Error("use: propose-store.ts <state folder> seed <run tag> | events <run tag> <team> | approve <run tag> <team> <event id> | change <run tag> <team> <event id>");
   }
   const proxy = await getPlatformProxy<Env>({ persist: { path: join(stateDir, "v3") } });
   try {
@@ -62,6 +69,25 @@ async function main(): Promise<void> {
     if (!lead) throw new Error(`the lead of ${team} has no access to ${slugOf(team as TeamKey, tag)}, run seed first`);
     if (command === "approve") {
       console.log(JSON.stringify(await approveEvent(lead, eventId as string, 1)));
+      return;
+    }
+    if (command === "change") {
+      // One batch, so the event never has two revisions that wait. Both statements name the lead's own team, and act
+      // only while revision 1 still waits and is the only revision.
+      const org = lead.organization.id;
+      const [replaced, added] = await db.batch([
+        db
+          .prepare(
+            `INSERT INTO event_revisions (organization_id, event_id, number, state, based_on, title, starts_at, time_zone, place, summary, created_by, decided_by, decided_at, created_at)
+             SELECT organization_id, event_id, 2, 'proposed', NULL, ?3, starts_at, time_zone, place, summary, created_by, NULL, NULL, created_at
+             FROM event_revisions WHERE organization_id = ?1 AND event_id = ?2 AND number = 1 AND state = 'proposed'`,
+          )
+          .bind(org, eventId, CHANGED_TITLE),
+        db.prepare("UPDATE event_revisions SET state = 'replaced' WHERE organization_id = ?1 AND event_id = ?2 AND number = 1 AND state = 'proposed' AND changes() = 1").bind(org, eventId),
+      ]);
+      const changed = replaced.meta.changes + added.meta.changes;
+      if (changed !== 2) throw new Error(`event ${eventId} of ${team} was not changed: ${changed} rows written, not 2`);
+      console.log(JSON.stringify({ ok: true, changed }));
       return;
     }
     const events = [];

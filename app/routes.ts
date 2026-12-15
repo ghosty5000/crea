@@ -10,5 +10,6 @@ export default [
   route("o/:slug", "routes/team.tsx"),
   route("o/:slug/events/new", "routes/new-event.tsx"),
   route("o/:slug/events/:id", "routes/event.tsx"),
+  route("o/:slug/events/:id/approve", "routes/approve.ts"),
   route("o/:slug/e/:id", "routes/public-event.tsx"),
 ] satisfies RouteConfig;

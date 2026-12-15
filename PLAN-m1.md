@@ -707,26 +707,26 @@ Depends on
 - [ ] `m1-11-propose` and `m1-12-public-page` merged.
 
 Files
-- [ ] Only the files in the dependency table.
+- [x] Only the files in the dependency table.
 
 Change
-- [ ] The host view shows, in order: status line, the details as guests will see them, and for a lead of this team one Approve button that carries the revision number shown. `POST /o/<slug>/events/<id>/approve` calls `approveEvent` and redirects to the public page. If the revision changed, the lead sees the event again with "This changed since you opened it." `test/isolation.test.ts`, which `m1-08-membership-gate` added, covers the new routes without an edit.
+- [x] The host view shows, in order: status line, the details as guests will see them, and for a lead of this team one Approve button that carries the revision number shown. `POST /o/<slug>/events/<id>/approve` calls `approveEvent` and redirects to the public page. If the revision changed, the lead sees the event again with "This changed since you opened it." `test/isolation.test.ts`, which `m1-08-membership-gate` added, covers the new routes without an edit.
 
 Result
-- [ ] A lead presses Approve and lands on the public page. A lead of another team who posts to the same address gets "not found" and nothing changes.
+- [x] A lead presses Approve and lands on the public page. A lead of another team who posts to the same address gets "not found" and nothing changes.
 
 Verification
 
 Unit
-- [ ] The isolation test from `m1-08` lists this PR's routes in its output and passes for each.
-- [ ] A member sees no Approve button, and their POST is refused.
-- [ ] A second approve redirects to the same public page and writes no second history row.
-- [ ] A stale revision number is refused with the message above.
+- [x] The isolation test from `m1-08` lists this PR's routes in its output and passes for each.
+- [x] A member sees no Approve button, and their POST is refused.
+- [x] A second approve redirects to the same public page and writes no second history row.
+- [x] A stale revision number is refused with the message above.
 
 Live
-- [ ] `test/live/approve.ts`: member proposes, lead approves, a guest request with no cookie gets 200. Then the other team's lead posts the approve address for a second pending event and that event stays pending.
-- [ ] Design: the host view with the Approve button and with the "changed" message passes the design checks at 375 px and 1280 px.
-- [ ] Skill: `features/approve.md` is added, and `verify.ts drive approve` passes with its evidence kept after cleanup.
+- [x] `test/live/approve.ts`: member proposes, lead approves, a guest request with no cookie gets 200. Then the other team's lead posts the approve address for a second pending event and that event stays pending.
+- [x] Design: the host view with the Approve button and with the "changed" message passes the design checks at 375 px and 1280 px.
+- [x] Skill: `features/approve.md` is added, and `verify.ts drive approve` passes with its evidence kept after cleanup.
 
 Operator review
 - [ ] The operator has approved an event in the browser, in the sitting for its step.

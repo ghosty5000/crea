@@ -43,6 +43,6 @@ Preconditions:
 - Each run makes three new teams whose slugs end in a random tag (`film-society-<tag>`, `tokyo-crafts-<tag>`, `print-shop-<tag>`), so a second drive on the same runner starts clean.
 - The script files nothing through the store: every event is made by the form. It reads what was saved through `test/live/lib/propose-store.ts`, in a process of its own.
 - The form with its messages has no address of its own. Its design check opens the empty form and presses the button first (`designChecks`' third argument).
-- The Approve button comes with `m1-13-approve`: the lead here opens the proposal's host view and reads it, and approves nothing.
+- The lead here opens the proposal's host view and reads it, and approves nothing. Pressing Approve is `features/approve.md`.
 - A drive opens Chromium about 20 times and takes about a minute and a half.
 - The dates are fixed in the script. The store accepts a start time in the past, so the script keeps passing after 20 December 2026.
