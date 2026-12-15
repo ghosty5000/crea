@@ -22,6 +22,7 @@ import type { LiveResult } from "../../scripts/live.ts";
 import { ask, cookieFor, served } from "./lib/gate-runner.ts";
 import { eventsOf, fill, PHONE, save, sendAndLand, sendAndStay, store, tab, typedIn, visit } from "./lib/propose-form.ts";
 import { PEOPLE, slugOf, TEAMS } from "./lib/propose-store.ts";
+import { checkThenCleanUp } from "./lib/cleanup.ts";
 
 const evidence = process.env.CREA_EVIDENCE_DIR;
 const cookiePassword = process.env.WORKOS_COOKIE_PASSWORD;
@@ -149,13 +150,18 @@ async function main(): Promise<LiveResult> {
   if (!cookiePassword) return { ok: false, error: `WORKOS_COOKIE_PASSWORD is not set, so no session could be sealed, run doppler run -p crea -c dev -- ${NEXT}` };
   const runner = await served(given);
   let browser: Browser | undefined;
-  try {
-    browser = await chromium.launch();
-    return { ...(await flow(runner.base, runner.stateDir, cookiePassword, browser)), runner: runner.own ? "own" : "given" };
-  } finally {
-    await browser?.close();
-    await runner.stop();
-  }
+  // The check's result or first error stays first; the browser is closed and the runner stopped even when one fails.
+  return checkThenCleanUp(
+    async () => {
+      browser = await chromium.launch();
+      return { ...(await flow(runner.base, runner.stateDir, cookiePassword, browser)), runner: runner.own ? "own" : "given" };
+    },
+    [
+      ["closing the browser", () => browser?.close()],
+      ["stopping the script's own runner", () => runner.stop()],
+    ],
+    NEXT,
+  );
 }
 
 let result: LiveResult;

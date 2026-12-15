@@ -110,3 +110,13 @@ test("a step that throws something other than an Error, or throws before it retu
   );
   assert.deepEqual(result, { ok: false, error: `the checks passed, and cleanup failed: the first step: a bare string; the second step: not a function, run ${NEXT}` });
 });
+
+test("no live script ends with a bare finally that closes the browser and then stops the runner", async () => {
+  // That shape lets a close error replace the check's own failure and skips stopping the runner (AGENTS.md
+  // "Errors that surface"); every script's main goes through checkThenCleanUp or withCleanup instead.
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const bare = /finally \{\s*await browser\?\.close\(\);\s*await runner\.stop\(\);/;
+  const dir = new URL("./live/", import.meta.url);
+  const offenders = readdirSync(dir).filter((name) => name.endsWith(".ts") && bare.test(readFileSync(new URL(name, dir), "utf8")));
+  assert.deepEqual(offenders, []);
+});
