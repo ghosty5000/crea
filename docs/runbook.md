@@ -40,7 +40,7 @@ What to know first. A restore puts back the whole database, every table and ever
    node scripts/ops/restore-check.ts <event id>
    ```
 
-   For production add `--database <name> --production`, the same database as step 4; without it the check reads `crea-test`. It prints the event, its organization and every revision, and ends `"ok": true`. If it ends `"ok": false`, the minute in step 1 was already too late: go back to step 1 with an earlier minute.
+   For production add `--database <name> --production`, the same database as step 4; without it the check reads `crea-test`. It prints the event, its organization and every revision, and ends `"ok": true`. If it ends `"ok": false`, read the `error` line first. A mistyped database name or a failed `wrangler` call also ends `false`; fix that and run the check again. Only when the error says the event is not in the database was the minute in step 1 already too late: then go back to step 1 with an earlier minute.
 
    `restore-check` looks at that one event only. It does not check the rest of the database. Only the drill ("The restore drill" below) compares every table, column and row with a copy from before.
 6. Open the event's page, or the team's Events page, in a browser and check that it looks right.
@@ -133,7 +133,7 @@ The drill proves that "Restore the database to an earlier minute" works, by dele
 
 The database refuses to delete an event's revisions and history. The drill lifts those two rules, deletes, and puts them back in the same step. The restore brings back the database as it was before the delete, rules included.
 
-Every other change saved to the database during the drill, about a minute, is undone by the restore. The previews use `crea-test` too, so tell anyone testing to stop for a few minutes.
+Every other change saved to the database during the drill, about a minute, is undone by the restore. The live site and every preview use `crea-test` too, and telling people is not enough: ask everyone using the site or a preview to stop saving anything before you start, and wait until the drill prints its result before they carry on. Anything saved in between is lost.
 
 1. Pick an event to delete. On the test database any event will do. To list the newest:
 
