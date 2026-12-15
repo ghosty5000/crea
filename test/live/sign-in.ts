@@ -10,8 +10,10 @@
 // which this script does not follow, and the same POST with no cookie lands on /sign-in.
 // Then a planned key change (docs/runbook.md, "Changing the cookie key"), on a second runner that holds two cookie
 // keys: a session sealed here with the previous key still opens the team page, and comes back sealed with the
-// current key, which signs the next request in. A session sealed with a made-up key goes to /sign-in. The first
-// runner holds no previous key, as after the leak procedure, and there the same old session goes to /sign-in.
+// current key, which signs the next request in. A browser that holds only the old cookie then opens the team page
+// on that runner: it stores the new cookie in place of the old one by itself, and a reload sends it and still shows
+// the team page. A session sealed with a made-up key goes to /sign-in. The first runner holds no previous key, as
+// after the leak procedure, and there the same old session goes to /sign-in.
 // The team page is behind the team gate, which reads the memberships table, so the script first puts its person on
 // Film Club in the database of each runner it asks (test/live/lib/gate-runner.ts says which runner that is).
 // With WORKOS_TEST_EMAIL and WORKOS_TEST_PASSWORD set (Doppler config dev) it also asks WorkOS staging
@@ -21,6 +23,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
+import { chromium } from "@playwright/test";
 import { readSession, sessionCookie } from "../../app/lib/auth.ts";
 import type { LiveResult } from "../../scripts/live.ts";
 import { designChecks } from "./lib/design-checks.ts";
@@ -189,6 +192,68 @@ const shows = (got: Got, memberName: string) => got.status === 200 && got.body.i
 const shown = (memberName: string) => `${FILM_CLUB.name} and ${memberName} in the top bar`;
 const sessionCookies = (got: Got) => got.cookies.filter((c) => name(c) === "crea-session");
 
+// A planned key change in a real browser, which keeps and sends its own cookies: nothing here copies a Set-Cookie
+// into a request. The browser starts with `old`, the session cookie sealed with the previous key, and opens the
+// team page on the runner with two keys, where the person is on the team as `memberName`. Its cookie jar must then
+// hold one crea-session that is not the old one and that the current key alone opens. A reload must send that
+// cookie, show the team page, and be handed no further one.
+async function keyChangeInBrowser(origin: string, old: string, person: Person, memberName: string, currentPassword: string, previousPassword: string): Promise<KeyChange> {
+  const problems: string[] = [];
+  const oldValue = old.slice(old.indexOf("=") + 1);
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext();
+    await context.addCookies([{ name: name(old), value: oldValue, url: origin }]);
+    const page = await context.newPage();
+    const stored = async () => (await context.cookies(origin)).filter((c) => c.name === "crea-session");
+    // The team page as the browser shows it: the team's name and the person's, as the top bar holds them.
+    const signedIn = async () => {
+      const text = (await page.textContent("body")) ?? "";
+      return page.url() === `${origin}${TEAM_PAGE}` && text.includes(FILM_CLUB.name) && text.includes(memberName);
+    };
+    // The Set-Cookie headers of an answer, as the browser itself received them.
+    const handed = async (res: Awaited<ReturnType<typeof page.goto>>) =>
+      res ? (await res.headersArray()).filter((h) => h.name.toLowerCase() === "set-cookie" && h.value.startsWith("crea-session=")).length : 0;
+
+    const first = await page.goto(`${origin}${TEAM_PAGE}`, { waitUntil: "networkidle" });
+    const firstShows = first?.status() === 200 && (await signedIn());
+    if (!firstShows) problems.push(`a browser holding a session sealed with the previous key opened ${TEAM_PAGE} and got ${first?.status()} at ${page.url()} without ${shown(memberName)}`);
+    const [kept, ...others] = await stored();
+    let replaced = false;
+    if (!kept || others.length > 0 || kept.value === oldValue) {
+      problems.push(`after ${TEAM_PAGE} the browser held ${kept ? (others.length > 0 ? `${others.length + 1} crea-session cookies` : "the old crea-session still") : "no crea-session"}, not one new crea-session in place of the old one`);
+    } else {
+      const asking = new Request(origin, { headers: { Cookie: `crea-session=${kept.value}` } });
+      const byCurrent = await readSession(asking, currentPassword, LOCAL_RUNNER);
+      const byPrevious = await readSession(asking, previousPassword, LOCAL_RUNNER);
+      const lasts = kept.expires - Date.now() / 1000;
+      replaced = byCurrent?.email === person.email && byCurrent.userId === person.userId && byCurrent.sessionId === SESSION_ID && byPrevious === null;
+      if (!replaced) problems.push(`the crea-session the browser stored after ${TEAM_PAGE} ${byCurrent ? "opens" : "does not open"} with WORKOS_COOKIE_PASSWORD and ${byPrevious ? "opens" : "does not open"} with the previous key, so the browser does not hold the session sealed with the current key`);
+      // A session cookie, with no end, has expires -1.
+      if (!kept.httpOnly || kept.sameSite !== "Lax" || !(lasts > 0 && lasts <= 7 * 24 * 60 * 60)) {
+        problems.push(`the crea-session the browser stored after ${TEAM_PAGE} is ${kept.httpOnly ? "" : "not "}HttpOnly, SameSite=${kept.sameSite} and ends in ${Math.round(lasts)} seconds, not HttpOnly, SameSite=Lax and within 7 days`);
+      }
+    }
+
+    const again = await page.reload({ waitUntil: "networkidle" });
+    const sent = (await again?.request().allHeaders())?.cookie ?? "";
+    const againShows = again?.status() === 200 && (await signedIn());
+    if (!againShows) problems.push(`the browser reloaded ${TEAM_PAGE} after the key change and got ${again?.status()} at ${page.url()} without ${shown(memberName)}`);
+    if (kept && !sent.split("; ").includes(`crea-session=${kept.value}`)) problems.push(`the browser's reload of ${TEAM_PAGE} did not send the crea-session it stored after the first visit`);
+    if (sent.split("; ").includes(old)) problems.push(`the browser's reload of ${TEAM_PAGE} still sent the crea-session sealed with the previous key`);
+    const handedAgain = await handed(again);
+    if (handedAgain > 0) problems.push(`the browser's reload of ${TEAM_PAGE}, with the cookie sealed with the current key, was handed another session cookie`);
+    const [after, ...extra] = await stored();
+    if (!after || extra.length > 0 || after.value !== kept?.value) problems.push(`the browser's crea-session changed again on the reload of ${TEAM_PAGE}`);
+    return {
+      problems,
+      facts: { keyChangeBrowserFirstVisit: first?.status(), keyChangeBrowserStoredCurrentKeyCookie: replaced, keyChangeBrowserReload: again?.status(), keyChangeBrowserReloadSetCookies: handedAgain },
+    };
+  } finally {
+    await browser.close();
+  }
+}
+
 // A planned key change and the leak procedure, as a signed-in person meets them. The made-up previous key lives
 // only for this run. Nothing here is asked of WorkOS.
 type KeyChange = { problems: string[]; facts: Record<string, unknown> };
@@ -230,6 +295,10 @@ async function keyChange(person: Person, currentPassword: string): Promise<KeyCh
       problems.push(...cacheProblems(next, `the next GET ${TEAM_PAGE} after a key change`, "private, no-store"));
     }
 
+    // The same change in a browser that starts with the old cookie and is handed nothing by this script.
+    const inBrowser = await keyChangeInBrowser(twoKeys.url, old, person, memberName, currentPassword, previousPassword);
+    problems.push(...inBrowser.problems);
+
     const madeUp = pair(await sessionCookie(session, randomBytes(32).toString("base64url"), address, LOCAL_RUNNER));
     const stranger = await get(TEAM_PAGE, "13-key-change-made-up-key.txt", madeUp, "GET", twoKeys.url);
     if (stranger.status !== 302 || stranger.location !== "/sign-in" || sessionCookies(stranger).length > 0) {
@@ -244,7 +313,7 @@ async function keyChange(person: Person, currentPassword: string): Promise<KeyCh
     }
     return {
       problems,
-      facts: { keyChangeOldSession: first.status, keyChangeSealedAgainWithCurrentKey: sealedWithCurrent, keyChangeNextRequest: next?.status, keyChangeMadeUpKey: stranger.status, noPreviousKeyOldSession: afterLeak.status },
+      facts: { keyChangeOldSession: first.status, keyChangeSealedAgainWithCurrentKey: sealedWithCurrent, keyChangeNextRequest: next?.status, ...inBrowser.facts, keyChangeMadeUpKey: stranger.status, noPreviousKeyOldSession: afterLeak.status },
     };
   };
   // The runner is stopped whatever the checks found, and a failure to stop it is added to what they found.
