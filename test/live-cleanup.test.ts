@@ -3,7 +3,7 @@
 // a passing run into a failing one.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkThenCleanUp } from "./live/lib/cleanup.ts";
+import { checkThenCleanUp, workThenClose } from "./live/lib/cleanup.ts";
 import type { CleanupStep } from "./live/lib/cleanup.ts";
 
 const NEXT = "npm run live -- session";
@@ -109,4 +109,20 @@ test("a step that throws something other than an Error, or throws before it retu
     NEXT,
   );
   assert.deepEqual(result, { ok: false, error: `the checks passed, and cleanup failed: the first step: a bare string; the second step: not a function, run ${NEXT}` });
+});
+
+test("workThenClose keeps the work's error when closing fails too, and names both", async () => {
+  await assert.rejects(
+    workThenClose(async () => { throw new Error("newContext refused"); }, async () => { throw new Error("close refused"); }, "closing the browser"),
+    (err: Error) => err.message === "newContext refused; and closing the browser failed: close refused" && (err.cause as Error).message === "newContext refused",
+  );
+});
+
+test("workThenClose keeps the work's problems, and a failed close fails an answer with none", async () => {
+  const found = await workThenClose(async () => ({ problems: ["the cookie was not replaced"] }), async () => { throw new Error("close refused"); }, "closing the browser");
+  assert.deepEqual(found.problems, ["the cookie was not replaced", "closing the browser failed: close refused"]);
+  const clean = await workThenClose(async () => ({ problems: [] as string[] }), async () => { throw new Error("close refused"); }, "closing the browser");
+  assert.deepEqual(clean.problems, ["closing the browser failed: close refused"]);
+  const fine = await workThenClose(async () => ({ problems: [] as string[] }), async () => undefined, "closing the browser");
+  assert.deepEqual(fine.problems, []);
 });

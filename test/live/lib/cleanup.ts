@@ -34,3 +34,26 @@ export async function checkThenCleanUp(check: () => Promise<LiveResult>, steps: 
   const first = result.error.endsWith(run) ? result.error.slice(0, -run.length) : result.error;
   return { ...result, error: `${first}; and ${cleanup}${run}` };
 }
+
+// Runs `work`, which answers with the problems it found, then `close`, whatever happened. The work's error, or its
+// problems, come first: a close that fails is added beside them, never in their place, and it fails an answer
+// that found no problem (Codex on #35, the browser key-change check).
+export async function workThenClose<T extends { problems: string[] }>(work: () => Promise<T>, close: () => Promise<unknown>, what: string): Promise<T> {
+  let answer: T;
+  try {
+    answer = await work();
+  } catch (err) {
+    try {
+      await close();
+    } catch (closeErr) {
+      throw new Error(`${said(err)}; and ${what} failed: ${said(closeErr)}`, { cause: err });
+    }
+    throw err;
+  }
+  try {
+    await close();
+  } catch (closeErr) {
+    answer.problems.push(`${what} failed: ${said(closeErr)}`);
+  }
+  return answer;
+}

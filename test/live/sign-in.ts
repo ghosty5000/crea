@@ -31,6 +31,7 @@ import type { Served } from "./lib/gate-runner.ts";
 import { served, store } from "./lib/gate-runner.ts";
 import { FILM_CLUB } from "./lib/gate-store.ts";
 import { driveThenStop, startTwoKeyRunner } from "./lib/two-key-runner.ts";
+import { workThenClose } from "./lib/cleanup.ts";
 
 // The runner asked: the one npm run live or verify.ts drive gave, or this script's own when the given one came
 // without its state folder. Set once, before the first request.
@@ -201,7 +202,7 @@ async function keyChangeInBrowser(origin: string, old: string, person: Person, m
   const problems: string[] = [];
   const oldValue = old.slice(old.indexOf("=") + 1);
   const browser = await chromium.launch();
-  try {
+  return workThenClose(async () => {
     const context = await browser.newContext();
     await context.addCookies([{ name: name(old), value: oldValue, url: origin }]);
     const page = await context.newPage();
@@ -249,9 +250,7 @@ async function keyChangeInBrowser(origin: string, old: string, person: Person, m
       problems,
       facts: { keyChangeBrowserFirstVisit: first?.status(), keyChangeBrowserStoredCurrentKeyCookie: replaced, keyChangeBrowserReload: again?.status(), keyChangeBrowserReloadSetCookies: handedAgain },
     };
-  } finally {
-    await browser.close();
-  }
+  }, () => browser.close(), "closing the key-change browser");
 }
 
 // A planned key change and the leak procedure, as a signed-in person meets them. The made-up previous key lives
