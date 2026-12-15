@@ -86,7 +86,8 @@ test("a team's page shows a mixed-direction team name and person name in the top
   const personName = "ليلى Haddad";
   await db.batch([organizationInsert(db, "org_cairo", "cairo-film", teamName), memberInsert(db, "org_cairo", "user_layla", "lead", personName)]);
   const given = await team("cairo-film", await cookieFor("user_layla", PASSWORD));
-  assert.deepEqual(given.data, { organization: { name: teamName, slug: "cairo-film" }, member: { name: personName } });
+  // m1-10 adds the Events lists to the same answer; the bar reads only these two.
+  assert.deepEqual({ organization: given.data?.organization, member: given.data?.member }, { organization: { name: teamName, slug: "cairo-film" }, member: { name: personName } });
   const html = await page("routes/team.tsx", given.data);
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   const spans = [...bar.matchAll(/<span dir="auto"[^>]*>([^<]+)<\/span>/g)].map((m) => m[1]);
