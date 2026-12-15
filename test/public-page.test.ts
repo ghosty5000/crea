@@ -93,7 +93,7 @@ async function publishWith(
   id: string,
   title: string,
   extra: { number: number; state: string; title: string }[] = [],
-  shown: { summary?: string } = {},
+  shown: { summary?: string; place?: string } = {},
 ): Promise<void> {
   const { db } = database;
   await db.batch(eventInserts(db, { id, organization_id: FILM, status: "published", published_revision: 1, revisions: [{ number: 1, state: "accepted", title, ...shown }] }));
@@ -187,6 +187,22 @@ test("each line of a summary is its own dir=auto block, blank lines kept", async
   const { status, body } = await open("/o/film-club/e/mixedsummaryevt1");
   assert.equal(status, 200);
   assert.match(body, /<p dir="auto"[^>]*>Doors open at seven\.<\/p><p dir="auto"[^>]*><\/p><p dir="auto"[^>]*>عرض الشتاء للطلاب<\/p>/, body);
+});
+
+// Codex review: the store accepts an empty place and an empty summary, so the page must still show the rest.
+test("an event with no place, or no summary, still answers 200 with the other fields and no empty block", async () => {
+  await publishWith("noplaceevent0001", "No place given", [], { place: "" });
+  const noPlace = await open("/o/film-club/e/noplaceevent0001");
+  assert.equal(noPlace.status, 200);
+  for (const field of ["No place given", "7:00 PM Eastern Time", "Film Club"]) assert.ok(noPlace.body.includes(field), `${field} missing: ${noPlace.body}`);
+  // The time block holds the <time> and nothing after it.
+  assert.match(noPlace.body, /<\/time><\/div>/, noPlace.body);
+
+  await publishWith("nosummaryevent01", "No summary given", [], { summary: "" });
+  const noSummary = await open("/o/film-club/e/nosummaryevent01");
+  assert.equal(noSummary.status, 200);
+  for (const field of ["No summary given", "7:00 PM Eastern Time", "Film Club"]) assert.ok(noSummary.body.includes(field), `${field} missing: ${noSummary.body}`);
+  assert.doesNotMatch(noSummary.body, /max-w-prose/, noSummary.body);
 });
 
 test("the page has no host controls", async () => {

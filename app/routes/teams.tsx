@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { data, Link, redirect } from "react-router";
 import { openSession } from "../lib/auth.ts";
+import { UserText } from "../components/UserText.tsx";
 import { homeOf } from "../lib/landing.ts";
 import { teamsFor } from "../lib/store.ts";
 import type { Route } from "./+types/teams";
@@ -53,7 +54,8 @@ export default function Teams({ loaderData }: Route.ComponentProps) {
             {teams.map((team) => (
               <li key={team.slug} className="rule-b">
                 <Link to={homeOf([team])} className="flex min-h-11 items-center py-2 t-headline name wrap-anywhere">
-                  {team.name}
+                  {/* A team's name is text a person typed: it takes its own direction (AGENTS.md, UserText). */}
+                  <UserText>{team.name}</UserText>
                 </Link>
               </li>
             ))}
