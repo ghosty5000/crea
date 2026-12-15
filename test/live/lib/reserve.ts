@@ -14,9 +14,16 @@
 // `<file>.script` (record-group.ts), and a drive that takes over a dead drive's reservation first ends that group
 // and waits until it is gone.
 //
+// A drive may be killed after it started a script and before the script wrote its group (Codex review). Nobody can
+// end a script that left no record, so such a script ends itself: it is told which drive started it and where that
+// drive's reservation is, and once its record is written it runs on only if the reservation still names that
+// drive (record-group.ts). The drive taking over makes that work from its side: it first writes over the dead
+// drive's pid in the reservation, and only then looks for a record. So a script either wrote its record before
+// that look and is ended, or reads the reservation after the pid is gone and ends itself.
+//
 // It is kept here, beside the other code a drive runs, and not in the skill's folder: tsconfig.node.json, a protected
 // file, type-checks verify.ts alone from that folder.
-import { linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export type Reserved = { ok: true; release: () => void } | { ok: false; heldBy: number };
@@ -50,10 +57,24 @@ function pidIn(file: string, read: (file: string) => string): Holder {
   return Number.isInteger(pid) && pid > 0 ? pid : "no pid";
 }
 
-// What to add to a live script's environment so that it writes its process group beside the reservation `file`.
-export function scriptEnv(file: string): Record<string, string> {
+// What to add to a live script's environment so that it writes its process group beside the reservation `file`,
+// and runs on only while that reservation names `owner`, the drive that starts it.
+export function scriptEnv(file: string, owner = process.pid): Record<string, string> {
   const flag = `--import=${pathToFileURL(fileURLToPath(new URL("./record-group.ts", import.meta.url))).href}`;
-  return { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} ${flag}`.trim(), CREA_DRIVE_SCRIPT: `${file}.script`, CREA_DRIVE_SCRIPT_FLAG: flag };
+  return {
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} ${flag}`.trim(),
+    CREA_DRIVE_SCRIPT: `${file}.script`,
+    CREA_DRIVE_SCRIPT_FLAG: flag,
+    CREA_DRIVE_RESERVATION: file,
+    CREA_DRIVE_OWNER: String(owner),
+  };
+}
+
+// Puts `text` in the reservation `file` in one step, by renaming a file written inside the held `.reclaim` folder.
+function replace(file: string, lock: string, text: string): void {
+  const next = `${lock}/next`;
+  writeFileSync(next, text);
+  renameSync(next, file);
 }
 
 // Ends the script group written beside `file`, waits until it is gone, and removes the record.
@@ -76,6 +97,11 @@ function stopScript(file: string, alive: (pid: number) => boolean, options: Requ
 // held, a file that is there and names no running drive is removed by nobody else, so the file removed is the one
 // read. A file that is gone is left alone: the next one made there is a live drive's. False when another drive
 // holds the folder.
+//
+// The dead drive's pid is taken out of the file before its script is looked for, so a script of that drive that
+// has not yet written its group finds the reservation no longer its drive's, and ends itself (record-group.ts).
+// What is written in its place holds no pid, so a drive killed here leaves a file the next drive takes over the
+// same way. When the script cannot be ended, the pid is put back: the file again says whose script still runs.
 function reclaim(file: string, dead: number | "no pid", alive: (pid: number) => boolean, options: Required<ReserveOptions>): boolean {
   const lock = `${file}.reclaim`;
   try {
@@ -90,7 +116,13 @@ function reclaim(file: string, dead: number | "no pid", alive: (pid: number) => 
   }
   try {
     if (pidIn(file, options.read) === dead) {
-      stopScript(file, alive, options);
+      if (dead !== "no pid") replace(file, lock, "being taken over from a killed drive\n");
+      try {
+        stopScript(file, alive, options);
+      } catch (err) {
+        if (dead !== "no pid") replace(file, lock, `${dead}\n`);
+        throw err;
+      }
       rmSync(file, { force: true });
     }
   } finally {

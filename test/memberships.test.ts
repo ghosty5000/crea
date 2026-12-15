@@ -212,6 +212,16 @@ test("teamsFor lists the teams a person has a row in right now, by name, and nob
   assert.deepEqual(await teamsFor(db, "user_kai"), [{ slug: film.slug, name: "Film Club" }]);
 });
 
+// CodeRabbit review: a team with no approval policy is a valid team. Its who_must_approve is NULL, the other value
+// the list and the gate's read both accept.
+test("a team that needs nobody's approval is on the person's list, and the gate's read accepts it", async () => {
+  const [open, film] = [await team("Open Mic", null), await team("Film Club")];
+  await db.batch([memberInsert(db, open.id, "user_noor", "member", "Noor"), memberInsert(db, film.id, "user_noor", "lead", "Noor")]);
+  assert.equal((await db.prepare("SELECT who_must_approve FROM organizations WHERE id = ?").bind(open.id).first<{ who_must_approve: string | null }>())?.who_must_approve, null);
+  assert.deepEqual(await teamsFor(db, "user_noor"), [{ slug: film.slug, name: "Film Club" }, { slug: open.slug, name: "Open Mic" }]);
+  assert.equal((await accessFor(db, "user_noor", open.slug))?.member.role, "member");
+});
+
 test("teamsFor leaves out a team the gate would refuse: a role or an approval policy this release does not know", async () => {
   const [film, odd] = [await team("Film Club"), await team("Odd Policy", "two_leads")];
   const tokyo = await team("Tokyo Makers");
