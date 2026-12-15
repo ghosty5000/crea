@@ -48,14 +48,14 @@ Crea is partway through a rebuild. The new app and the old server sit side by si
 | `workers/app.ts` | The entry point that Cloudflare runs. |
 | `migrations/` | The D1 database's migrations, in the order `wrangler` applies them. |
 | `public/` | Files the app serves as they are. `public/fonts/` holds Host Grotesk and Inter, with each family's licence. |
-| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs, `scripts/check-rule-files.ts` holds a PR that changes a protected rule file until the founder approves it, and `scripts/check-review-gate.ts` holds a PR until Codex has reviewed it. |
+| `scripts/` | Commands that a person or a check runs. `scripts/live.ts` runs every live script on its own free port. `scripts/lint/crea.ts` holds Crea's own lint rules, which `npm run lint` runs, `scripts/check-scope.ts` keeps a plan PR to its files, which `npm run check-scope` runs, and `scripts/check-review-gate.ts` holds a PR until Codex has reviewed it. |
 | `test/` | Unit tests. `npm test` runs them. |
 | `test/live/` | Live scripts for the new app. `npm run live` runs them. Helpers they share go in `test/live/lib/`. |
 | `src/`, `data/`, `test/*.js` | The old Node server, its seed file and its tests. Do not add to them or copy from them. |
 | `test/publish-rule.test.ts` | The proof of hard limit 6 in `STACK.md`. It still drives the old server. `.cursor/skills/verify-publish-rule/SKILL.md` explains it. |
 | `.cursor/skills/` | The two verification skills. |
 | `.githooks/` | The commit hook described above. |
-| `.github/workflows/` | The checks that GitHub runs on every PR. `checks.yml` runs the type check, the lint, the unit tests, the live scripts and a package audit. `rule-files.yml` runs the founder's approval check on protected rule files, and `rule-files-recheck.yml` runs it again on every open PR when this file's list changes. `review-gate.yml` turns Codex's review into a status. |
+| `.github/workflows/` | The checks that GitHub runs on every PR. `checks.yml` runs the type check, the lint, the unit tests, the live scripts and a package audit. `review-gate.yml` turns Codex's review into a status. |
 | `branding/` | The Crea Blue palette image. |
 | `docs/designs/` | The product plan. `docs/designs/superseded/` holds two earlier designs that the founder rejected. |
 | `docs/ideas/` | The founders' notes on ideas for later. Not a plan. |
@@ -98,7 +98,7 @@ These rules are for the model that reviews a PR, which is never the model that w
 
 - **Only approved events are public.** Only a published event's latest approved revision is ever shown to a guest (`STACK.md` hard limit 6). Flag any path to a public page, link preview, share link, QR code or listing that reads an event without checking that its status is exactly `published` and that the revision was approved. A status outside the allowed list is never public.
 - **Organizations stay apart.** Every signed-in request reads the person's current row in `memberships` and stays inside that one organization (hard limit 5). Flag any query on `events`, `event_revisions`, `history` or `memberships` that is not limited to the organization the membership was checked for, and any page or action that trusts an organization id or slug from the request without that check. A removed member must be refused on their very next request.
-- **Sign-in stays in one place.** Session and cookie code lives only in `app/lib/auth.ts`, and the session lasts at most 7 days. Any change to that file needs the founder's yes: say so in the review.
+- **Sign-in stays in one place.** Session and cookie code lives only in `app/lib/auth.ts`, and the session lasts at most 7 days. A change to that file gets the reviewer's closest read: say so in the review.
 - **Saves are whole.** A change written in more than one step is saved in one D1 batch, so a failure leaves nothing half-written. Migrations only add. A release never drops or renames a column in the step that stops reading it.
 - **Input is checked before use.** Every value from a request, form, cookie or outside service is checked for type, length and allowed values before it reaches the database or a page. People's text is rendered through `UserText`.
 
@@ -117,13 +117,11 @@ These rules are for the model that reviews a PR, which is never the model that w
 - Pages use only Crea Blue tokens from `app/app.css`, respect reduced motion, and pass the design checks.
 - Docs match the code and each other. Flag a rule in one of `AGENTS.md`, `STACK.md`, `PLAN-m1.md` or `docs/` that another contradicts, or that a later PR in the plan could not follow with the files its row allows.
 - `PLAN-m1.md` is frozen. A mistake in it that does not stop this PR being built is not a finding against the PR: ask for one line in `docs/plan-fixes.md`. Raise it as a finding only when the PR cannot be built or checked as the plan stands.
-- A PR that changes a protected rule file (next section) needs the founder's approval. Say so in the review.
+- A PR that changes a protected rule file (next section) can loosen the checks that judge every later PR. Say so in the review, and judge whether the change is safe.
 
 ## Protected rule files
 
-These files decide how every PR is checked, so a PR cannot loosen its own checks by changing them. A PR that changes any of them passes the `rule-files / founder approval` status, which the check posts on the PR's latest commit, only while the founder's `founder-approved` label is on it and was added after its latest commit was pushed. A push removes the label, so the founder approves the PR's final state. The status belongs to the commit, so a commit that is the head of two open PRs into `main` fails for both until one is closed and the check is re-run on the other. Only PRs into `main` are checked, by `main`'s own copy of the script. The check always runs `main`'s copy of `scripts/check-rule-files.ts`, never the PR's. It reads this list from both `main` and the PR, and a path counts when either lists it. When this list or the check changes on `main`, `rule-files-recheck.yml` checks every open PR into `main` again with the new list. A re-check never removes the label.
-
-Agents never add the `founder-approved` label. They say in the PR which protected files changed and why, and wait for the founder.
+These files decide how every PR is checked. Since 15 December 2026 they need no founder label (the founder's decision): a PR that changes one merges on the same gate as every other PR, which is every required check green, `review-gate / codex` passing and every conversation resolved. The agent that wrote the PR never reviews or approves it. The reviewer reads a change to these files with extra care, because it can loosen the checks on every later PR.
 
 - `AGENTS.md`
 - `**/AGENTS.md`
@@ -132,13 +130,11 @@ Agents never add the `founder-approved` label. They say in the PR which protecte
 - `tsconfig.json`
 - `tsconfig.cloudflare.json`
 - `tsconfig.node.json`
-- `.coderabbit.yaml`
 - `.oxlintrc.json`
 - `.github/`
 - `.githooks/`
 - `scripts/lint/`
 - `scripts/check-scope.ts`
-- `scripts/check-rule-files.ts`
 - `scripts/check-review-gate.ts`
 - `.cursor/skills/verify-crea/SKILL.md`
 - `.cursor/skills/verify-publish-rule/`
@@ -147,5 +143,4 @@ Agents never add the `founder-approved` label. They say in the PR which protecte
 - `test/pages.test.ts`
 - `test/publish-rule.test.ts`
 - `test/review-gate.test.ts`
-- `test/rule-files.test.ts`
 - `test/scope.test.ts`
