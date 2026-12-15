@@ -70,6 +70,17 @@ test("a person whose latest change in that organization is `removed` is not adde
   assert.equal((await accessFor(db, "user_rex", film.slug))?.member.name, "Rex");
 });
 
+// Review finding (PR 36, 4893917712): SQLite's trim() strips only spaces, so a removal typed by hand with a tab or a
+// line break around it once failed to keep the person out.
+test("a hand-typed removal with tabs or line breaks around it still keeps the person out", async () => {
+  for (const action of ["\tremoved", "removed\n", " \r\nRemoved\t "]) {
+    const film = await team();
+    await db.batch([changeInsert(db, film.id, "user_tab", action, null)]);
+    assert.equal(await addMemberFromWorkos(db, film.workos, { workos_user_id: "user_tab", role: "member", name: "Tab" }, NOW), "removed", JSON.stringify(action));
+    assert.equal(await count(db, "memberships", "organization_id = ? AND workos_user_id = ?", film.id, "user_tab"), 0);
+  }
+});
+
 // Independent evaluator, P2-1: the WorkOS membership left behind by a removal can still name the old role.
 test("a person let back in by an `invited` row gets the role that row names, not the one WorkOS still holds", async () => {
   const film = await team();
