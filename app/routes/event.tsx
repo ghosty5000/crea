@@ -73,7 +73,10 @@ const WORDS: Record<HomeStatus, string> = { pending_approval: "text-orange", pub
 export default function HostEvent({ loaderData }: Route.ComponentProps) {
   const { organization, member, event, justFiled, changed } = loaderData;
   const home = `/o/${organization.slug}`;
-  const sending = useNavigation().state === "submitting";
+  // From the press until the next page is drawn, the redirect's loading included, so a second press during the
+  // redirect is not offered (evaluator on #42).
+  const navigation = useNavigation();
+  const sending = navigation.state !== "idle" && (navigation.formAction?.endsWith("/approve") ?? false);
   return (
     // Approve is this page's one primary, so the top bar's New event steps down to a plain word beside it.
     <Shell organization={organization} member={member} pageHasMainAction={event.approve !== null}>

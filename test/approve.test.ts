@@ -332,6 +332,9 @@ test("a POST that names no revision the event has is not found, and approves not
     ["a negative revision", "revision=-1", form],
     ["a revision with a fraction", "revision=1.0", form],
     ["a revision in another notation", "revision=1e0", form],
+    // Evaluator on #42: the pattern must be pinned to digits from 1 with nothing around them.
+    ["a revision with a leading zero", "revision=01", form],
+    ["a revision with a line break after it", "revision=1%0A", form],
     ["a revision with a space before it", "revision=+1", form],
     ["a revision with a sign", "revision=%2B1", form],
     ["a revision that is not a number", "revision=first", form],
