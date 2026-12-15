@@ -1,15 +1,17 @@
 import { env } from "cloudflare:workers";
-import { redirect } from "react-router";
-import { readSession } from "../lib/auth.ts";
+import { data, redirect } from "react-router";
+import { openSession } from "../lib/auth.ts";
 import type { Route } from "./+types/whoami";
 
 // The page shows one person's email and the redirect answers one browser's cookie, so no cache may keep either.
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const session = await readSession(request, env.WORKOS_COOKIE_PASSWORD, import.meta.env.DEV);
-  if (!session) throw redirect("/sign-in", { headers: NO_STORE });
-  return { email: session.email };
+  const opened = await openSession(request, env.WORKOS_COOKIE_PASSWORD, env.WORKOS_COOKIE_PASSWORD_PREVIOUS, import.meta.env.DEV);
+  if (!opened) throw redirect("/sign-in", { headers: NO_STORE });
+  // During a planned key change, a session the previous key opened goes back to the browser sealed with the
+  // current key. React Router adds a loader's Set-Cookie to the page's answer beside what headers() returns.
+  return data({ email: opened.session.email }, opened.resealed ? { headers: { "Set-Cookie": opened.resealed } } : undefined);
 }
 
 export function headers() {
