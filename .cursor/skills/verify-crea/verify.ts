@@ -89,7 +89,9 @@ async function driveScripts(feature: string, text: string, evidence: string): Pr
   const runner = launched();
   const results = [];
   for (const script of scripts) {
-    results.push({ script, ...(await runScript(script, runner.url, [], { CREA_EVIDENCE_DIR: evidence })) });
+    // CREA_STATE_DIR is the launched runner's state folder, so a script that writes through the store, such as
+    // test/live/public-page.ts, writes to the database this runner serves.
+    results.push({ script, ...(await runScript(script, runner.url, [], { CREA_EVIDENCE_DIR: evidence, CREA_STATE_DIR: runner.stateDir })) });
   }
   const failed = results.find((result) => !result.ok);
   return failed?.ok === false ? { ok: false, error: failed.error, feature, results } : { ok: true, feature, results };
