@@ -12,6 +12,7 @@ import { join } from "node:path";
 import type { LiveResult } from "../../scripts/live.ts";
 import { startRunner, stopRunner } from "../../scripts/live.ts";
 import { startCopiedRunner } from "./lib/copied-runner.ts";
+import { reapWhenKilled } from "./lib/reaper.ts";
 
 const base = process.env.CREA_URL;
 const evidence = process.env.CREA_EVIDENCE_DIR;
@@ -103,6 +104,9 @@ async function logLines(): Promise<{ lines: Record<string, unknown>[]; problems:
   let lines: Record<string, unknown>[] = [];
   try {
     const runner = await startRunner(fd);
+    // npm run live ends a script that passes its time limit with SIGKILL, which runs none of the cleanup below: then
+    // the watcher ends this runner and deletes its database and the log's folder (test/live/lib/reaper.ts).
+    reapWhenKilled(runner.pid, [runner.stateDir, dir]);
     try {
       // startRunner waits for /health, which leaves lines of its own. Only the lines after these count.
       await new Promise((r) => setTimeout(r, 500));

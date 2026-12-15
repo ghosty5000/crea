@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { repo } from "../../../scripts/live.ts";
+import { reapWhenKilled } from "./reaper.ts";
 
 // What the runner needs from the repository: the app, its Worker entry, its static files, the migrations, and the
 // configuration react-router dev reads. scripts/live.ts is copied because it starts a runner in the folder it sits in.
@@ -51,6 +52,9 @@ export async function startCopiedRunner({ prefix, config, env = {}, output = "ig
     // vite.config.ts asks git for the commit when WORKERS_CI_COMMIT_SHA is unset, and the copy is not a checkout.
     Object.assign(process.env, set);
     const runner = await startRunner(output);
+    // A script killed outright, as npm run live does at its time limit, runs none of the handlers below: then the
+    // watcher ends this runner and deletes the copy and the runner's database (test/live/lib/reaper.ts).
+    reapWhenKilled(runner.pid, [runner.stateDir, dir]);
     // This runner was started by the copy of scripts/live.ts, whose list of runners the original's Ctrl-C handler
     // cannot see: that handler would exit at once and leave this one running. So the runner's process group is
     // killed here first, synchronously, on a signal and on any exit, ahead of every other handler.
