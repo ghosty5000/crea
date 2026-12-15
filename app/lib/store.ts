@@ -376,12 +376,19 @@ export async function addMember(db: D1Database, organizationId: string, input: N
 // membership_changes row in that team is a removal, which stands until the operator invites them again.
 export type Joined = "added" | "already_a_member" | "removed" | "no_such_team";
 
+// A membership_changes action as every query here matches it: lower case, with no spaces, tabs or line breaks around
+// it. SQLite's trim() alone takes off only spaces, so a row typed by hand as "removed" and a line break would read as
+// some other action. The sign-in callback and the operator's commands share this one expression, so that what keeps a
+// person out (addMemberFromWorkos) and what lets them back in (recordInvite) can never read the same row two ways.
+const MATCHED_ACTION = "lower(trim(action, ' ' || char(9, 10, 11, 12, 13)))";
+
 // For the sign-in callback only: gives the person WorkOS says signed in a membership in the team WorkOS says they
 // are on, named by WorkOS's organization id. It never adds a person whose latest membership_changes row in that team
 // is `removed`, so a WorkOS membership left behind by a removal step that failed cannot let them back in. An `invited`
 // row after the removal, which the operator's invite command writes, is what lets them in again, with the role that row
 // names: a WorkOS membership left behind by the removal may still say `lead` when the operator invited a member.
-// "removed" is matched whatever its letter case or spaces, so a row written by hand cannot slip past by spelling.
+// "removed" is matched as MATCHED_ACTION reads it, whatever its letter case and whatever spaces, tabs or line breaks are
+// around it, so a row written by hand cannot slip past by spelling.
 //
 // The membership and its membership_changes row are saved in one batch. The first statement saves only when the
 // person has no row and their latest change is not a removal, and the second only when the first saved its one row.
@@ -401,7 +408,7 @@ export async function addMemberFromWorkos(db: D1Database, workosOrgId: string, i
   const [saved] = await batch(db, [
     db
       .prepare(
-        `WITH latest AS (SELECT lower(trim(action, ' ' || char(9, 10, 11, 12, 13))) AS action, role FROM membership_changes
+        `WITH latest AS (SELECT ${MATCHED_ACTION} AS action, role FROM membership_changes
                          WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1)
          INSERT INTO memberships (organization_id, workos_user_id, role, name, created_at)
          SELECT ?1, ?2, coalesce((SELECT role FROM latest WHERE action = 'invited' AND role IN ('lead', 'member')), ?3), ?4, ?5
@@ -649,18 +656,17 @@ export async function operatorMember(access: OperatorAccess, userId: string): Pr
     .first<Member>();
 }
 
-// The person's latest membership_changes row in the organization, with its action as it is matched (lower case, no
-// spaces around it), or null when there is none.
+// The person's latest membership_changes row in the organization, with its action as it is matched (MATCHED_ACTION),
+// or null when there is none.
 export async function latestChange(access: OperatorAccess, userId: string): Promise<{ action: string; role: string | null } | null> {
   return Operator.db(access)
-    .prepare("SELECT lower(trim(action)) AS action, role FROM membership_changes WHERE organization_id = ? AND workos_user_id = ? ORDER BY id DESC LIMIT 1")
+    .prepare(`SELECT ${MATCHED_ACTION} AS action, role FROM membership_changes WHERE organization_id = ? AND workos_user_id = ? ORDER BY id DESC LIMIT 1`)
     .bind(access.organization.id, checkedUser(userId))
     .first<{ action: string; role: string | null }>();
 }
 
 // The latest change, as one SQL expression over ?1 (organization) and ?2 (person), for the writes below.
-const LATEST_ACTION =
-  "(SELECT lower(trim(action)) FROM membership_changes WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1)";
+const LATEST_ACTION = `(SELECT ${MATCHED_ACTION} FROM membership_changes WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1)`;
 const LATEST_ROLE = "(SELECT role FROM membership_changes WHERE organization_id = ?1 AND workos_user_id = ?2 ORDER BY id DESC LIMIT 1)";
 
 // What the operator's invite does in D1 for a person WorkOS already knows. It writes an `invited` row, naming the role,

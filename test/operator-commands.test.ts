@@ -13,7 +13,7 @@ import { accessFor, addMember, addMemberFromWorkos, eventFor, fileEvent, newForm
 import { type Done, type Ops, run } from "../scripts/ops/command.ts";
 import { COMMANDS } from "../scripts/ops/ops.ts";
 import { workos } from "../scripts/ops/workos.ts";
-import { count, freshDatabase } from "./lib/database.ts";
+import { changeInsert, count, freshDatabase } from "./lib/database.ts";
 import { startWorkosStandIn } from "./lib/workos-stand-in.ts";
 
 fc.configureGlobal({ includeErrorInReport: true });
@@ -315,6 +315,24 @@ test("invite after a removal writes an invited row and sends an invitation; the 
   assert.equal(await everything(), before, "a second invite changed something");
   standIn.accept(standIn.invitations.filter((i) => i.email === "ada@example.com").at(-1)?.id ?? "");
   assert.deepEqual(await signIn(club, userId, "Ada"), ["added"]);
+  assert.equal((await accessFor(db, userId, club.slug))?.member.role, "member");
+});
+
+// Codex on #37 (4923619989): the sign-in callback reads a removal typed by hand with a tab or a line break around it
+// as a removal (test/memberships.test.ts), but invite once trimmed only spaces. It then took the person for never
+// removed, wrote no `invited` row and still said ok, and the callback went on refusing them.
+test("invite after a hand-typed removal padded with a tab and a line break writes the invited row, and the next sign-in adds the person", async () => {
+  const club = await team();
+  await ops_("invite", club.slug, "tab@example.com", "lead");
+  const userId = standIn.accept(standIn.invitations.find((i) => i.email === "tab@example.com")?.id ?? "");
+  await signIn(club, userId, "Tab");
+  // The removal as someone might type it into the database by hand. WorkOS still holds the membership.
+  await db.batch([db.prepare("DELETE FROM memberships WHERE organization_id = ? AND workos_user_id = ?").bind(club.id, userId), changeInsert(db, club.id, userId, "\tremoved\n")]);
+  assert.deepEqual(await signIn(club, userId, "Tab"), ["removed"]);
+  const done = await ops_("invite", club.slug, "tab@example.com", "member");
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.deepEqual((await changes(club.id, userId)).map((c) => [c.action, c.role]).at(-1), ["invited", "member"]);
+  assert.deepEqual(await signIn(club, userId, "Tab"), ["added"]);
   assert.equal((await accessFor(db, userId, club.slug))?.member.role, "member");
 });
 

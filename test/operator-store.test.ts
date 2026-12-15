@@ -64,6 +64,29 @@ test("recordInvite writes an invited row only after a removal, or to change the 
   await assert.rejects(recordInvite(t.access, "user_back", "lead", "", NOW), Refusal);
 });
 
+// Codex on #37 (4923619989): SQLite's trim() takes off only spaces. The callback (addMemberFromWorkos) also takes off
+// tabs and line breaks, so the operator's reads and writes must match an action the same way.
+test("a removal typed by hand with tabs or line breaks around it is a removal to recordInvite, latestChange and removeMember", async () => {
+  for (const [i, action] of ["\tremoved\n", "removed\r\n", " \r\nRemoved\t "].entries()) {
+    const t = await team();
+    const userId = `user_tab_${i}`;
+    await db.batch([changeInsert(db, t.id, userId, action)]);
+    assert.deepEqual(await latestChange(t.access, userId), { action: "removed", role: null }, JSON.stringify(action));
+    // Already removed, so a second removal writes no second row.
+    assert.deepEqual(await removeMember(t.access, userId, "operator", NOW), { deleted: false, recorded: false }, JSON.stringify(action));
+    assert.equal(await recordInvite(t.access, userId, "member", "operator", NOW), "invited", JSON.stringify(action));
+    // And the callback, reading the same rows, now lets them in.
+    await db.prepare("UPDATE organizations SET workos_org_id = ? WHERE id = ?").bind(`org_tab_${i}`, t.id).run();
+    assert.equal(await addMemberFromWorkos(db, `org_tab_${i}`, { workos_user_id: userId, role: "lead", name: "Tab" }, NOW), "added");
+    assert.equal((await accessFor(db, userId, t.slug))?.member.role, "member");
+  }
+  // An `invited` row typed the same way is read as one too: the same role again writes nothing.
+  const t = await team();
+  await db.batch([changeInsert(db, t.id, "user_inv", "removed"), changeInsert(db, t.id, "user_inv", "\tinvited\n", "member")]);
+  assert.equal(await recordInvite(t.access, "user_inv", "member", "operator", NOW), "already_invited");
+  assert.equal(await recordInvite(t.access, "user_inv", "lead", "operator", NOW), "invited");
+});
+
 test("removeMember deletes the row and records the removal in one batch, takes the person's form tokens with it, and changes nothing the second time", async () => {
   const t = await team();
   await db.batch([memberInsert(db, t.id, "user_rex", "member"), changeInsert(db, t.id, "user_rex", "added", "member")]);
