@@ -144,7 +144,7 @@ export function workosFromEnv(env: Record<string, string | undefined>, target: T
   };
 }
 
-export async function main(argv: string[], env: Record<string, string | undefined>, print: (line: string) => void): Promise<Done> {
+export async function main(argv: string[], env: Record<string, string | undefined>, print: (line: string) => void, open: typeof openDatabase = openDatabase): Promise<Done> {
   let parsed;
   try {
     parsed = parse(argv);
@@ -154,26 +154,44 @@ export async function main(argv: string[], env: Record<string, string | undefine
   const { command, args, target } = parsed;
   const handler = command !== undefined && Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
   if (!handler) return { ok: false, error: command ? `there is no command ${command}` : "no command was given", next: USAGE, facts: {} };
-  const opened = await openDatabase(target);
+  const opened = await open(target);
   print(`using ${opened.where}`);
+  // The command's answer, or what it threw. Closing the database comes after either, and never takes its place.
+  let done: Done | undefined;
+  let thrown: { error: unknown } | undefined;
   try {
     let made: ReturnType<typeof workos> | undefined;
     const fromEnv = workosFromEnv(env, target);
     const ops: Ops = { db: opened.db, workos: () => (made ??= fromEnv()), actor: env.CREA_OPERATOR || "operator", now: () => new Date(), say: print };
-    const done = await handler(ops, args);
-    return done.ok ? done : { ...done, next: withFlags(done.next, argv) };
+    const answered = await handler(ops, args);
+    done = answered.ok ? answered : { ...answered, next: withFlags(answered.next, argv) };
   } catch (err) {
     if (err instanceof Usage) {
       // A handler's Usage is the shape of its arguments, which starts with its name. Any other is a missing key.
       const shape = err.message.startsWith(`${command} `);
-      return shape
+      done = shape
         ? { ok: false, error: `${command} takes ${err.message.slice(String(command).length + 1)}`, next: withFlags(`npm run ops -- ${err.message}`, argv), facts: {} }
         : { ok: false, error: err.message, next: `doppler run -p crea -c stg -- ${withFlags(run([String(command), ...args]), argv)}`, facts: {} };
-    }
-    throw err;
-  } finally {
-    await opened.close();
+    } else thrown = { error: err };
   }
+  let closing: string | undefined;
+  try {
+    await opened.close();
+  } catch (err) {
+    closing = `closing ${opened.where} failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  // What the command threw comes first, with the closing failure after it.
+  if (thrown) {
+    if (closing === undefined) throw thrown.error;
+    throw new Error(`${thrown.error instanceof Error ? thrown.error.message : String(thrown.error)}; also, ${closing}`, { cause: thrown.error });
+  }
+  if (done === undefined) throw new Error(`${command} gave no answer`);
+  if (closing === undefined) return done;
+  // A failed command keeps its error, its next command, what it saved and its retry mark; the closing failure is
+  // added to the error. A command that finished is not ok when the database did not close: every command is safe to
+  // run twice, so the next command is the same one, which says what is already done.
+  if (!done.ok) return { ...done, error: `${done.error}; also, ${closing}` };
+  return { ok: false, error: `${command} finished, but ${closing}`, next: withFlags(run([String(command), ...args]), argv), facts: done.facts };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

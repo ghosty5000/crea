@@ -7,8 +7,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { parse, remoteConfig, withFlags, workosFromEnv } from "../scripts/ops/ops.ts";
+import { main, openDatabase, parse, remoteConfig, withFlags, workosFromEnv } from "../scripts/ops/ops.ts";
 import { repo } from "../scripts/live.ts";
+import { freshDatabase } from "./lib/database.ts";
 import { startWorkosStandIn } from "./lib/workos-stand-in.ts";
 
 const standIn = await startWorkosStandIn();
@@ -113,4 +114,58 @@ test("a production WorkOS key is refused unless the database is --remote", async
   const refused = await ops(["invite", "film-club", "sam@example.com", "member"], { WORKOS_API_KEY: "sk_live_not_real", CREA_WORKOS_URL: undefined });
   assert.equal(refused.code, 1, refused.out);
   assert.match(refused.out, /production/);
+});
+
+// Codex on #37 (4923619993): closing the database ran in a `finally`, so when it failed its error took the place of
+// what the command had answered: the operator lost what went wrong, the command to run next, what was saved and the
+// retry mark. AGENTS.md, "Errors that surface": cleanup keeps the first error.
+test("a command's answer is kept when closing the database fails too, and a command that finished then fails", async () => {
+  const { db, dispose } = await freshDatabase();
+  try {
+    const env = { WORKOS_API_KEY: standIn.key, CREA_WORKOS_URL: standIn.url };
+    const open =
+      (close: () => Promise<void>, database: D1Database = db): typeof openDatabase =>
+      async () => ({ db: database, close, where: "the test database" });
+    const good = open(async () => {});
+    const bad = open(async () => {
+      throw new Error("the proxy would not stop");
+    });
+    const line = ["create-team", "Glass Club", "glass-club", "Europe/London", "--local", "/tmp/some where"];
+    const next = "npm run ops -- create-team 'Glass Club' glass-club Europe/London --local '/tmp/some where'";
+
+    // The command fails at WorkOS after its database step was saved, and closing fails as well.
+    standIn.failing.add("GET /organizations/external_id");
+    const alone = await main(line, env, () => {}, good);
+    const both = await main(line, env, () => {}, bad);
+    standIn.failing.clear();
+    assert.ok(!alone.ok && alone.retry === true && alone.next === next, JSON.stringify(alone));
+    assert.ok(!both.ok, JSON.stringify(both));
+    assert.equal(both.next, next);
+    assert.equal(both.retry, true);
+    assert.deepEqual(both.facts, { slug: "glass-club", teamCreated: false });
+    assert.ok(both.error.startsWith(alone.error), both.error);
+    assert.match(both.error, /closing the test database failed: the proxy would not stop/);
+
+    // The wrong number of arguments, and closing fails: still what the command takes.
+    const shape = await main(["take-down", "glass-club", "--local", "/tmp/x"], env, () => {}, bad);
+    assert.ok(!shape.ok && shape.error.startsWith("take-down takes ") && /closing the test database failed/.test(shape.error) && shape.next.startsWith("npm run ops -- take-down "), JSON.stringify(shape));
+
+    // The command finishes and closing fails: not ok, and the next command is the same one, which is safe to run twice.
+    const closed = await main(line, env, () => {}, bad);
+    assert.ok(!closed.ok, JSON.stringify(closed));
+    assert.match(closed.error, /create-team finished, but closing the test database failed: the proxy would not stop/);
+    assert.equal(closed.next, next);
+    assert.equal(closed.facts.linked, true);
+
+    // The command throws and closing fails: the command's error comes first, and the closing error is beside it.
+    const broken = { prepare: () => { throw new Error("the database is gone"); } } as unknown as D1Database;
+    await assert.rejects(main(["take-down", "glass-club", "event-1"], env, () => {}, open(async () => { throw new Error("the proxy would not stop"); }, broken)), (err: Error) => {
+      assert.match(err.message, /^the database is gone/);
+      assert.match(err.message, /closing the test database failed: the proxy would not stop/);
+      return true;
+    });
+    await assert.rejects(main(["take-down", "glass-club", "event-1"], env, () => {}, open(async () => {}, broken)), /^Error: the database is gone$/);
+  } finally {
+    await dispose();
+  }
 });
